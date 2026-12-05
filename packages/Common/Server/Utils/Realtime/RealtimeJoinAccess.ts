@@ -1,4 +1,4 @@
-import EnterpriseEdition from "../../Enterprise/EnterpriseEdition";
+import { getInstallationSessionLengths } from "../InstallationSessionPolicy";
 import type UserMiddlewareType from "../../Middleware/UserAuthorization";
 import type { RequestSession } from "../../Middleware/UserAuthorization";
 import { ExpressRequest, ExpressResponse, OneUptimeRequest } from "../Express";
@@ -177,7 +177,7 @@ export default class RealtimeJoinAccess {
           times.expiresAtMs,
           RealtimeJoinAccess.getSessionEndsAtMs(
             sessionFacts,
-            await EnterpriseEdition.getUserSessionLengths(),
+            await getInstallationSessionLengths(),
           ),
         )
       : times.expiresAtMs;

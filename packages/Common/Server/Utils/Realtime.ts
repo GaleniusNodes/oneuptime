@@ -50,7 +50,7 @@ import RealtimeAccessChanges from "./Realtime/RealtimeAccessChanges";
 import RealtimeMetrics, {
   BeforeWriteDecisionOutcome,
 } from "./Realtime/RealtimeMetrics";
-import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { getInstallationSessionLengths } from "./InstallationSessionPolicy";
 import { SessionLengths } from "../../Types/UserSession/SessionLength";
 import {
   PostmortemDocumentAccess,
@@ -1121,7 +1121,7 @@ export default abstract class Realtime {
    */
   public static async applySessionLengths(): Promise<number> {
     const lengths: SessionLengths | null =
-      await EnterpriseEdition.getUserSessionLengths();
+      await getInstallationSessionLengths();
 
     return RealtimeSessions.applySessionLengths(lengths);
   }

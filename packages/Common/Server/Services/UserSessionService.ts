@@ -1,6 +1,6 @@
 import AuditLogService from "./AuditLogService";
 import DatabaseService from "./DatabaseService";
-import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { getInstallationSessionLengths } from "../Utils/InstallationSessionPolicy";
 import InMemoryTTLCache from "../Infrastructure/InMemoryTTLCache";
 import { OnDelete, OnUpdate } from "../Types/Database/Hooks";
 import Query from "../Types/Database/Query";
@@ -550,11 +550,11 @@ export class Service extends DatabaseService<Model> {
 
     /*
      * Read before the session is written: a sign-in whose lengths cannot be
-     * read is refused (EnterpriseEdition.getUserSessionLengths), never
+     * read is refused (getInstallationSessionLengths), never
      * handed a session that would outlive them.
      */
     const lengths: SessionLengths | null =
-      await EnterpriseEdition.getUserSessionLengths();
+      await getInstallationSessionLengths();
 
     try {
       const createdSession: Model = await this.create({
@@ -731,7 +731,7 @@ export class Service extends DatabaseService<Model> {
     reportedLongestInactivity?: ReportedInactivity | null | undefined;
   }): Promise<SessionRenewalDecision> {
     const lengths: SessionLengths | null =
-      await EnterpriseEdition.getUserSessionLengths();
+      await getInstallationSessionLengths();
     const now: Date = OneUptimeDate.getCurrentDate();
 
     const outcome: SessionRenewalOutcome = decideSessionRenewal({
@@ -1357,7 +1357,7 @@ export class Service extends DatabaseService<Model> {
       options.lastActiveAt || OneUptimeDate.getCurrentDate();
     const lengths: SessionLengths | null =
       options.lengths === undefined
-        ? await EnterpriseEdition.getUserSessionLengths()
+        ? await getInstallationSessionLengths()
         : options.lengths;
 
     const updatePayload: Partial<Model> = {
@@ -1866,7 +1866,7 @@ export class Service extends DatabaseService<Model> {
    */
   private static async readLengthsForAuditLog(): Promise<SessionLengths | null> {
     try {
-      return await EnterpriseEdition.getUserSessionLengths();
+      return await getInstallationSessionLengths();
     } catch {
       return null;
     }

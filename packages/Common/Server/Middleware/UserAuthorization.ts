@@ -1,4 +1,4 @@
-import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { getInstallationSessionLengths } from "../Utils/InstallationSessionPolicy";
 import AccessTokenService from "../Services/AccessTokenService";
 import GlobalConfigService from "../Services/GlobalConfigService";
 import ProjectService from "../Services/ProjectService";
@@ -474,7 +474,7 @@ export default class UserMiddleware {
    * signed says neither time: its own expiry, at most 15 minutes away, ends
    * it, and its session's renewal is asked. Nothing is set (the Community
    * Edition, or no lengths) is null at once. Throws when the lengths cannot
-   * be read (EnterpriseEdition.getUserSessionLengths): an error, never a
+   * be read (getInstallationSessionLengths): an error, never a
    * pass.
    */
   public static async getSessionLengthEndReason(
@@ -485,7 +485,7 @@ export default class UserMiddleware {
     }
 
     const lengths: SessionLengths | null =
-      await EnterpriseEdition.getUserSessionLengths();
+      await getInstallationSessionLengths();
 
     if (!lengths) {
       return null;
