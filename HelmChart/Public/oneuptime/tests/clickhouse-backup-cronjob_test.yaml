@@ -1,0 +1,44 @@
+suite: Native ClickHouse backup jobs
+templates:
+  - clickhouse-backup-cronjob.yaml
+tests:
+  - it: leaves backup scheduling off by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses the configured storage disk and waits for a cluster backup
+    set:
+      cronJobs.clickhouseBackup:
+        enabled: true
+        schedule: "10 4 * * *"
+        database: oneuptime
+        cluster: uptime_cluster
+        disk: uptime_backups
+        clientConfigSecret: clickhouse-backup
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: spec.schedule
+          value: "10 4 * * *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName
+          value: clickhouse-backup
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts[0].readOnly
+          value: true
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args[0]
+          pattern: "ON CLUSTER 'uptime_cluster' TO Disk\\('uptime_backups',"
+
+  - it: rejects invalid backup database names
+    set:
+      cronJobs.clickhouseBackup.enabled: true
+      cronJobs.clickhouseBackup.database: "invalid-name"
+    asserts:
+      - failedTemplate:
+          errorMessage: cronJobs.clickhouseBackup.database must be a ClickHouse identifier

@@ -1,0 +1,80 @@
+{{- $backup := .Values.cronJobs.clickhouseBackup }}
+{{- if and $backup.enabled (not .Values.deployment.disableDeployments) }}
+{{- if not (regexMatch "^[A-Za-z_][A-Za-z0-9_]*$" $backup.database) }}
+{{- fail "cronJobs.clickhouseBackup.database must be a ClickHouse identifier" }}
+{{- end }}
+{{- if not (regexMatch "^[A-Za-z0-9_-]+$" $backup.disk) }}
+{{- fail "cronJobs.clickhouseBackup.disk must name a configured backup disk" }}
+{{- end }}
+{{- if and $backup.cluster (not (regexMatch "^[A-Za-z0-9_.-]+$" $backup.cluster)) }}
+{{- fail "cronJobs.clickhouseBackup.cluster must be a ClickHouse cluster name" }}
+{{- end }}
+{{- $cluster := "" }}
+{{- if $backup.cluster }}
+{{- $cluster = printf " ON CLUSTER '%s'" $backup.cluster }}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ printf "%s-ch-backup" (.Release.Name | trunc 42 | trimSuffix "-") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: oneuptime
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  schedule: {{ $backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ $backup.activeDeadlineSeconds }}
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: backup
+              image: {{ $backup.clientImage | default (include "oneuptime.imageReference" (dict "Values" .Values "Key" "clickhouse" "Default" (printf "%s:%s" .Values.clickhouse.image.repository (toString .Values.clickhouse.image.tag)))) | quote }}
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  exec clickhouse-client --config-file /backup-client/config.xml \
+                    --receive_timeout {{ $backup.activeDeadlineSeconds }} \
+                    --query "BACKUP DATABASE \`{{ $backup.database }}\`{{ $cluster }} TO Disk('{{ $backup.disk }}', '${POD_NAME}')"
+              env:
+                - name: POD_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.name
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: client-config
+                  mountPath: /backup-client
+                  readOnly: true
+          volumes:
+            - name: client-config
+              secret:
+                secretName: {{ required "cronJobs.clickhouseBackup.clientConfigSecret is required" $backup.clientConfigSecret | quote }}
+                defaultMode: 0440
+                items:
+                  - key: config.xml
+                    path: config.xml
+{{- end }}

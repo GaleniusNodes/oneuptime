@@ -525,6 +525,35 @@ externalClickhouse:
 
 ---
 
+### Scheduled native ClickHouse backups
+
+Configure an S3-backed `s3_plain` disk on ClickHouse and allow that disk under
+`backups.allowed_disk`. When backing up several shards, configure the same
+disk and storage prefix on every host and set `cluster` to the ClickHouse
+cluster name. Keep S3 credentials in the ClickHouse server configuration.
+[ClickHouse backup disk configuration](https://clickhouse.com/docs/concepts/features/backup-restore/local-disk#configure-a-backup-destination-for-s3-disk)
+
+Create a Kubernetes Secret with a `config.xml` key containing the
+`clickhouse-client` connection settings. Point it at the native endpoint
+with a ClickHouse user granted `BACKUP` on your database. The job waits for
+ClickHouse to complete the backup. Each run uses its Pod name as the backup
+path under the configured disk.
+
+```yaml
+cronJobs:
+  clickhouseBackup:
+    enabled: true
+    schedule: "0 4 * * *"
+    database: oneuptime
+    disk: uptime_backups
+    clientConfigSecret: uptime-backup-clickhouse
+```
+
+Set `clientImage` if an external server needs a different client version.
+To verify recovery, use `RESTORE DATABASE` against the backup path on a
+separate ClickHouse instance configured with access to the same S3 disk.
+[ClickHouse backup and restore syntax](https://clickhouse.com/docs/concepts/features/backup-restore/overview#general-syntax)
+
 ## Growing a data volume
 
 Raise the size and run `helm upgrade`:
