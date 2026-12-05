@@ -3,6 +3,7 @@ import AnalyticsDatabaseService, {
   DbJSONResponse,
   Results,
 } from "./AnalyticsDatabaseService";
+import BillingConfig from "../BillingConfig";
 import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
 import { AuditLogRecorder } from "../Enterprise/EnterpriseServerModule";
 import AggregateBy from "../Types/AnalyticsDatabase/AggregateBy";
@@ -18,6 +19,7 @@ import logger from "../Utils/Logger";
 import { SQL, Statement } from "../Utils/AnalyticsDatabase/Statement";
 import { getQuerySettings } from "../Utils/AnalyticsDatabase/QuerySettingsHelper";
 import AuditLogReadAccess from "../Utils/AuditLog/AuditLogReadAccess";
+import communityAuditRecorder from "../Utils/AuditLog/CommunityAuditRecorder";
 import CaptureSpan from "../Utils/Telemetry/CaptureSpan";
 import AuditLog from "../../Models/AnalyticsModels/AuditLog";
 import { AUDIT_LOG_EXPORT_SOURCE_COLUMNS } from "../../Types/AuditLog/Export/AuditLogExportRecord";
@@ -84,8 +86,8 @@ interface HeldQuery {
  * DatabaseService, ProjectService and the user-notification services call
  * exactly what they always called.
  *
- * On the Community Edition there is no recorder: every call is a no-op, and no
- * entry is ever written.
+ * Self-hosted Community operators can opt into a separate JSON log stream
+ * for their log collector.
  *
  * The recorder is looked up on EVERY call, never cached at import: the
  * enterprise module registers after core's modules have loaded.
@@ -611,7 +613,7 @@ export class AuditLogService extends AnalyticsDatabaseService<AuditLog> {
 
   /*
    * Whether anything records audit log entries here: false on the
-   * Community Edition, which has no recorder. Lets a caller skip the work
+   * Community Edition by default. Lets a caller skip the work
    * an entry would take - counting a failed sign-in - when none can be
    * written.
    */
@@ -940,8 +942,15 @@ export class AuditLogService extends AnalyticsDatabaseService<AuditLog> {
     }
   }
 
-  // Null on the Community Edition (the facade also swallows a module's errors).
   private getRecorder(): AuditLogRecorder | null {
+    if (
+      process.env["ONEUPTIME_COMMUNITY_AUDIT_STDOUT"] === "true" &&
+      !BillingConfig.IsBillingEnabled &&
+      !EnterpriseEdition.isLoaded()
+    ) {
+      return communityAuditRecorder;
+    }
+
     return EnterpriseEdition.getAuditLogRecorder();
   }
 }
