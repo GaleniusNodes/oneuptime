@@ -6,6 +6,8 @@ import { sendPushConfigurationToRegisteredServiceWorker } from "./Components/Not
 import { i18nReady } from "./Utils/i18n";
 import reportSignUpFromSignIn from "./Utils/ReportSignUpFromSignIn";
 import "Common/UI/Styles/Theme.css";
+// After Theme.css: the installation's accent, when its branding names one.
+import "Common/UI/Styles/GaleniusAccent.css";
 /*
  * A monitor's steps and criteria, read back from JSON on every page here,
  * from the first: they join JSON reading as their module loads, and a page
@@ -27,6 +29,7 @@ import ForeignDomMutationGuard from "Common/UI/Utils/ForeignDomMutationGuard";
 import ProjectUtil from "Common/UI/Utils/Project";
 import Realtime from "Common/UI/Utils/Realtime";
 import ThemeUtil from "Common/UI/Utils/Theme";
+import ProductAccentUtil from "Common/UI/Utils/ProductAccent";
 import UserUtil from "Common/UI/Utils/User";
 import UserActivity from "Common/UI/Utils/UserActivity";
 import API from "Common/UI/Utils/API/API";
@@ -59,6 +62,13 @@ UserActivity.install({
 });
 
 ThemeUtil.initialize();
+
+/*
+ * The installation's accent (ProductBranding's accent), before the first
+ * render: OneUptime's indigo drawn in the Galenius violet, or nothing
+ * (Common/UI/Utils/ProductAccent.ts).
+ */
+ProductAccentUtil.apply();
 
 /*
  * Resolve every date the app renders / accepts in the timezone the user picked

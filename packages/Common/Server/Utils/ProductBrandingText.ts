@@ -1,4 +1,4 @@
-import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { getInstallationProductBranding } from "./InstallationBranding";
 import ProductBrandingUtil, {
   ProductBranding,
 } from "../../Types/Branding/ProductBranding";
@@ -12,7 +12,7 @@ import PushNotificationMessage from "../../Types/PushNotification/PushNotificati
 /*
  * The installation's own name in the messages OneUptime sends on the paging
  * channels - SMS, voice calls and push notifications - when it goes by one
- * (EnterpriseEdition.getProductBranding). "This is a message from OneUptime"
+ * (getInstallationProductBranding). "This is a message from OneUptime"
  * reads "This is a message from <name>".
  *
  * These messages are built as whole sentences with the values already in
@@ -26,7 +26,7 @@ import PushNotificationMessage from "../../Types/PushNotification/PushNotificati
 export default class ProductBrandingText {
   // "OneUptime", or the name the installation goes by.
   public static getProductName(
-    branding: ProductBranding | null = EnterpriseEdition.getProductBranding(),
+    branding: ProductBranding | null = getInstallationProductBranding(),
   ): string {
     return ProductBrandingUtil.getProductName(branding);
   }
@@ -42,7 +42,7 @@ export default class ProductBrandingText {
 
   public static brandText(
     text: string,
-    branding: ProductBranding | null = EnterpriseEdition.getProductBranding(),
+    branding: ProductBranding | null = getInstallationProductBranding(),
   ): string {
     const name: string | null =
       ProductBrandingText.getReplacementName(branding);
@@ -57,7 +57,7 @@ export default class ProductBrandingText {
   // Every sentence a call says: the plain ones, and a gather's prompts and answers.
   public static brandCallRequest<T extends CallRequestMessage>(
     callRequest: T,
-    branding: ProductBranding | null = EnterpriseEdition.getProductBranding(),
+    branding: ProductBranding | null = getInstallationProductBranding(),
   ): T {
     if (!ProductBrandingText.getReplacementName(branding)) {
       return callRequest;
@@ -133,7 +133,7 @@ export default class ProductBrandingText {
   public static brandPushMessage(
     message: PushNotificationMessage,
     defaultIcons: ReadonlyArray<string>,
-    branding: ProductBranding | null = EnterpriseEdition.getProductBranding(),
+    branding: ProductBranding | null = getInstallationProductBranding(),
   ): PushNotificationMessage {
     if (!branding) {
       return message;

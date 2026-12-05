@@ -1,4 +1,5 @@
 import ThemeUtil from "Common/UI/Utils/Theme";
+import ProductAccentUtil from "Common/UI/Utils/ProductAccent";
 import { isFormDomainPage } from "./FormDomainPage";
 
 /*
@@ -51,6 +52,7 @@ export default class AccountsTheme {
   // As the app starts.
   public static initialize(): void {
     ThemeUtil.initialize({ isAlwaysLight: isOnAlwaysLightPage });
+    AccountsTheme.applyAccent();
   }
 
   /*
@@ -59,5 +61,15 @@ export default class AccountsTheme {
    */
   public static followPage(): void {
     ThemeUtil.applyPreferredTheme();
+    AccountsTheme.applyAccent();
+  }
+
+  /*
+   * The installation's accent (ProductBranding's accent, Common/UI/Utils/
+   * ProductAccent.ts) on the sign-in pages; never on a public form, which is
+   * its owner's page and keeps OneUptime's neutral colours.
+   */
+  public static applyAccent(): void {
+    ProductAccentUtil.apply({ isOwnersPage: isOnAlwaysLightPage });
   }
 }

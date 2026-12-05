@@ -1,6 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import ProductBrandingUtil, {
   ONEUPTIME_PRODUCT_NAME,
+  PRODUCT_ACCENTS,
   PRODUCT_BRANDING_ENVIRONMENT_KEY,
   PRODUCT_NAME_MAX_LENGTH,
   ProductBranding,
@@ -231,6 +232,25 @@ describe("sanitize", () => {
 
   test("says a logo is email safe only when there is a logo", () => {
     expect(ProductBrandingUtil.sanitize({ isLogoEmailSafe: true })).toEqual({});
+  });
+
+  test("keeps an accent it knows, and only that", () => {
+    expect(ProductBrandingUtil.sanitize({ accent: "galenius" })).toEqual({
+      accent: "galenius",
+    });
+
+    for (const accent of ["Galenius", "indigo", "", " galenius", 1, true, {}]) {
+      expect(ProductBrandingUtil.sanitize({ accent })).toEqual({});
+    }
+  });
+
+  test("names every accent it knows as an accent", () => {
+    for (const accent of PRODUCT_ACCENTS) {
+      expect(ProductBrandingUtil.isProductAccent(accent)).toBe(true);
+    }
+
+    expect(ProductBrandingUtil.isProductAccent("purple")).toBe(false);
+    expect(ProductBrandingUtil.isProductAccent(undefined)).toBe(false);
   });
 
   test.each([null, undefined, "x", 1, []])("is {} for %j", (value: unknown) => {

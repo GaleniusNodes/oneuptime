@@ -90,6 +90,24 @@ export const OneUptimeDarkLogoUrl: string = `${VendorAssetsRoute}/${BrandAssetsR
 /** Cache-versioned, contrast-safe `Up.` mark used by browser tabs. */
 export const OneUptimeFaviconUrl: string = `${VendorAssetsRoute}/${BrandAssetsRouteSegment}/favicons/oneuptime-up-v1.svg`;
 
+/*
+ * The Galenius community profile's images (Static/Brand/galenius), for the
+ * ProductBranding a Galenius installation hands the frontends: its wordmark
+ * for light backgrounds, the same wordmark with light letters for dark
+ * backgrounds, and its emblem alone, the browser tab's icon and the
+ * Dashboard header's mark on a phone. Under the brand mount, so every
+ * service answers them on the installation's own host. The -v1 in each name
+ * is its version: a redrawn image takes a new name rather than waiting out
+ * the brand mount's hour of cache.
+ */
+const GaleniusAssetsPrefix: string = `${VendorAssetsRoute}/${BrandAssetsRouteSegment}/galenius`;
+
+export const GaleniusLogoUrl: string = `${GaleniusAssetsPrefix}/galenius-logo-v1.svg`;
+
+export const GaleniusDarkLogoUrl: string = `${GaleniusAssetsPrefix}/galenius-logo-dark-v1.svg`;
+
+export const GaleniusFaviconUrl: string = `${GaleniusAssetsPrefix}/galenius-mark-v1.svg`;
+
 /**
  * mermaid, for the docs and the blog. Not a committed copy and not mermaid's
  * own dist bundles, which carry their own copies of its dependencies: a build

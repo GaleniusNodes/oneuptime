@@ -1,0 +1,556 @@
+/*
+ * The Galenius accent: OneUptime's indigo drawn in the violet of the Galenius
+ * emblem (Common/Server/Static/Brand/galenius), on the sign-in pages and the
+ * Dashboard of an installation whose branding names it (ProductBranding's
+ * accent, "galenius"). Common/UI/Utils/ProductAccent.ts marks <html> with
+ * data-ou-accent="galenius" as the app starts; without that mark nothing
+ * here matches, and the page keeps OneUptime's own colours exactly.
+ *
+ * One hue swap and nothing else: no layout, no new surfaces, no shadows.
+ * The violet scale keeps each indigo step's OKLCH lightness and chroma and
+ * turns its hue to the emblem's (312 degrees), so every step holds the
+ * contrast its indigo step had: 600 is 6.5:1 on white (indigo 6.3:1), 400 is
+ * 5.3:1 on the dark surface (indigo 5.5:1), 300 is 8.0:1 on it.
+ *
+ *   50  #f6effb   100 #efe2f9   200 #e2c9f2   300 #d0a6ea
+ *   400 #b978de   500 #a34cd1   600 #9123c2   700 #7e15aa
+ *   800 #66178a   900 #541f6f   950 #311341
+ *
+ * How each rule wins, without winning where it should not:
+ *
+ * - Light: :where(html[data-ou-accent]) adds nothing to a selector's
+ *   weight, so each rule weighs what Tailwind's own utility weighs and wins
+ *   by coming later (this file is injected after the compiled stylesheet
+ *   and after Theme.css). A variant in another colour - hover:bg-white on a
+ *   bg-indigo-50 row, disabled:bg-gray-100 - still outweighs it, as it
+ *   outweighs the indigo it replaces.
+ * - Dark: each rule repeats a rule of Theme.css's html.dark section that
+ *   draws indigo, at the same weight (html.dark:where(...)) and with the
+ *   same !important, so it takes that rule's place and nothing more:
+ *   Theme.css's more particular fixes (a pressed row's hover) still apply.
+ */
+
+html[data-ou-accent="galenius"] {
+  --ou-galenius-50: 246 239 251;
+  --ou-galenius-100: 239 226 249;
+  --ou-galenius-200: 226 201 242;
+  --ou-galenius-300: 208 166 234;
+  --ou-galenius-400: 185 120 222;
+  --ou-galenius-500: 163 76 209;
+  --ou-galenius-600: 145 35 194;
+  --ou-galenius-700: 126 21 170;
+  --ou-galenius-800: 102 23 138;
+  --ou-galenius-900: 84 31 111;
+  --ou-galenius-950: 49 19 65;
+
+  /* Theme.css's accent tokens, step for step. */
+  --ou-chart-focus-ring: rgb(var(--ou-galenius-600));
+  --ou-accent-soft: rgb(var(--ou-galenius-50));
+  --ou-accent-muted: rgb(var(--ou-galenius-100));
+  --ou-accent-text: rgb(var(--ou-galenius-900));
+  --ou-link: rgb(var(--ou-galenius-600));
+}
+
+html.dark[data-ou-accent="galenius"] {
+  --ou-chart-focus-ring: rgb(var(--ou-galenius-400));
+  --ou-accent-soft: rgb(var(--ou-galenius-950));
+  --ou-accent-muted: rgb(var(--ou-galenius-900));
+  --ou-accent-text: rgb(var(--ou-galenius-100));
+  --ou-link: rgb(var(--ou-galenius-300));
+}
+
+/* ---------------------------------------------------------------- Light */
+
+/* Text */
+:where(html[data-ou-accent="galenius"]) .text-indigo-50 {
+  color: rgb(var(--ou-galenius-50) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-100 {
+  color: rgb(var(--ou-galenius-100) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-300 {
+  color: rgb(var(--ou-galenius-300) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-400 {
+  color: rgb(var(--ou-galenius-400) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-500 {
+  color: rgb(var(--ou-galenius-500) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="text-indigo-500/80"] {
+  color: rgb(var(--ou-galenius-500) / 0.8);
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-600 {
+  color: rgb(var(--ou-galenius-600) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-700 {
+  color: rgb(var(--ou-galenius-700) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-800 {
+  color: rgb(var(--ou-galenius-800) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-900 {
+  color: rgb(var(--ou-galenius-900) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .text-indigo-950 {
+  color: rgb(var(--ou-galenius-950) / var(--tw-text-opacity, 1));
+}
+
+:where(html[data-ou-accent="galenius"]) [class~="hover:text-indigo-500"]:hover,
+:where(html[data-ou-accent="galenius"]) .group:hover [class~="group-hover:text-indigo-500"] {
+  color: rgb(var(--ou-galenius-500) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:text-indigo-600"]:hover,
+:where(html[data-ou-accent="galenius"]) .group:hover [class~="group-hover:text-indigo-600"] {
+  color: rgb(var(--ou-galenius-600) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:text-indigo-700"]:hover,
+:where(html[data-ou-accent="galenius"]) .group:hover [class~="group-hover:text-indigo-700"] {
+  color: rgb(var(--ou-galenius-700) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:text-indigo-800"]:hover,
+:where(html[data-ou-accent="galenius"]) .group:hover [class~="group-hover:text-indigo-800"] {
+  color: rgb(var(--ou-galenius-800) / var(--tw-text-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:text-indigo-900"]:hover {
+  color: rgb(var(--ou-galenius-900) / var(--tw-text-opacity, 1));
+}
+
+/* Backgrounds */
+:where(html[data-ou-accent="galenius"]) .bg-indigo-50 {
+  background-color: rgb(var(--ou-galenius-50) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="bg-indigo-50/30"] {
+  background-color: rgb(var(--ou-galenius-50) / 0.3);
+}
+:where(html[data-ou-accent="galenius"]) [class~="bg-indigo-50/40"] {
+  background-color: rgb(var(--ou-galenius-50) / 0.4);
+}
+:where(html[data-ou-accent="galenius"]) [class~="bg-indigo-50/50"] {
+  background-color: rgb(var(--ou-galenius-50) / 0.5);
+}
+:where(html[data-ou-accent="galenius"]) [class~="bg-indigo-50/60"] {
+  background-color: rgb(var(--ou-galenius-50) / 0.6);
+}
+:where(html[data-ou-accent="galenius"]) [class~="bg-indigo-50/70"] {
+  background-color: rgb(var(--ou-galenius-50) / 0.7);
+}
+:where(html[data-ou-accent="galenius"]) .bg-indigo-100 {
+  background-color: rgb(var(--ou-galenius-100) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .bg-indigo-200 {
+  background-color: rgb(var(--ou-galenius-200) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .bg-indigo-300 {
+  background-color: rgb(var(--ou-galenius-300) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .bg-indigo-400 {
+  background-color: rgb(var(--ou-galenius-400) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .bg-indigo-500 {
+  background-color: rgb(var(--ou-galenius-500) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .bg-indigo-600 {
+  background-color: rgb(var(--ou-galenius-600) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .bg-indigo-700 {
+  background-color: rgb(var(--ou-galenius-700) / var(--tw-bg-opacity, 1));
+}
+
+:where(html[data-ou-accent="galenius"]) [class~="hover:bg-indigo-50"]:hover {
+  background-color: rgb(var(--ou-galenius-50) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:bg-indigo-50/30"]:hover {
+  background-color: rgb(var(--ou-galenius-50) / 0.3);
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:bg-indigo-50/40"]:hover {
+  background-color: rgb(var(--ou-galenius-50) / 0.4);
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:bg-indigo-100"]:hover {
+  background-color: rgb(var(--ou-galenius-100) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:bg-indigo-500"]:hover {
+  background-color: rgb(var(--ou-galenius-500) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:bg-indigo-600"]:hover {
+  background-color: rgb(var(--ou-galenius-600) / var(--tw-bg-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:bg-indigo-700"]:hover {
+  background-color: rgb(var(--ou-galenius-700) / var(--tw-bg-opacity, 1));
+}
+
+/* Gradients that start or end in the accent's wash */
+:where(html[data-ou-accent="galenius"]) .from-indigo-50 {
+  --tw-gradient-from: rgb(var(--ou-galenius-50)) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--ou-galenius-50) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:where(html[data-ou-accent="galenius"]) .from-indigo-500 {
+  --tw-gradient-from: rgb(var(--ou-galenius-500)) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--ou-galenius-500) / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+:where(html[data-ou-accent="galenius"]) .to-indigo-50 {
+  --tw-gradient-to: rgb(var(--ou-galenius-50)) var(--tw-gradient-to-position);
+}
+
+/* Borders */
+:where(html[data-ou-accent="galenius"]) .border-indigo-100 {
+  border-color: rgb(var(--ou-galenius-100) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-indigo-200 {
+  border-color: rgb(var(--ou-galenius-200) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-indigo-300 {
+  border-color: rgb(var(--ou-galenius-300) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-indigo-400 {
+  border-color: rgb(var(--ou-galenius-400) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-indigo-500 {
+  border-color: rgb(var(--ou-galenius-500) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-indigo-600 {
+  border-color: rgb(var(--ou-galenius-600) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-t-indigo-500 {
+  border-top-color: rgb(var(--ou-galenius-500) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-t-indigo-600 {
+  border-top-color: rgb(var(--ou-galenius-600) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .border-l-indigo-500 {
+  border-inline-start-color: rgb(var(--ou-galenius-500) / var(--tw-border-opacity, 1));
+  border-left-color: rgb(var(--ou-galenius-500) / var(--tw-border-opacity, 1));
+}
+
+:where(html[data-ou-accent="galenius"]) [class~="hover:border-indigo-200"]:hover {
+  border-color: rgb(var(--ou-galenius-200) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:border-indigo-300"]:hover,
+:where(html[data-ou-accent="galenius"]) [class~="focus:border-indigo-300"]:focus {
+  border-color: rgb(var(--ou-galenius-300) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:border-indigo-400"]:hover,
+:where(html[data-ou-accent="galenius"]) [class~="focus:border-indigo-400"]:focus {
+  border-color: rgb(var(--ou-galenius-400) / var(--tw-border-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="hover:border-indigo-500"]:hover,
+:where(html[data-ou-accent="galenius"]) [class~="focus:border-indigo-500"]:focus,
+:where(html[data-ou-accent="galenius"]) [class~="focus-within:border-indigo-500"]:focus-within {
+  border-color: rgb(var(--ou-galenius-500) / var(--tw-border-opacity, 1));
+}
+
+/* Rings: selection, emphasis and the keyboard focus ring */
+:where(html[data-ou-accent="galenius"]) .ring-indigo-50 {
+  --tw-ring-color: rgb(var(--ou-galenius-50) / var(--tw-ring-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .ring-indigo-100,
+:where(html[data-ou-accent="galenius"]) [class~="focus:ring-indigo-100"]:focus {
+  --tw-ring-color: rgb(var(--ou-galenius-100) / var(--tw-ring-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .ring-indigo-200,
+:where(html[data-ou-accent="galenius"]) [class~="focus:ring-indigo-200"]:focus {
+  --tw-ring-color: rgb(var(--ou-galenius-200) / var(--tw-ring-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .ring-indigo-300,
+:where(html[data-ou-accent="galenius"]) [class~="hover:ring-indigo-300"]:hover,
+:where(html[data-ou-accent="galenius"]) [class~="focus:ring-indigo-300"]:focus,
+:where(html[data-ou-accent="galenius"]) [class~="focus-visible:ring-indigo-300"]:focus-visible {
+  --tw-ring-color: rgb(var(--ou-galenius-300) / var(--tw-ring-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .ring-indigo-400,
+:where(html[data-ou-accent="galenius"]) [class~="focus:ring-indigo-400"]:focus,
+:where(html[data-ou-accent="galenius"]) [class~="focus-visible:ring-indigo-400"]:focus-visible {
+  --tw-ring-color: rgb(var(--ou-galenius-400) / var(--tw-ring-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) .ring-indigo-500,
+:where(html[data-ou-accent="galenius"]) [class~="focus:ring-indigo-500"]:focus,
+:where(html[data-ou-accent="galenius"]) [class~="focus-visible:ring-indigo-500"]:focus-visible,
+:where(html[data-ou-accent="galenius"]) [class~="focus-within:ring-indigo-500"]:focus-within,
+:where(html[data-ou-accent="galenius"]) [class~="focus-visible:after:ring-indigo-500"]:focus-visible::after,
+:where(html[data-ou-accent="galenius"]) .group\/inert:focus-visible > [class~="group-focus-visible/inert:ring-indigo-500"] {
+  --tw-ring-color: rgb(var(--ou-galenius-500) / var(--tw-ring-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="ring-indigo-500/20"],
+:where(html[data-ou-accent="galenius"]) [class~="focus:ring-indigo-500/20"]:focus {
+  --tw-ring-color: rgb(var(--ou-galenius-500) / 0.2);
+}
+:where(html[data-ou-accent="galenius"]) .ring-indigo-600,
+:where(html[data-ou-accent="galenius"]) [class~="hover:ring-indigo-600"]:hover,
+:where(html[data-ou-accent="galenius"]) [class~="focus:ring-indigo-600"]:focus {
+  --tw-ring-color: rgb(var(--ou-galenius-600) / var(--tw-ring-opacity, 1));
+}
+:where(html[data-ou-accent="galenius"]) [class~="ring-indigo-600/20"] {
+  --tw-ring-color: rgb(var(--ou-galenius-600) / 0.2);
+}
+
+/* Outlines, form accents, underlines */
+:where(html[data-ou-accent="galenius"]) .outline-indigo-500,
+:where(html[data-ou-accent="galenius"]) [class~="focus-visible:outline-indigo-500"]:focus-visible {
+  outline-color: rgb(var(--ou-galenius-500));
+}
+:where(html[data-ou-accent="galenius"]) .outline-indigo-600,
+:where(html[data-ou-accent="galenius"]) [class~="focus-visible:outline-indigo-600"]:focus-visible {
+  outline-color: rgb(var(--ou-galenius-600));
+}
+:where(html[data-ou-accent="galenius"]) .accent-indigo-600 {
+  accent-color: rgb(var(--ou-galenius-600));
+}
+:where(html[data-ou-accent="galenius"]) .decoration-indigo-400 {
+  text-decoration-color: rgb(var(--ou-galenius-400));
+}
+
+/* Theme.css's own indigo outside the dark section */
+html[data-ou-accent="galenius"] [data-page-anchor-landed] {
+  --ou-page-anchor-landed-tint: rgb(var(--ou-galenius-500) / 12%);
+}
+html[data-ou-accent="galenius"] [data-page-anchor-focused]:focus-visible,
+html[data-ou-accent="galenius"] [data-dashboard-widget-box][data-page-anchor-focused]:focus-visible {
+  outline-color: rgb(var(--ou-galenius-500));
+}
+html[data-ou-accent="galenius"] [data-dashboard-widget-landed] {
+  --ou-dashboard-widget-landed-ring: rgb(var(--ou-galenius-500));
+}
+html[data-ou-accent="galenius"] [data-row-arrived] {
+  --ou-row-arrived-tint: color-mix(
+    in srgb,
+    rgb(var(--ou-galenius-500)) 12%,
+    var(--ou-surface-primary)
+  );
+}
+html[data-ou-accent="galenius"] [data-lineage-drawn] {
+  --ou-lineage-drawn-tint: color-mix(
+    in srgb,
+    rgb(var(--ou-galenius-500)) 12%,
+    var(--ou-surface-primary)
+  );
+}
+
+/* ----------------------------------------------------------------- Dark */
+
+html.dark:where([data-ou-accent="galenius"]) ::selection {
+  background-color: rgb(var(--ou-galenius-500) / 45%);
+}
+
+html.dark:where([data-ou-accent="galenius"]) .bg-indigo-50[class~="hover:bg-white"]:hover {
+  background-color: rgb(var(--ou-galenius-900) / 48%) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) [class~="focus-within:border-indigo-500"]:focus-within {
+  --tw-shadow: 0 0 0 3px rgb(var(--ou-galenius-500) / 25%);
+  border-color: rgb(var(--ou-galenius-500));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [class~="focus:ring-gray-900"]:focus,
+html.dark:where([data-ou-accent="galenius"]) [class~="focus-within:ring-gray-900"]:focus-within {
+  --tw-ring-color: rgb(var(--ou-galenius-400));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [class~="focus-visible:outline-gray-900"]:focus-visible {
+  outline-color: rgb(var(--ou-galenius-400)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) tr[data-selected="true"].bg-indigo-50 {
+  background-color: color-mix(
+    in srgb,
+    rgb(var(--ou-galenius-900)) 35%,
+    var(--ou-surface-primary)
+  );
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(
+    .from-indigo-50,
+    [class~="from-indigo-50/40"]
+  ) {
+  --tw-gradient-from: rgb(var(--ou-galenius-900) / 42%) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(var(--ou-galenius-900) / 0%) var(--tw-gradient-to-position);
+}
+
+html.dark:where([data-ou-accent="galenius"]) .via-indigo-50 {
+  --tw-gradient-stops: var(--tw-gradient-from),
+    rgb(var(--ou-galenius-900) / 34%) var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(
+    .to-indigo-50,
+    [class~="to-indigo-50/50"]
+  ) {
+  --tw-gradient-to: rgb(var(--ou-galenius-900) / 42%) var(--tw-gradient-to-position);
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(
+    .bg-indigo-50,
+    .bg-indigo-100,
+    .bg-indigo-200,
+    [class~="bg-indigo-50/30"],
+    [class~="bg-indigo-50/40"],
+    [class~="bg-indigo-50/50"],
+    [class~="bg-indigo-50/60"],
+    [class~="bg-indigo-50/70"],
+    [class~="bg-indigo-100/50"],
+    [class~="bg-indigo-500/5"]
+  ) {
+  background-color: rgb(var(--ou-galenius-900) / 35%);
+}
+
+html.dark:where([data-ou-accent="galenius"]) [class~="before:bg-indigo-50/70"]::before {
+  background-color: rgb(var(--ou-galenius-900) / 35%);
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(
+    .text-indigo-500,
+    .text-indigo-600,
+    .text-indigo-700,
+    .text-indigo-800,
+    .text-indigo-900,
+    .text-indigo-950,
+    [class~="text-indigo-500/80"]
+  ) {
+  color: rgb(var(--ou-galenius-300));
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(
+    .border-indigo-100,
+    .border-indigo-200,
+    .border-indigo-300,
+    .ring-indigo-100,
+    .ring-indigo-200,
+    .ring-indigo-300
+  ) {
+  border-color: rgb(var(--ou-galenius-400) / 45%);
+  --tw-ring-color: rgb(var(--ou-galenius-400) / 35%);
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(
+    [class*="hover:bg-indigo-50"],
+    [class~="hover:bg-indigo-100"],
+    [class~="hover:bg-indigo-200"],
+    [class~="group-hover:bg-indigo-50"],
+    [class~="group-hover:bg-indigo-100"]
+  ):hover,
+html.dark:where([data-ou-accent="galenius"]) [class~="focus-visible:bg-indigo-50"]:focus-visible,
+html.dark:where([data-ou-accent="galenius"]) .group:hover :is(
+    [class*="group-hover:bg-indigo-50"],
+    [class~="group-hover:bg-indigo-100"]
+  ) {
+  background-color: rgb(var(--ou-galenius-900) / 48%) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) [class*="hover:text-indigo-"]:hover,
+html.dark:where([data-ou-accent="galenius"]) .group:hover [class*="group-hover:text-indigo-"] {
+  color: rgb(var(--ou-galenius-300)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) [class*="focus:ring-indigo-"]:focus,
+html.dark:where([data-ou-accent="galenius"]) [class*="focus-visible:ring-indigo-"]:focus-visible {
+  --tw-ring-color: rgb(var(--ou-galenius-400) / 55%) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) [class~="hover:ring-indigo-300"]:hover {
+  --tw-ring-color: rgb(var(--ou-galenius-400) / 35%) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .group\/inert:focus-visible > [class*="group-focus-visible/inert:ring-indigo-"] {
+  --tw-ring-color: rgb(var(--ou-galenius-400) / 55%) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(
+    [class*="hover:border-indigo-"],
+    [class*="focus:border-indigo-"]
+  ):hover,
+html.dark:where([data-ou-accent="galenius"]) [class*="focus:border-indigo-"]:focus {
+  border-color: rgb(var(--ou-galenius-400)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .ring-indigo-50 {
+  --tw-ring-color: rgb(var(--ou-galenius-400) / 12%);
+}
+
+html.dark:where([data-ou-accent="galenius"]) input[type="radio"]:not(.sr-only):checked,
+html.dark:where([data-ou-accent="galenius"]) input[type="checkbox"]:not(.sr-only):checked,
+html.dark:where([data-ou-accent="galenius"]) input[type="checkbox"]:not(.sr-only):indeterminate {
+  border-color: rgb(var(--ou-galenius-500)) !important;
+  background-color: rgb(var(--ou-galenius-500)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) input[type="radio"]:not(.sr-only):focus-visible,
+html.dark:where([data-ou-accent="galenius"]) input[type="checkbox"]:not(.sr-only):focus-visible {
+  outline-color: rgb(var(--ou-galenius-400));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [data-ou-toggle-track].bg-indigo-600 {
+  background-color: rgb(var(--ou-galenius-500));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [data-ou-toggle-track][class~="hover:bg-indigo-700"]:hover {
+  background-color: rgb(var(--ou-galenius-400));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [role="option"][aria-current="page"] > a[class~="bg-indigo-50/40"] {
+  background-color: rgb(var(--ou-galenius-900) / 14%);
+  border-color: rgb(var(--ou-galenius-400) / 18%);
+}
+
+html.dark:where([data-ou-accent="galenius"]) .ou-select__option--is-focused {
+  color: rgb(var(--ou-galenius-200)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .ou-select__option--is-selected {
+  color: rgb(var(--ou-galenius-100)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .ou-select__multi-value {
+  border-color: rgb(var(--ou-galenius-400) / 45%) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .ou-select__multi-value__label {
+  color: rgb(var(--ou-galenius-200)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .ou-select__control--is-focused {
+  border-color: rgb(var(--ou-galenius-400)) !important;
+  box-shadow: 0 0 0 1px rgb(var(--ou-galenius-400)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .oneuptime-calendar .rbc-current-time-indicator {
+  background-color: rgb(var(--ou-galenius-400));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [data-page-anchor-landed] {
+  --ou-page-anchor-landed-tint: rgb(var(--ou-galenius-400) / 18%);
+}
+
+html.dark:where([data-ou-accent="galenius"]) [data-page-anchor-focused]:focus-visible,
+html.dark:where([data-ou-accent="galenius"]) [data-dashboard-widget-box][data-page-anchor-focused]:focus-visible {
+  outline-color: rgb(var(--ou-galenius-400));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [data-dashboard-widget-landed] {
+  --ou-dashboard-widget-landed-ring: rgb(var(--ou-galenius-400));
+}
+
+html.dark:where([data-ou-accent="galenius"]) [data-row-arrived] {
+  --ou-row-arrived-tint: color-mix(
+    in srgb,
+    rgb(var(--ou-galenius-400)) 18%,
+    var(--ou-surface-primary)
+  );
+}
+
+html.dark:where([data-ou-accent="galenius"]) [data-lineage-drawn] {
+  --ou-lineage-drawn-tint: color-mix(
+    in srgb,
+    rgb(var(--ou-galenius-400)) 18%,
+    var(--ou-surface-primary)
+  );
+}
+
+html.dark:where([data-ou-accent="galenius"]) :is(.border-t-indigo-500, .border-t-indigo-600) {
+  border-top-color: rgb(var(--ou-galenius-300)) !important;
+}
+
+html.dark:where([data-ou-accent="galenius"]) .text-indigo-50 {
+  color: rgb(var(--ou-galenius-50)) !important;
+}

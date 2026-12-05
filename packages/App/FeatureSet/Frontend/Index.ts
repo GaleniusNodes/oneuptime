@@ -87,7 +87,7 @@ import {
   shouldCarryHelpAndSupport,
 } from "Common/Types/HelpAndSupport/HelpAndSupport";
 import { getProductBrandingViewVariables } from "Common/Server/Utils/ProductBrandingViewVariables";
-import EnterpriseEdition from "Common/Server/Enterprise/EnterpriseEdition";
+import { getInstallationProductBranding } from "Common/Server/Utils/InstallationBranding";
 import { ProductBranding } from "Common/Types/Branding/ProductBranding";
 import { getBrandedDashboardManifest } from "./BrandedManifest";
 import { sendToRegisterBeforeFirstAccount } from "../Identity/Utils/FirstAccount";
@@ -954,7 +954,7 @@ const registerBrandedDashboardManifest: () => void = (): void => {
         }
 
         const branding: ProductBranding | null =
-          EnterpriseEdition.getProductBranding();
+          getInstallationProductBranding();
 
         if (!branding) {
           return next();

@@ -45,7 +45,22 @@ export interface ProductBranding {
    * product name in their place.
    */
   isLogoEmailSafe?: boolean | undefined;
+  /*
+   * A named accent the frontends draw in place of OneUptime's indigo
+   * (Common/UI/Utils/ProductAccent.ts). Only the accents listed in
+   * PRODUCT_ACCENTS: anything else is dropped, and without one the
+   * frontends keep OneUptime's own colours.
+   */
+  accent?: ProductAccent | undefined;
 }
+
+/*
+ * The accents a branding may name. "galenius": the Galenius community
+ * profile's violet, from its emblem (Common/UI/Styles/GaleniusAccent.css).
+ */
+export type ProductAccent = "galenius";
+
+export const PRODUCT_ACCENTS: ReadonlyArray<ProductAccent> = ["galenius"];
 
 type ProductBrandingStringField =
   | "productName"
@@ -186,6 +201,14 @@ export default class ProductBrandingUtil {
     );
   }
 
+  // One of the accents a branding may name (PRODUCT_ACCENTS).
+  public static isProductAccent(value: unknown): value is ProductAccent {
+    return (
+      typeof value === "string" &&
+      (PRODUCT_ACCENTS as ReadonlyArray<string>).includes(value)
+    );
+  }
+
   public static isWebsiteUrl(value: unknown): value is string {
     return typeof value === "string" && ABSOLUTE_HTTP_URL.test(value.trim());
   }
@@ -193,7 +216,8 @@ export default class ProductBrandingUtil {
   /*
    * Only the fields a branding may have, each only when it is usable:
    * a name that passes getProductNameProblem, an http(s) website, image paths
-   * on this host. Anything else is dropped rather than shown.
+   * on this host, an accent from PRODUCT_ACCENTS. Anything else is dropped
+   * rather than shown.
    */
   public static sanitize(value: unknown): ProductBranding {
     const input: Record<string, unknown> =
@@ -227,6 +251,10 @@ export default class ProductBrandingUtil {
 
     if (branding.logoUrl && input["isLogoEmailSafe"] === true) {
       branding.isLogoEmailSafe = true;
+    }
+
+    if (ProductBrandingUtil.isProductAccent(input["accent"])) {
+      branding.accent = input["accent"];
     }
 
     return branding;

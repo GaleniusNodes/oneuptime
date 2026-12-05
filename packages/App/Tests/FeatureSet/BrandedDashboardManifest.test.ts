@@ -145,7 +145,7 @@ describe("the server's manifest route", () => {
     expect(source).toContain(
       'app.get(\n    ["/dashboard/manifest.json", "/manifest.json"],',
     );
-    expect(source).toContain("EnterpriseEdition.getProductBranding()");
+    expect(source).toContain("getInstallationProductBranding()");
     expect(source).toContain("if (!branded) {\n          return next();");
     expect(source).toContain(
       'res.set("Content-Type", "application/manifest+json; charset=utf-8");',

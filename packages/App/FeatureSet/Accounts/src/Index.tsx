@@ -2,6 +2,8 @@ import App from "./App";
 import { i18nReady } from "./Utils/i18n";
 import AccountsTheme from "./Utils/AccountsTheme";
 import "Common/UI/Styles/Theme.css";
+// After Theme.css: the installation's accent, when its branding names one.
+import "Common/UI/Styles/GaleniusAccent.css";
 import Telemetry from "Common/UI/Utils/Telemetry/Telemetry";
 import ErrorBoundary from "Common/UI/Components/ErrorBoundary";
 import ToastRegion from "Common/UI/Components/Toast/ToastRegion";
@@ -25,7 +27,8 @@ ForeignDomMutationGuard.install();
 /*
  * The person's theme, which the page's first script drew before the first
  * paint, kept in step from here: the device, and a pick made in another tab
- * (Utils/AccountsTheme.ts).
+ * (Utils/AccountsTheme.ts). The installation's accent with it, before the
+ * first render.
  */
 AccountsTheme.initialize();
 

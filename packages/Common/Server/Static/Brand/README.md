@@ -29,6 +29,14 @@ absolute path, or from server code via the `OneUptimeLogoUrl` constant -
 | `oneuptime-email-logo.png` | `packages/Home/Static/img/OneUptimePNG/1.png`, at 96 x 96 with rounded corners        |
 | `ou-wb.svg`, `hou-wb.svg`  | `packages/Home/Static/img/`                                                           |
 | `favicons/`                | `packages/Home/Static/img/favicons/`                                                  |
+| `galenius/`                | The Galenius community profile's images (below)                                       |
+
+The Galenius profile serves its light and dark wordmarks and its browser icon
+from `galenius/`. The icon also serves as the Dashboard mark on small screens.
+The wordmarks use the Galenius Nodes emblem and turn the Inter Bold lettering
+into SVG paths so the images can load without a font request. A visual change
+needs a new filename because the asset server caches each version. The route
+and SVG tests live in `packages/Common/Tests/Server/Utils/GaleniusBrandAssets.test.ts`.
 
 `oneuptime-email-logo.png` is the logo in the header of every email that
 shows OneUptime's branding. It is not fetched by address: the email carries

@@ -3,6 +3,7 @@ import {
   isEnterpriseEditionRequested,
 } from "../EnvironmentConfig";
 import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { getInstallationProductBranding } from "./InstallationBranding";
 import { ExpressRequest, ExpressResponse } from "./Express";
 import Response from "./Response";
 import { JSONObject } from "../../Types/JSON";
@@ -71,13 +72,11 @@ export const getFrontendEnvironmentVariables: (
       : "false";
 
   /*
-   * How the installation names and shows itself, only when the enterprise
-   * module says it may differ from OneUptime's own (see
-   * Types/Branding/ProductBranding.ts). Otherwise the key is not there at
-   * all, and the frontends show OneUptime.
+   * Carry a configured brand to the browser. Omitting the key lets each
+   * frontend use its default OneUptime branding.
    */
   const productBranding: ProductBranding | null =
-    EnterpriseEdition.getProductBranding();
+    getInstallationProductBranding();
 
   if (productBranding) {
     frontendEnv[PRODUCT_BRANDING_ENVIRONMENT_KEY] =

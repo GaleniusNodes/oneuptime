@@ -68,6 +68,7 @@ import UserMiddleware, {
 } from "../Middleware/UserAuthorization";
 import NotAuthenticatedException from "../../Types/Exception/NotAuthenticatedException";
 import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { getInstallationProductBranding } from "../Utils/InstallationBranding";
 import UserSessionService from "../Services/UserSessionService";
 import SsoRequiredSignIn from "../Utils/SsoRequiredSignIn";
 import LocalSignInClearing from "../Utils/LocalSignInClearing";
@@ -1104,7 +1105,7 @@ export default class GlobalConfigAPI extends BaseAPI<
         : null,
       canSendEmail: ServerSendingStatus.canSendEmailPubliclyFrom(config),
       isProductRenamed: ProductBrandingUtil.isRenamed(
-        EnterpriseEdition.getProductBranding(),
+        getInstallationProductBranding(),
       ),
       // What came from the server's configuration, and what it set that was refused (#10938).
       seededItems: readSeededItems(config?.helpAndSupport),

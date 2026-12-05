@@ -1,4 +1,5 @@
 import EnterpriseEdition from "Common/Server/Enterprise/EnterpriseEdition";
+import { getInstallationProductBranding } from "Common/Server/Utils/InstallationBranding";
 import { Host, HttpProtocol } from "Common/Server/EnvironmentConfig";
 import { CarriedLogo } from "Common/Server/Utils/Mail/EmailCarriedLogos";
 import EmailLogo from "Common/Server/Utils/Mail/EmailLogo";
@@ -14,7 +15,7 @@ import Dictionary from "Common/Types/Dictionary";
 
 /*
  * What an email knows about how the installation names and shows itself
- * (EnterpriseEdition.getProductBranding). MailService.render adds these
+ * (getInstallationProductBranding). MailService.render adds these
  * variables to every email, and the templates read them through the
  * brandName / brandNameHtml helpers (Utils/Handlebars.ts) and the partials
  * (Logo, Footer, Thanks, Header, UnsubscribeOwnerEmail):
@@ -120,7 +121,7 @@ export const getEmailBrandingVariables: (
 // The variables for this installation, as it is branded right now.
 export const getCurrentEmailBrandingVariables: () => Dictionary<string> =
   (): Dictionary<string> => {
-    return getEmailBrandingVariables(EnterpriseEdition.getProductBranding());
+    return getEmailBrandingVariables(getInstallationProductBranding());
   };
 
 // The name the installation's own logo goes by as an attachment.
@@ -151,8 +152,7 @@ export const getCarriedProductLogo: (
 ) => Promise<CarriedLogo | null> = async (
   address: string,
 ): Promise<CarriedLogo | null> => {
-  const branding: ProductBranding | null =
-    EnterpriseEdition.getProductBranding();
+  const branding: ProductBranding | null = getInstallationProductBranding();
 
   if (!branding?.logoUrl || branding.isLogoEmailSafe !== true) {
     return null;

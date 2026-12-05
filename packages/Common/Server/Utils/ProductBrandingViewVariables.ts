@@ -1,4 +1,4 @@
-import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { getInstallationProductBranding } from "./InstallationBranding";
 import ProductBrandingUtil, {
   ProductBranding,
 } from "../../Types/Branding/ProductBranding";
@@ -6,7 +6,7 @@ import { JSONObject } from "../../Types/JSON";
 
 /*
  * What a server-rendered page is told about how the installation names and
- * shows itself (EnterpriseEdition.getProductBranding), so the page is branded
+ * shows itself (getInstallationProductBranding), so the page is branded
  * before any JavaScript runs: every frontend's index page
  * (FeatureSet/Frontend) and the pages the server renders itself
  * (Response.render: sign-in messages, on-call acknowledgements). EJS escapes
@@ -25,8 +25,7 @@ import { JSONObject } from "../../Types/JSON";
  */
 export const getProductBrandingViewVariables: () => JSONObject =
   (): JSONObject => {
-    const branding: ProductBranding | null =
-      EnterpriseEdition.getProductBranding();
+    const branding: ProductBranding | null = getInstallationProductBranding();
 
     const variables: JSONObject = {
       productName: ProductBrandingUtil.getProductName(branding),

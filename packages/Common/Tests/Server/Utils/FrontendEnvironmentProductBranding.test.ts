@@ -2,11 +2,8 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import type { ProductBranding } from "../../../Types/Branding/ProductBranding";
 
 /*
- * env.js carries the installation's branding to every frontend as one key,
- * PRODUCT_BRANDING - and only when the enterprise module says it may differ
- * from OneUptime's. Without it the key is not there at all, so a frontend
- * served by a Community Edition, or by an Enterprise Edition that shows
- * OneUptime's branding, carries no trace of it.
+ * env.js carries the configured installation brand as PRODUCT_BRANDING.
+ * An installation using the default OneUptime brand omits the key.
  */
 
 interface BrowserWindow {
@@ -51,11 +48,43 @@ afterEach(() => {
 });
 
 describe("PRODUCT_BRANDING in env.js", () => {
-  test("is absent on the Community Edition", async () => {
+  test("is absent on Community without an installation brand", async () => {
     const { env, script } = await renderWith({ enterpriseLoaded: false });
 
     expect(env).not.toHaveProperty("PRODUCT_BRANDING");
     expect(script).not.toContain("PRODUCT_BRANDING");
+  });
+
+  test("carries the self-hosted Community Galenius profile", async () => {
+    process.env["BILLING_ENABLED"] = "false";
+    process.env["ONEUPTIME_COMMUNITY_BRAND"] = "galenius";
+
+    const { env } = await renderWith({ enterpriseLoaded: false });
+
+    expect(JSON.parse(env["PRODUCT_BRANDING"] as string)).toEqual({
+      productName: "Galenius Uptime",
+      websiteUrl: "https://galeniusnodes.com",
+      logoUrl: "/oneuptime-assets/brand/galenius/galenius-logo-v1.svg",
+      darkLogoUrl: "/oneuptime-assets/brand/galenius/galenius-logo-dark-v1.svg",
+      faviconUrl: "/oneuptime-assets/brand/galenius/galenius-mark-v1.svg",
+      accent: "galenius",
+    });
+    expect(env["IS_ENTERPRISE_EDITION"]).toBe("false");
+    expect(env).not.toHaveProperty("ONEUPTIME_COMMUNITY_BRAND");
+  });
+
+  test("prefers an Enterprise installation's own branding", async () => {
+    process.env["BILLING_ENABLED"] = "false";
+    process.env["ONEUPTIME_COMMUNITY_BRAND"] = "galenius";
+
+    const { env } = await renderWith({
+      enterpriseLoaded: true,
+      productBranding: { productName: "Acme" },
+    });
+
+    expect(JSON.parse(env["PRODUCT_BRANDING"] as string)).toEqual({
+      productName: "Acme",
+    });
   });
 
   test("is absent when the enterprise module shows OneUptime's branding", async () => {
