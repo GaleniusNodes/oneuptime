@@ -1,0 +1,47 @@
+suite: PostgreSQL backups to S3
+templates:
+  - postgresql-s3-backup.yaml
+tests:
+  - it: leaves backup scheduling off by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: schedules a PostgreSQL dump and a separate S3 upload
+    set:
+      cronJobs.postgresqlS3Backup:
+        enabled: true
+        schedule: "10 3 * * *"
+        destination: s3://test-bucket/uptime
+        postgresSecret: postgres-backup
+        storageSecret: storage-backup
+        uploadImage: public.ecr.aws/aws-cli/aws-cli:2.32.0
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: spec.schedule
+          value: "10 3 * * *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].envFrom[0].secretRef.name
+          value: postgres-backup
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].envFrom[0].secretRef.name
+          value: storage-backup
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts[0].readOnly
+          value: true
+
+  - it: refuses a destination without an S3 bucket
+    set:
+      cronJobs.postgresqlS3Backup.enabled: true
+      cronJobs.postgresqlS3Backup.destination: s3://
+    asserts:
+      - failedTemplate:
+          errorMessage: cronJobs.postgresqlS3Backup.destination must be an s3:// bucket or prefix

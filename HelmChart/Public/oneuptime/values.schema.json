@@ -5242,6 +5242,21 @@
         "cronJobs": {
             "type": "object",
             "properties": {
+                "postgresqlS3Backup": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": { "type": "boolean" },
+                        "schedule": { "type": "string", "minLength": 1 },
+                        "activeDeadlineSeconds": { "type": "integer", "minimum": 60 },
+                        "destination": { "type": "string" },
+                        "postgresImage": { "type": "string", "minLength": 1 },
+                        "uploadImage": { "type": "string" },
+                        "postgresSecret": { "type": "string" },
+                        "storageSecret": { "type": "string" },
+                        "scratchSizeLimit": { "type": "string", "minLength": 1 }
+                    },
+                    "additionalProperties": false
+                },
                 "cleanup": {
                     "type": "object",
                     "properties": {

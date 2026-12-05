@@ -191,6 +191,39 @@ operations (including [PgBouncer connection pooling](../../../Docs/Postgres.md))
 
 ---
 
+### Scheduled logical PostgreSQL backups to S3
+
+Enable `cronJobs.postgresqlS3Backup` to take periodic PostgreSQL dumps and
+upload completed archives to an S3 bucket you operate. It works with a
+direct PostgreSQL connection, including the primary service of an HA cluster.
+Create the two referenced Kubernetes Secrets in the release namespace.
+
+- `postgresSecret` supplies `PGHOST`, `PGDATABASE`, `PGUSER`, and
+  `PGPASSWORD`, with optional `PGPORT` and TLS settings. Use a PostgreSQL
+  client image with the same major version as your database.
+- `storageSecret` supplies `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and
+  `AWS_DEFAULT_REGION`. Set `AWS_ENDPOINT_URL_S3` there when using an
+  S3-compatible endpoint. Use credentials scoped to writing the backup prefix.
+
+```yaml
+cronJobs:
+  postgresqlS3Backup:
+    enabled: true
+    schedule: "0 3 * * *"
+    destination: s3://your-backup-bucket/uptime/postgresql
+    postgresSecret: uptime-backup-postgres
+    storageSecret: uptime-backup-storage
+    postgresImage: postgres:15
+    uploadImage: public.ecr.aws/aws-cli/aws-cli:2.32.0
+```
+
+The job stages the dump on ephemeral disk and checks its archive catalog
+before uploading. Set `scratchSizeLimit` for the expected dump size. Set S3
+lifecycle rules to expire old backups and abandon incomplete multipart
+uploads. Restore a downloaded archive with `pg_restore` into a separate
+database to verify recovery. Store the installation's encryption secret
+separately so encrypted PostgreSQL records can be read after recovery.
+
 ## Valkey (cache and queues)
 
 The bundled cache/queue container is [Valkey](https://valkey.io), the

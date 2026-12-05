@@ -1,0 +1,96 @@
+{{- $backup := .Values.cronJobs.postgresqlS3Backup }}
+{{- if and $backup.enabled (not .Values.deployment.disableDeployments) }}
+{{- if not (regexMatch "^s3://[^/[:space:]]+(/[^[:space:]]*)?$" $backup.destination) }}
+{{- fail "cronJobs.postgresqlS3Backup.destination must be an s3:// bucket or prefix" }}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ printf "%s-pg-backup" (.Release.Name | trunc 42 | trimSuffix "-") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: oneuptime
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  schedule: {{ $backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: {{ $backup.activeDeadlineSeconds }}
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          initContainers:
+            - name: dump
+              image: {{ $backup.postgresImage | quote }}
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  : "${PGHOST:?PGHOST is required}"
+                  : "${PGDATABASE:?PGDATABASE is required}"
+                  : "${PGUSER:?PGUSER is required}"
+                  umask 077
+                  pg_dump --no-password --format=custom --file=/backup/postgres.dump
+                  test -s /backup/postgres.dump
+                  pg_restore --list /backup/postgres.dump >/dev/null
+              envFrom:
+                - secretRef:
+                    name: {{ required "cronJobs.postgresqlS3Backup.postgresSecret is required" $backup.postgresSecret | quote }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          containers:
+            - name: upload
+              image: {{ required "cronJobs.postgresqlS3Backup.uploadImage is required" $backup.uploadImage | quote }}
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  aws s3 cp --only-show-errors /backup/postgres.dump "${BACKUP_DESTINATION%/}/${POD_NAME}.dump"
+              envFrom:
+                - secretRef:
+                    name: {{ required "cronJobs.postgresqlS3Backup.storageSecret is required" $backup.storageSecret | quote }}
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: AWS_EC2_METADATA_DISABLED
+                  value: "true"
+                - name: BACKUP_DESTINATION
+                  value: {{ $backup.destination | quote }}
+                - name: POD_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.name
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+          volumes:
+            - name: backup
+              emptyDir:
+                sizeLimit: {{ $backup.scratchSizeLimit | quote }}
+{{- end }}

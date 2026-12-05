@@ -2900,6 +2900,18 @@ telemetryWaitForAsyncInsert: true
 # Enable cleanup cron jobs
 # Please do not enable this in production. This is only for development purposes.
 cronJobs:
+  # Optional logical PostgreSQL dumps written to an operator-owned S3 bucket.
+  # See docs/databases.md for connection and storage Secret keys.
+  postgresqlS3Backup:
+    enabled: false
+    schedule: "0 3 * * *"
+    activeDeadlineSeconds: 7200
+    destination: ""
+    postgresImage: "postgres:15"
+    uploadImage: ""
+    postgresSecret: ""
+    storageSecret: ""
+    scratchSizeLimit: "10Gi"
   cleanup:
     enabled: false
   e2e:
