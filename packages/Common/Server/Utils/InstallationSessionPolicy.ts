@@ -9,13 +9,18 @@ import {
 } from "../../Types/UserSession/SessionLength";
 import BillingConfig from "../BillingConfig";
 import EnterpriseEdition from "../Enterprise/EnterpriseEdition";
+import { IsEnterpriseEditionRequested } from "../EnvironmentConfig";
 
 const ENV_KEY: string = "ONEUPTIME_COMMUNITY_SESSION_POLICY";
 
 function readCommunitySessionPolicy(): SessionLengths | null {
   const raw: string | undefined = process.env[ENV_KEY];
 
-  if (BillingConfig.IsBillingEnabled || !raw?.trim()) {
+  if (
+    BillingConfig.IsBillingEnabled ||
+    IsEnterpriseEditionRequested ||
+    !raw?.trim()
+  ) {
     return null;
   }
 
