@@ -1,3 +1,9 @@
+import { resolveClientIp } from "../ClientIp";
+import {
+  hasCommunityIpAllowlistsForResource,
+  isAllowedByCommunityIpAllowlist,
+  PublicResource,
+} from "../CommunityIpAllowlists";
 import ProjectService from "../../Services/ProjectService";
 import StatusPageService from "../../Services/StatusPageService";
 import {
@@ -200,23 +206,33 @@ export default class BlockedProjectStatusPages {
     statusPageIdOrDomain: unknown;
   }): Promise<void> {
     let statusPageId: ObjectID | null = null;
+    let ipPolicyLookupFailed: boolean = false;
 
     try {
       statusPageId = await BlockedProjectStatusPages.resolveStatusPageId(
         data.statusPageIdOrDomain,
       );
     } catch (err) {
-      logger.error(
-        "Could not resolve the status page a request names; it goes through to its route.",
+      ipPolicyLookupFailed = hasCommunityIpAllowlistsForResource(
+        PublicResource.StatusPage,
       );
+      logger.error("Could not resolve the status page a request names.");
       logger.error(err);
     }
 
     if (
-      !statusPageId ||
-      !(await BlockedProjectStatusPages.isStatusPageOfBlockedProject(
-        statusPageId,
-      ))
+      !ipPolicyLookupFailed &&
+      (!statusPageId ||
+        (isAllowedByCommunityIpAllowlist(
+          PublicResource.StatusPage,
+          statusPageId,
+          (): string | undefined => {
+            return resolveClientIp(data.req);
+          },
+        ) &&
+          !(await BlockedProjectStatusPages.isStatusPageOfBlockedProject(
+            statusPageId,
+          ))))
     ) {
       data.next();
       return;

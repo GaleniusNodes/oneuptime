@@ -183,6 +183,24 @@ describe("StatusPageAPI master-page: whether the page hides Powered by OneUptime
     expect(page["hidePoweredByOneUptimeBranding"]).toBe(false);
   });
 
+  it("hides the line on Community when the operator opts in", async () => {
+    const key: string = "ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT";
+    const original: string | undefined = process.env[key];
+    process.env[key] = "true";
+
+    try {
+      const { page } = await loadMasterPage(false);
+
+      expect(page["hidePoweredByOneUptimeBranding"]).toBe(true);
+    } finally {
+      if (original === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = original;
+      }
+    }
+  });
+
   it("the Enterprise Edition with a license hides it", async () => {
     installFakeEnterpriseModule();
 

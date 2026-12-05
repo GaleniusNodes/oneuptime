@@ -1,3 +1,8 @@
+import ObjectID from "../../../Types/ObjectID";
+import {
+  hasCommunityIpAllowlist,
+  PublicResource,
+} from "../CommunityIpAllowlists";
 import StatusPage from "../../../Models/DatabaseModels/StatusPage";
 
 /*
@@ -73,12 +78,14 @@ export default class StatusPageAccessRulesUtil {
    */
   public static isOpenToEveryone(
     rules: StatusPageAccessRules | null | undefined,
+    statusPageId?: ObjectID | null,
   ): boolean {
     if (!rules) {
       return false;
     }
 
     return (
+      !hasCommunityIpAllowlist(PublicResource.StatusPage, statusPageId) &&
       !rules.isArchived &&
       rules.isPublicStatusPage &&
       rules.ipWhitelist.trim().length === 0 &&
@@ -97,9 +104,10 @@ export default class StatusPageAccessRulesUtil {
    */
   public static getImageCacheControl(
     rules: StatusPageAccessRules | null | undefined,
+    statusPageId?: ObjectID | null,
   ): string {
     return `${
-      this.isOpenToEveryone(rules) ? "public" : "private"
+      this.isOpenToEveryone(rules, statusPageId) ? "public" : "private"
     }, max-age=${STATUS_PAGE_IMAGE_MAX_AGE_SECONDS}`;
   }
 }

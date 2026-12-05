@@ -1,3 +1,7 @@
+import {
+  isAllowedByCommunityIpAllowlist,
+  PublicResource,
+} from "../Utils/CommunityIpAllowlists";
 import { OnCreate, OnUpdate } from "../Types/Database/Hooks";
 import CreateBy from "../Types/Database/CreateBy";
 import UpdateBy from "../Types/Database/UpdateBy";
@@ -1847,6 +1851,11 @@ export class Service extends DatabaseService<Model> {
     }
 
     if (
+      !isAllowedByCommunityIpAllowlist(
+        PublicResource.Form,
+        form.id,
+        data.clientIp,
+      ) ||
       !this.isClientIpAllowed({
         ipWhitelist: form.ipWhitelist,
         clientIp: data.clientIp,

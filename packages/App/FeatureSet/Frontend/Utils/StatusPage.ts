@@ -171,8 +171,10 @@ export const getStatusPageData: (
           isOpenToEveryone?: boolean | undefined;
         }
       | { status: "not_found" }
-      | { status: "error" } =
-      await StatusPageAPI.getSeoByIdOrDomain(statusPageIdOrDomain);
+      | { status: "error" } = await StatusPageAPI.getSeoByIdOrDomain(
+      statusPageIdOrDomain,
+      req,
+    );
 
     /*
      * Not found is an answer, not a failed lookup: the page is served as not

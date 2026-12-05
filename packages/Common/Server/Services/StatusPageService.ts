@@ -1,3 +1,7 @@
+import {
+  isAllowedByCommunityIpAllowlist,
+  PublicResource,
+} from "../Utils/CommunityIpAllowlists";
 import DatabaseConfig from "../DatabaseConfig";
 import InMemoryTTLCache from "../Infrastructure/InMemoryTTLCache";
 import CreateBy from "../Types/Database/CreateBy";
@@ -1271,6 +1275,23 @@ export class Service extends ProjectReferencesService<StatusPage> {
         };
       }
 
+      if (
+        !isAllowedByCommunityIpAllowlist(
+          PublicResource.StatusPage,
+          statusPageId,
+          (): string | undefined => {
+            return resolveClientIp(req);
+          },
+        )
+      ) {
+        return {
+          hasReadAccess: false,
+          error: new ForbiddenException(
+            "Your network is not allowed to access this status page.",
+          ),
+        };
+      }
+
       if (statusPage?.ipWhitelist && statusPage.ipWhitelist.length > 0) {
         const ipWhitelist: Array<string> = statusPage.ipWhitelist?.split("\n");
 
@@ -1317,8 +1338,10 @@ export class Service extends ProjectReferencesService<StatusPage> {
       if (statusPage && statusPage.isPublicStatusPage) {
         return {
           hasReadAccess: true,
-          isOpenToEveryone:
-            StatusPageAccessRulesUtil.isOpenToEveryone(statusPage),
+          isOpenToEveryone: StatusPageAccessRulesUtil.isOpenToEveryone(
+            statusPage,
+            statusPageId,
+          ),
         };
       }
 

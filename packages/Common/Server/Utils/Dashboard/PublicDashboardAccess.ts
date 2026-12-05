@@ -1,3 +1,7 @@
+import {
+  isAllowedByCommunityIpAllowlist,
+  PublicResource,
+} from "../CommunityIpAllowlists";
 import Dashboard from "../../../Models/DatabaseModels/Dashboard";
 import {
   DashboardAccessState,
@@ -239,12 +243,27 @@ export default class PublicDashboardAccessPolicy {
         })
       : null;
 
-    if (addressRefusal) {
+    if (
+      addressRefusal ||
+      !isAllowedByCommunityIpAllowlist(
+        PublicResource.Dashboard,
+        dashboard.id,
+        (): string | undefined => {
+          return data.visitor.clientIp;
+        },
+      )
+    ) {
       return {
         access: PublicDashboardAccess.Forbidden,
         isMasterPasswordRequired,
         isSignInRequired,
-        error: addressRefusal,
+        error:
+          addressRefusal ||
+          new ForbiddenException(
+            data.visitor.clientIp
+              ? getPublicDashboardAddressBlockedMessage(data.visitor.clientIp)
+              : PUBLIC_DASHBOARD_ADDRESS_UNKNOWN_MESSAGE,
+          ),
       };
     }
 

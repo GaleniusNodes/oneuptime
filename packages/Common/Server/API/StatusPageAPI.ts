@@ -1,3 +1,8 @@
+import { resolveClientIp } from "../Utils/ClientIp";
+import {
+  isAllowedByCommunityIpAllowlist,
+  PublicResource,
+} from "../Utils/CommunityIpAllowlists";
 import UserMiddleware from "../Middleware/UserAuthorization";
 import PublicDashboardRateLimit, {
   PublicDashboardRateLimitBucket,
@@ -762,7 +767,10 @@ export default class StatusPageAPI extends BaseAPI<
    * server (eliminating HTTP self-loopback to /seo/:statusPageIdOrDomain).
    * Enforces BlockedProjectStatusPages and shares seoCache with the HTTP route.
    */
-  public static async getSeoByIdOrDomain(statusPageIdOrDomain: string): Promise<
+  public static async getSeoByIdOrDomain(
+    statusPageIdOrDomain: string,
+    req?: ExpressRequest,
+  ): Promise<
     | {
         status: "ok";
         data: JSONObject;
@@ -788,7 +796,16 @@ export default class StatusPageAPI extends BaseAPI<
     }
 
     if (
-      await BlockedProjectStatusPages.isStatusPageOfBlockedProject(statusPageId)
+      !isAllowedByCommunityIpAllowlist(
+        PublicResource.StatusPage,
+        statusPageId,
+        (): string | undefined => {
+          return req ? resolveClientIp(req) : undefined;
+        },
+      ) ||
+      (await BlockedProjectStatusPages.isStatusPageOfBlockedProject(
+        statusPageId,
+      ))
     ) {
       return { status: "not_found" };
     }
@@ -975,7 +992,7 @@ export default class StatusPageAPI extends BaseAPI<
       const rules: StatusPageAccessRules | null =
         await StatusPageService.getAccessRules(statusPageId);
 
-      return StatusPageAccessRulesUtil.isOpenToEveryone(rules);
+      return StatusPageAccessRulesUtil.isOpenToEveryone(rules, statusPageId);
     } catch {
       return false;
     }
@@ -9084,6 +9101,7 @@ export default class StatusPageAPI extends BaseAPI<
       },
       isOpenToEveryone: StatusPageAccessRulesUtil.isOpenToEveryone(
         StatusPageAccessRulesUtil.fromStatusPage(statusPage),
+        statusPageId,
       ),
     };
   }
@@ -9245,12 +9263,6 @@ export default class StatusPageAPI extends BaseAPI<
       delete item.faviconFile;
     }
 
-    /*
-     * "Powered by OneUptime" goes only while the Enterprise feature
-     * that removes it is active (StatusPagePoweredBy): the Community
-     * Edition, and a self-hosted install whose license lapsed, show it
-     * on every page, whatever the page's switch says.
-     */
     item.hidePoweredByOneUptimeBranding = isPoweredByOneUptimeHidden(
       item.hidePoweredByOneUptimeBranding,
     );
@@ -9453,7 +9465,7 @@ export default class StatusPageAPI extends BaseAPI<
         req,
         res,
         image,
-        StatusPageAccessRulesUtil.getImageCacheControl(rules),
+        StatusPageAccessRulesUtil.getImageCacheControl(rules, statusPageId),
       );
     } catch (error) {
       if (error instanceof NotFoundException) {
