@@ -516,6 +516,65 @@ Spreading only protects a service that runs more than one replica. Pair it with
 `podDisruptionBudget.enabled: true`, which stops a node drain from evicting
 every replica at once.
 
+## Galenius Community fork
+
+Use an App image built from the Galenius fork. In Helm, point
+`image.overrides.app` to that image. In Compose, set `services.app.image`
+in an override file. These settings apply to the self-hosted Community
+runtime and default to off. Add them to `config.env` for Compose or to
+chart-wide `extraEnv` for Helm. A service that sets its own `extraEnv`
+needs the entries there as well.
+
+```yaml
+extraEnv:
+  - name: ONEUPTIME_COMMUNITY_BRAND
+    value: galenius
+  - name: ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT
+    value: "true"
+  - name: ONEUPTIME_COMMUNITY_SESSION_POLICY
+    value: '{"sessionLengthInMinutes":480,"sessionIdleTimeoutInMinutes":30}'
+  - name: ONEUPTIME_COMMUNITY_AUDIT_STDOUT
+    value: "true"
+```
+
+- `ONEUPTIME_COMMUNITY_BRAND=galenius` gives the installation the Galenius
+  Uptime name, logo, icon and accent color. Use the existing page settings
+  to customize each public status page's logo and colors. Email uses the
+  Galenius Uptime name in place of its SVG logo.
+- `ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT=true` removes the product
+  credit from the status page footer across the installation.
+- `ONEUPTIME_COMMUNITY_SESSION_POLICY` accepts a JSON object.
+  `sessionLengthInMinutes` allows 15 to 525600 minutes from sign-in.
+  `sessionIdleTimeoutInMinutes` allows 15 to 43200 minutes without activity.
+  Omit a limit or set it to `null` to keep that limit at the product default.
+  To give SAML and OpenID Connect sign-ins separate limits, set
+  `useSeparateSsoSessionLengths` to `true` and provide
+  `ssoSessionLengthInMinutes` and/or `ssoSessionIdleTimeoutInMinutes`.
+  These limits apply to existing sign-ins after the rollout. A malformed
+  policy stops affected processes from starting. Roll out the same settings
+  to every replica so session enforcement is consistent.
+- `ONEUPTIME_COMMUNITY_AUDIT_STDOUT=true` streams JSON audit events with
+  `type: "galenius.audit"` for collection from container stdout. Events
+  cover recorded user, API key and workflow changes, supported downloads,
+  and sign-in activity. The stream contains identifiers and actions.
+  Configure access and retention in the log collector.
+- `ONEUPTIME_COMMUNITY_IP_ALLOWLISTS` accepts a JSON object with
+  `statusPages`, `dashboards`, and `forms` keys. Within each key, map each
+  resource's UUID to an array of IPv4 or IPv6 addresses and IPv4 CIDR ranges.
+  For example, `{"statusPages":{"018f7abd-d2d8-7f4e-9dc1-e08b90f1cdee":["203.0.113.0/24"]}}`
+  limits that status page to the indicated network. This adds to any access
+  checks already set on the resource. Check [trusted proxy settings](#trusted-proxies),
+  apply the policy to every replica, and purge any cached public copies of a
+  resource when first restricting it.
+- `ONEUPTIME_COMMUNITY_TELEMETRY_RETENTION` sets the retention of new
+  telemetry across the installation. For example,
+  `{"logs":{"default":7,"bySeverity":{"Error":30}},"traces":{"default":7,"byStatus":{"2":30}}}`
+  keeps most logs and traces for a week and errors for 30 days. Trace status
+  keys are `0` for unset, `1` for OK and `2` for error. You can also set
+  `default` for `metrics`, `profiles` and `securityEvents`. The server and
+  project retention caps still apply. Existing data keeps the expiration
+  assigned at ingest.
+
 ## Extra environment variables and volumes
 
 Every workload the chart runs takes `extraEnv`, `extraVolumes` and

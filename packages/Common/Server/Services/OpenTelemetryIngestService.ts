@@ -1,3 +1,4 @@
+import { getCommunityTelemetryRetention } from "../Utils/Telemetry/CommunityTelemetryRetention";
 import OneUptimeDate from "../../Types/Date";
 import { JSONArray, JSONObject } from "../../Types/JSON";
 import ObjectID from "../../Types/ObjectID";
@@ -594,7 +595,8 @@ export default class OTelIngestService {
    * Enterprise feature (EnterpriseFeature.TelemetryRetention). While it is
    * not active (the Community Edition, or a self-hosted license that lapsed
    * or leaves it out) every row gets the project's default retention, and the
-   * configured overrides are kept, unused, until it is active again.
+   * configured overrides are kept, unused, until it is active again. The
+   * Community fork can set independent installation-wide signal defaults.
    *
    * Asked each time metadata is built, not when the caches above are warmed,
    * so a license change takes effect on the next row without waiting for a
@@ -615,7 +617,7 @@ export default class OTelIngestService {
       dataRententionInDays: metadata.projectRetentionInDays,
       serviceRetentionConfig: null,
       serviceRetentionInDays: null,
-      projectRetentionConfig: null,
+      projectRetentionConfig: getCommunityTelemetryRetention(),
     };
   }
 
