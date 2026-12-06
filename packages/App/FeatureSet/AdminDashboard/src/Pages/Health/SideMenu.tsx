@@ -158,6 +158,46 @@ const HealthSideMenu: () => JSX.Element = (): ReactElement => {
         />
       </SideMenuSection>
 
+      {/*
+       * Governance: the self-hosted Community installation's audit history,
+       * team compliance and role policies. Gated as Operations is, and
+       * folded: they are for the odd review, not for "is this instance
+       * healthy?", and open by themselves on their own pages.
+       */}
+      {isCommunityOperationsAvailable() ? (
+        <SideMenuSection title="Governance" defaultCollapsed={true}>
+          <SideMenuItem
+            link={{
+              title: "Audit History",
+              to: RouteUtil.populateRouteParams(
+                RouteMap[PageMap.HEALTH_AUDIT_HISTORY] as Route,
+              ),
+            }}
+            icon={IconProp.ClipboardDocumentList}
+          />
+          <SideMenuItem
+            link={{
+              title: "Team Compliance",
+              to: RouteUtil.populateRouteParams(
+                RouteMap[PageMap.HEALTH_TEAM_COMPLIANCE] as Route,
+              ),
+            }}
+            icon={IconProp.ShieldCheck}
+          />
+          <SideMenuItem
+            link={{
+              title: "Role Policies",
+              to: RouteUtil.populateRouteParams(
+                RouteMap[PageMap.HEALTH_ROLE_POLICIES] as Route,
+              ),
+            }}
+            icon={IconProp.Lock}
+          />
+        </SideMenuSection>
+      ) : (
+        <></>
+      )}
+
       <SideMenuSection title="Maintenance" defaultCollapsed={true}>
         <SideMenuItem
           link={{

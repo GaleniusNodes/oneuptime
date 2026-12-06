@@ -59,11 +59,18 @@ export interface CommunityOperationsHealth {
 
 export type CommunityQueryCell = string | number | boolean | null;
 
-export interface CommunityQueryResult {
-  id: string;
+/*
+ * A table the server answered: a curated diagnostic's result, the audit
+ * history, or a read-only statement's result. Drawn and exported alike.
+ */
+export interface CommunityTableResult {
   columns: Array<string>;
   rows: Array<Array<CommunityQueryCell>>;
   truncated: boolean;
+}
+
+export interface CommunityQueryResult extends CommunityTableResult {
+  id: string;
 }
 
 export interface CommunityCheckCounts {
@@ -202,14 +209,14 @@ export const parseCommunityOperationsHealth: (
   return { generatedAt: value["generatedAt"], checks, queries };
 };
 
-export const parseCommunityQueryResult: (
+// A table of the contract's shape, or null.
+export const parseCommunityTableResult: (
   value: unknown,
-) => CommunityQueryResult | null = (
+) => CommunityTableResult | null = (
   value: unknown,
-): CommunityQueryResult | null => {
+): CommunityTableResult | null => {
   if (
     !isObject(value) ||
-    !isString(value["id"]) ||
     typeof value["truncated"] !== "boolean" ||
     !Array.isArray(value["columns"]) ||
     !Array.isArray(value["rows"])
@@ -234,11 +241,28 @@ export const parseCommunityQueryResult: (
   }
 
   return {
-    id: value["id"],
     columns: columns as Array<string>,
     rows,
     truncated: value["truncated"],
   };
+};
+
+export const parseCommunityQueryResult: (
+  value: unknown,
+) => CommunityQueryResult | null = (
+  value: unknown,
+): CommunityQueryResult | null => {
+  if (!isObject(value) || !isString(value["id"])) {
+    return null;
+  }
+
+  const table: CommunityTableResult | null = parseCommunityTableResult(value);
+
+  if (!table) {
+    return null;
+  }
+
+  return { id: value["id"], ...table };
 };
 
 export const countCommunityChecks: (
@@ -332,8 +356,8 @@ const csvField: (cell: CommunityQueryCell) => string = (
 };
 
 export const buildCommunityQueryCsv: (
-  result: CommunityQueryResult,
-) => string = (result: CommunityQueryResult): string => {
+  result: CommunityTableResult,
+) => string = (result: CommunityTableResult): string => {
   const lines: Array<string> = [
     result.columns.map(csvField).join(","),
     ...result.rows.map((row: Array<CommunityQueryCell>): string => {

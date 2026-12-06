@@ -11,12 +11,21 @@ import React, { FunctionComponent, ReactElement } from "react";
  * opens a page that says where to look, not a console whose every request
  * the server refuses.
  */
-const OperationsUnavailable: FunctionComponent = (): ReactElement => {
+export interface ComponentProps {
+  // What the page is part of: English, looked up. Live Checks' words by default.
+  description?: string | undefined;
+}
+
+const OperationsUnavailable: FunctionComponent<ComponentProps> = (
+  props: ComponentProps,
+): ReactElement => {
   return (
     <Alert
       type={AlertType.INFO}
       strongTitle={CommunityOperationsCopy.unavailableTitle}
-      title={CommunityOperationsCopy.unavailableDescription}
+      title={
+        props.description || CommunityOperationsCopy.unavailableDescription
+      }
       dataTestId={OPERATIONS_UNAVAILABLE_TEST_ID}
     />
   );

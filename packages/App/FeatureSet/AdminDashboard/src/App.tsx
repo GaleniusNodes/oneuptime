@@ -20,6 +20,9 @@ import HealthMigrations from "./Pages/Health/Migrations";
 import HealthSupportBundle from "./Pages/Health/Support";
 import HealthLiveChecks from "./Pages/Health/LiveChecks";
 import HealthDiagnosticQueries from "./Pages/Health/DiagnosticQueries";
+import HealthAuditHistory from "./Pages/Health/AuditHistory";
+import HealthTeamCompliance from "./Pages/Health/TeamCompliance";
+import HealthRolePolicies from "./Pages/Health/RolePolicies";
 import Logout from "./Pages/Logout/Logout";
 import Projects from "./Pages/Projects/Index";
 import SettingsAPIKey from "./Pages/Settings/APIKey/Index";
@@ -221,6 +224,26 @@ const App: () => JSX.Element = () => {
         <PageRoute
           path={RouteMap[PageMap.HEALTH_DIAGNOSTIC_QUERIES]?.toString() || ""}
           element={<HealthDiagnosticQueries />}
+        />
+
+        {/*
+         * OneUptime Health > Governance (Audit History, Team Compliance,
+         * Role Policies): self-hosted Community only, gated like
+         * Operations - routed on every edition, listed on Community.
+         */}
+        <PageRoute
+          path={RouteMap[PageMap.HEALTH_AUDIT_HISTORY]?.toString() || ""}
+          element={<HealthAuditHistory />}
+        />
+
+        <PageRoute
+          path={RouteMap[PageMap.HEALTH_TEAM_COMPLIANCE]?.toString() || ""}
+          element={<HealthTeamCompliance />}
+        />
+
+        <PageRoute
+          path={RouteMap[PageMap.HEALTH_ROLE_POLICIES]?.toString() || ""}
+          element={<HealthRolePolicies />}
         />
 
         <PageRoute

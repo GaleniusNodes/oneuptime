@@ -462,6 +462,36 @@ export const COMMUNITY_OPERATIONS_PAGES: ReadonlyArray<AdminPageIndexEntry> = [
     iconColor: "emerald",
     keywords: ["diagnostics", "query", "sql", "operations", "csv"],
   },
+  {
+    id: "admin-health-audit-history",
+    page: PageMap.HEALTH_AUDIT_HISTORY,
+    title: "Audit History",
+    category: "Health",
+    breadcrumb: ["OneUptime Health"],
+    icon: IconProp.ClipboardDocumentList,
+    iconColor: "emerald",
+    keywords: ["audit", "audit log", "who changed", "history", "csv"],
+  },
+  {
+    id: "admin-health-team-compliance",
+    page: PageMap.HEALTH_TEAM_COMPLIANCE,
+    title: "Team Compliance",
+    category: "Health",
+    breadcrumb: ["OneUptime Health"],
+    icon: IconProp.ShieldCheck,
+    iconColor: "emerald",
+    keywords: ["compliance", "on-call", "team", "notification", "policy"],
+  },
+  {
+    id: "admin-health-role-policies",
+    page: PageMap.HEALTH_ROLE_POLICIES,
+    title: "Role Policies",
+    category: "Health",
+    breadcrumb: ["OneUptime Health"],
+    icon: IconProp.Lock,
+    iconColor: "emerald",
+    keywords: ["roles", "permissions", "rbac", "policy", "access"],
+  },
 ];
 
 function formatFallbackEnterpriseTitle(pagePath: string): string {

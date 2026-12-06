@@ -30,6 +30,9 @@ const RouteMap: Dictionary<Route> = {
   [PageMap.HEALTH_DIAGNOSTIC_QUERIES]: new Route(
     `/admin/health/diagnostic-queries`,
   ),
+  [PageMap.HEALTH_AUDIT_HISTORY]: new Route(`/admin/health/audit-history`),
+  [PageMap.HEALTH_TEAM_COMPLIANCE]: new Route(`/admin/health/team-compliance`),
+  [PageMap.HEALTH_ROLE_POLICIES]: new Route(`/admin/health/role-policies`),
   [PageMap.LOGOUT]: new Route(`/admin/logout`),
   [PageMap.SETTINGS]: new Route(`/admin/settings/host`),
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
+import { escapeRegExp } from "Common/Utils/RegExpEscape";
 import fs from "fs";
 import nodePath from "path";
 
@@ -41,6 +42,42 @@ const OPERATIONS_FILES: ReadonlyArray<string> = [
   "Pages/Health/CommunityOperationsCopy.ts",
   "Pages/Health/OperationsUnavailable.tsx",
   "Pages/Health/useCommunityOperationsHealth.ts",
+  "Pages/Health/AuditHistory.tsx",
+  "Pages/Health/TeamCompliance.tsx",
+  "Pages/Health/RolePolicies.tsx",
+  "Pages/Health/DatabaseQueryCard.tsx",
+  "Pages/Health/CommunityGovernanceAnswer.ts",
+  "Pages/Health/CommunityGovernanceApi.ts",
+  "Pages/Health/CommunityGovernanceCopy.ts",
+  "Pages/Health/CommunityResultTable.tsx",
+  "Pages/Health/GovernanceField.tsx",
+];
+
+// Health > Governance: each page, its PageMap key, route and App.tsx import.
+const GOVERNANCE_PAGES: ReadonlyArray<{
+  key: string;
+  path: string;
+  component: string;
+  file: string;
+}> = [
+  {
+    key: "HEALTH_AUDIT_HISTORY",
+    path: "/admin/health/audit-history",
+    component: "HealthAuditHistory",
+    file: "AuditHistory",
+  },
+  {
+    key: "HEALTH_TEAM_COMPLIANCE",
+    path: "/admin/health/team-compliance",
+    component: "HealthTeamCompliance",
+    file: "TeamCompliance",
+  },
+  {
+    key: "HEALTH_ROLE_POLICIES",
+    path: "/admin/health/role-policies",
+    component: "HealthRolePolicies",
+    file: "RolePolicies",
+  },
 ];
 
 describe("Health > Operations is wired", () => {
@@ -107,6 +144,109 @@ describe("Health > Operations is wired", () => {
     expect(overview).toMatch(
       /isCommunityOperationsAvailable\(\) \?[\s\S]{0,400}COMMUNITY_OPERATIONS_TOOLS/,
     );
+  });
+});
+
+describe("Health > Governance is wired, gated as Operations is", () => {
+  test.each(GOVERNANCE_PAGES)(
+    "$key has a PageMap key, a route and a PageRoute",
+    (page: { key: string; path: string; component: string; file: string }) => {
+      const pageMap: string = read("Utils/PageMap.ts");
+      const routeMap: string = read("Utils/RouteMap.ts");
+      const app: string = read("App.tsx");
+
+      expect(pageMap).toContain(`${page.key} = "${page.key}"`);
+      expect(routeMap).toMatch(
+        new RegExp(
+          `\\[PageMap\\.${page.key}\\]: new Route\\(\\s*\`${escapeRegExp(page.path)}\``,
+        ),
+      );
+      expect(app).toContain(
+        `import ${page.component} from "./Pages/Health/${page.file}"`,
+      );
+      expect(app).toMatch(
+        new RegExp(
+          `RouteMap\\[PageMap\\.${page.key}\\][\\s\\S]{0,80}element=\\{<${page.component} \\/>\\}`,
+        ),
+      );
+    },
+  );
+
+  test("the Health menu lists them under a folded Governance, only where Operations is available", () => {
+    const menu: string = read("Pages/Health/SideMenu.tsx");
+    const gated: Array<RegExpMatchArray> = [
+      ...menu.matchAll(
+        /isCommunityOperationsAvailable\(\) \?([\s\S]*?): \(\s*<><\/>\s*\)/g,
+      ),
+    ];
+    const governance: RegExpMatchArray | undefined = gated.find(
+      (match: RegExpMatchArray): boolean => {
+        return match[1]!.includes('title="Governance"');
+      },
+    );
+
+    expect(governance).toBeDefined();
+    expect(governance![1]).toMatch(
+      /<SideMenuSection title="Governance" defaultCollapsed=\{true\}>/,
+    );
+    for (const page of GOVERNANCE_PAGES) {
+      expect(governance![1]).toContain(`PageMap.${page.key}`);
+    }
+  });
+
+  test("Cmd+K and the Health overview reach them only where Operations is available", () => {
+    const index: string = read(
+      "Components/CommandPalette/AdminPageSearchIndex.ts",
+    );
+    const overview: string = read("Pages/Health/CommunityHealthOverview.tsx");
+    const operationsPages: string =
+      index.match(
+        /COMMUNITY_OPERATIONS_PAGES: ReadonlyArray<AdminPageIndexEntry> = \[([\s\S]*?)\n\];/,
+      )?.[1] || "";
+    const tools: string =
+      overview.match(
+        /COMMUNITY_OPERATIONS_TOOLS: ReadonlyArray<HealthTool> = \[([\s\S]*?)\n\];/,
+      )?.[1] || "";
+
+    for (const page of GOVERNANCE_PAGES) {
+      expect(operationsPages).toContain(`page: PageMap.${page.key}`);
+      expect(tools).toContain(`page: PageMap.${page.key}`);
+    }
+  });
+
+  test.each(GOVERNANCE_PAGES)(
+    "$file shows its console only where Operations is available",
+    (page: { key: string; path: string; component: string; file: string }) => {
+      const source: string = read(`Pages/Health/${page.file}.tsx`);
+
+      expect(source).toMatch(
+        /isCommunityOperationsAvailable\(\) \?\s*\(?\s*<\w+Console \/>\s*\)?\s*:\s*\(\s*<OperationsUnavailable/,
+      );
+    },
+  );
+
+  test("the Governance API calls only its four community-operations routes", () => {
+    const answer: string = read("Pages/Health/CommunityGovernanceAnswer.ts");
+    const api: string = read("Pages/Health/CommunityGovernanceApi.ts");
+
+    expect(answer).toMatch(
+      /COMMUNITY_AUDIT_ROUTE: string = "\/community-operations\/audit"/,
+    );
+    expect(answer).toMatch(
+      /COMMUNITY_DATABASE_QUERY_ROUTE: string =\s*"\/community-operations\/database-query"/,
+    );
+    expect(answer).toContain(
+      "`/community-operations/team-compliance/${encodeURIComponent(teamId)}`",
+    );
+    expect(answer).toContain(
+      "`/community-operations/roles/${encodeURIComponent(projectId)}/apply`",
+    );
+    expect(api).toMatch(/URL\.fromURL\(APP_API_URL\)/);
+    // Applying a role policy sends an empty body; nothing else is posted there.
+    expect(api).toMatch(
+      /communityRolePolicyApplyRoute\(projectId\)\),\s*data: \{\},/,
+    );
+    expect(api.match(/community-operations/g)).toBeNull();
   });
 });
 

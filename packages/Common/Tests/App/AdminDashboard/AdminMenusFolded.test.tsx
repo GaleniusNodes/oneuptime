@@ -19,7 +19,8 @@ let billingEnabledForTest: boolean = false;
 
 /*
  * Whether the server runs the Enterprise Edition, pinned the same way: the
- * Health menu lists Operations (Live Checks, Diagnostic Queries) on a
+ * Health menu lists Operations (Live Checks, Diagnostic Queries) and
+ * Governance (Audit History, Team Compliance, Role Policies) on a
  * self-hosted Community installation only.
  */
 let enterpriseEditionForTest: boolean = false;
@@ -310,7 +311,7 @@ describe("Admin Settings: only Basic starts open", () => {
 });
 
 describe("Admin Health: is this instance healthy, first", () => {
-  test("self-hosted Community: Overview, Operations and Datastores are open; Diagnostics and Maintenance fold", async () => {
+  test("self-hosted Community: Overview, Operations and Datastores are open; Diagnostics, Governance and Maintenance fold", async () => {
     goTo(adminRoute(PageMap.HEALTH));
     await renderMenu(<AdminHealthSideMenu />);
 
@@ -319,6 +320,7 @@ describe("Admin Health: is this instance healthy, first", () => {
       { title: "Operations", expanded: true },
       { title: "Datastores", expanded: true },
       { title: "Diagnostics", expanded: false },
+      { title: "Governance", expanded: false },
       { title: "Maintenance", expanded: false },
     ]);
     expect(
@@ -326,13 +328,18 @@ describe("Admin Health: is this instance healthy, first", () => {
         return link.title;
       }),
     ).toEqual(["Live Checks", "Diagnostic Queries"]);
+    expect(
+      linksIn("Governance").map((link: MenuLink): string => {
+        return link.title;
+      }),
+    ).toEqual(["Audit History", "Team Compliance", "Role Policies"]);
   });
 
   test.each([
     ["the Enterprise Edition", true, false],
     ["OneUptime Cloud", false, true],
   ])(
-    "%s: no Operations section, the rest as before",
+    "%s: no Operations or Governance section, the rest as before",
     async (_edition: string, isEnterprise: boolean, isBilling: boolean) => {
       enterpriseEditionForTest = isEnterprise;
       billingEnabledForTest = isBilling;
@@ -362,6 +369,9 @@ describe("Admin Health: is this instance healthy, first", () => {
   test.each([
     [PageMap.HEALTH_LOGS, "Diagnostics", "Diagnostic Logs"],
     [PageMap.HEALTH_MIGRATIONS, "Maintenance", "Migrations"],
+    [PageMap.HEALTH_AUDIT_HISTORY, "Governance", "Audit History"],
+    [PageMap.HEALTH_TEAM_COMPLIANCE, "Governance", "Team Compliance"],
+    [PageMap.HEALTH_ROLE_POLICIES, "Governance", "Role Policies"],
   ])(
     "the %s page opens %s and marks %s",
     async (page: string, section: string, entry: string) => {

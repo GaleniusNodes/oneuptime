@@ -3,6 +3,7 @@ import RouteMap, { RouteUtil } from "../../Utils/RouteMap";
 import ClickhouseCapacitySummary from "./ClickhouseCapacitySummary";
 import VisitorAddressesSummary from "./VisitorAddressesSummary";
 import { isCommunityOperationsAvailable } from "./CommunityOperationsAvailability";
+import { CommunityGovernanceCopy } from "./CommunityGovernanceCopy";
 import { CommunityOperationsCopy } from "./CommunityOperationsCopy";
 import Route from "Common/Types/API/Route";
 import IconProp from "Common/Types/Icon/IconProp";
@@ -84,6 +85,24 @@ export const COMMUNITY_OPERATIONS_TOOLS: ReadonlyArray<HealthTool> = [
     description: CommunityOperationsCopy.diagnosticQueriesToolDescription,
     icon: IconProp.TableCells,
     page: PageMap.HEALTH_DIAGNOSTIC_QUERIES,
+  },
+  {
+    title: CommunityGovernanceCopy.auditHistoryTitle,
+    description: CommunityGovernanceCopy.auditHistoryToolDescription,
+    icon: IconProp.ClipboardDocumentList,
+    page: PageMap.HEALTH_AUDIT_HISTORY,
+  },
+  {
+    title: CommunityGovernanceCopy.teamComplianceTitle,
+    description: CommunityGovernanceCopy.teamComplianceToolDescription,
+    icon: IconProp.ShieldCheck,
+    page: PageMap.HEALTH_TEAM_COMPLIANCE,
+  },
+  {
+    title: CommunityGovernanceCopy.rolePoliciesTitle,
+    description: CommunityGovernanceCopy.rolePoliciesToolDescription,
+    icon: IconProp.Lock,
+    page: PageMap.HEALTH_ROLE_POLICIES,
   },
 ];
 

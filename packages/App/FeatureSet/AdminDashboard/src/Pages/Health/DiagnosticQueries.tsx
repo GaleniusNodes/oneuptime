@@ -3,10 +3,8 @@ import RouteMap from "../../Utils/RouteMap";
 import HealthPage from "./HealthPage";
 import {
   CommunityDiagnosticQuery,
-  CommunityQueryCell,
   CommunityQueryResult,
   buildCommunityQueryCsv,
-  communityCellText,
   communityQueryCsvFileName,
 } from "./CommunityOperationsAnswer";
 import { runCommunityDiagnosticQuery } from "./CommunityOperationsApi";
@@ -16,6 +14,8 @@ import {
   DIAGNOSTIC_QUERIES_TEST_ID,
   DIAGNOSTIC_RESULT_TEST_ID,
 } from "./CommunityOperationsCopy";
+import CommunityResultTable, { downloadCsvText } from "./CommunityResultTable";
+import DatabaseQueryCard from "./DatabaseQueryCard";
 import OperationsUnavailable from "./OperationsUnavailable";
 import useCommunityOperationsHealth, {
   CommunityOperationsHealthState,
@@ -25,9 +25,9 @@ import IconProp from "Common/Types/Icon/IconProp";
 import Alert, { AlertType } from "Common/UI/Components/Alerts/Alert";
 import Button, { ButtonStyleType } from "Common/UI/Components/Button/Button";
 import Card from "Common/UI/Components/Card/Card";
-import ComponentLoader from "Common/UI/Components/ComponentLoader/ComponentLoader";
+import CardListSkeleton from "Common/UI/Components/Skeleton/CardListSkeleton";
+import TableSkeleton from "Common/UI/Components/Skeleton/TableSkeleton";
 import ErrorMessage from "Common/UI/Components/ErrorMessage/ErrorMessage";
-import TableEmptyValue from "Common/UI/Components/Table/TableEmptyValue";
 import API from "Common/UI/Utils/API/API";
 import { Translator } from "Common/UI/Utils/TranslateTemplate";
 import useTranslator from "Common/UI/Utils/UseTranslator";
@@ -38,22 +38,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-
-// Hands the browser a text file to save.
-const downloadText: (content: string, filename: string) => void = (
-  content: string,
-  filename: string,
-): void => {
-  const blob: Blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
-  const url: string = window.URL.createObjectURL(blob);
-  const anchor: HTMLAnchorElement = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  window.URL.revokeObjectURL(url);
-};
 
 /*
  * The diagnostic that is picked: the one the admin chose while the server
@@ -132,80 +116,6 @@ const DiagnosticChoice: FunctionComponent<DiagnosticChoiceProps> = (
   );
 };
 
-interface ResultTableProps {
-  result: CommunityQueryResult;
-}
-
-const ResultTable: FunctionComponent<ResultTableProps> = (
-  props: ResultTableProps,
-): ReactElement => {
-  const translator: Translator = useTranslator();
-  const { columns, rows } = props.result;
-
-  if (columns.length === 0 || rows.length === 0) {
-    return (
-      <p className="py-6 text-center text-sm text-gray-500">
-        {translator.translateText(CommunityOperationsCopy.noRows)}
-      </p>
-    );
-  }
-
-  return (
-    <div className="max-h-[32rem] overflow-auto rounded-lg border border-gray-200">
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
-        <thead className="sticky top-0 bg-gray-50">
-          <tr>
-            {columns.map((column: string, index: number): ReactElement => {
-              return (
-                <th
-                  key={index}
-                  scope="col"
-                  className="whitespace-nowrap px-3 py-2 text-start font-mono text-xs font-semibold text-gray-700"
-                >
-                  {column}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100 bg-white">
-          {rows.map(
-            (
-              row: Array<CommunityQueryCell>,
-              rowIndex: number,
-            ): ReactElement => {
-              return (
-                <tr key={rowIndex}>
-                  {columns.map(
-                    (_column: string, cellIndex: number): ReactElement => {
-                      const cell: CommunityQueryCell =
-                        row[cellIndex] === undefined ? null : row[cellIndex]!;
-
-                      return (
-                        <td
-                          key={cellIndex}
-                          dir="auto"
-                          className="max-w-md whitespace-pre-wrap break-words px-3 py-2 align-top font-mono text-xs text-gray-800"
-                        >
-                          {cell === null ? (
-                            <TableEmptyValue isSmall={true} />
-                          ) : (
-                            communityCellText(cell)
-                          )}
-                        </td>
-                      );
-                    },
-                  )}
-                </tr>
-              );
-            },
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
-};
-
 const DiagnosticQueriesConsole: FunctionComponent = (): ReactElement => {
   const translator: Translator = useTranslator();
   const state: CommunityOperationsHealthState =
@@ -257,7 +167,13 @@ const DiagnosticQueriesConsole: FunctionComponent = (): ReactElement => {
 
   const renderChoices: () => ReactElement = (): ReactElement => {
     if (state.isLoading) {
-      return <ComponentLoader />;
+      return (
+        <CardListSkeleton
+          count={4}
+          lines={2}
+          gridClassName="grid grid-cols-1 gap-2 md:grid-cols-2"
+        />
+      );
     }
 
     if (!state.health) {
@@ -328,7 +244,7 @@ const DiagnosticQueriesConsole: FunctionComponent = (): ReactElement => {
     }
 
     if (!result) {
-      return <ComponentLoader />;
+      return <TableSkeleton rows={5} columns={3} />;
     }
 
     return (
@@ -347,7 +263,10 @@ const DiagnosticQueriesConsole: FunctionComponent = (): ReactElement => {
         ) : (
           <></>
         )}
-        <ResultTable result={result} />
+        <CommunityResultTable
+          result={result}
+          emptyText={CommunityOperationsCopy.noRows}
+        />
       </div>
     );
   };
@@ -380,7 +299,7 @@ const DiagnosticQueriesConsole: FunctionComponent = (): ReactElement => {
                     icon: IconProp.Download,
                     buttonStyle: ButtonStyleType.OUTLINE,
                     onClick: () => {
-                      downloadText(
+                      downloadCsvText(
                         buildCommunityQueryCsv(result),
                         communityQueryCsvFileName(result.id, new Date()),
                       );
@@ -401,6 +320,13 @@ const DiagnosticQueriesConsole: FunctionComponent = (): ReactElement => {
       ) : (
         <></>
       )}
+
+      {/*
+       * Below the curated diagnostics, for what they do not cover: one
+       * read-only statement or Valkey command, through the dedicated
+       * read-only access the installation configures per database.
+       */}
+      <DatabaseQueryCard />
     </div>
   );
 };
@@ -409,9 +335,12 @@ const DiagnosticQueriesConsole: FunctionComponent = (): ReactElement => {
  * OneUptime Health > Operations > Diagnostic Queries: the self-hosted
  * Community installation's read-only diagnostics. The server lists them
  * (GET /community-operations/health) and runs the one picked, by its id
- * only (POST /community-operations/query) - nobody types a statement here,
- * which is what keeps it apart from the Enterprise Query Console. On an
- * Enterprise or Cloud server the page says where to look instead.
+ * only (POST /community-operations/query). Under them, DatabaseQueryCard
+ * runs one read-only statement of the admin's own
+ * (POST /community-operations/database-query) under the separate
+ * read-only credentials the installation configures - its own route and
+ * credentials, apart from the Enterprise Query Console. On an Enterprise
+ * or Cloud server the page says where to look instead.
  */
 const HealthDiagnosticQueries: FunctionComponent = (): ReactElement => {
   return (

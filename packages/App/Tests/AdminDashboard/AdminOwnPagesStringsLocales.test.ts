@@ -123,6 +123,8 @@ const READ_AS_WRITTEN: Readonly<Record<string, string>> = {
  */
 const SAME_AS_ENGLISH_IN: Readonly<Record<string, ReadonlyArray<string>>> = {
   de: [
+    // Health > Governance and the read-only query (Community): the language says it too.
+    "Governance",
     // Settings > Help and Support (#10864-#10866): the language says it too.
     "Chat",
     "Mobile App",
@@ -145,6 +147,8 @@ const SAME_AS_ENGLISH_IN: Readonly<Record<string, ReadonlyArray<string>>> = {
     "Host",
   ],
   fr: [
+    // Health > Governance and the read-only query (Community): the language says it too.
+    "Action",
     // Settings > Help and Support (#10864-#10866): the language says it too.
     "Chat",
     "Question",
@@ -186,6 +190,9 @@ const SAME_AS_ENGLISH_IN: Readonly<Record<string, ReadonlyArray<string>>> = {
     "Plan",
   ],
   it: [
+    // Health > Governance and the read-only query (Community): the language says it too.
+    "Governance",
+    "Database",
     // Settings > Help and Support (#10864-#10866): the language says it too.
     "Chat",
     // What Give feedback was about (#8893): Italian says "Idea" too.
@@ -221,6 +228,9 @@ const SAME_AS_ENGLISH_IN: Readonly<Record<string, ReadonlyArray<string>>> = {
     "Host",
   ],
   nl: [
+    // Health > Governance and the read-only query (Community): the language says it too.
+    "Governance",
+    "Database",
     // Settings > Help and Support (#10864-#10866): the language says it too.
     "Chat",
     "Feedback",
@@ -243,6 +253,8 @@ const SAME_AS_ENGLISH_IN: Readonly<Record<string, ReadonlyArray<string>>> = {
     "Host",
   ],
   da: [
+    // Health > Governance and the read-only query (Community): the language says it too.
+    "Database",
     // Settings > Help and Support (#10864-#10866): the language says it too.
     "Chat",
     "Feedback",
@@ -267,6 +279,8 @@ const SAME_AS_ENGLISH_IN: Readonly<Record<string, ReadonlyArray<string>>> = {
     "Plan",
   ],
   no: [
+    // Health > Governance and the read-only query (Community): the language says it too.
+    "Database",
     // Settings > Help and Support (#10864-#10866): the language says it too.
     "Chat",
     "Status",

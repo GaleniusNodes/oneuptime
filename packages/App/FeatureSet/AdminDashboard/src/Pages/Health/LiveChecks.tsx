@@ -26,7 +26,7 @@ import IconProp from "Common/Types/Icon/IconProp";
 import Alert, { AlertType } from "Common/UI/Components/Alerts/Alert";
 import { ButtonStyleType } from "Common/UI/Components/Button/Button";
 import Card from "Common/UI/Components/Card/Card";
-import ComponentLoader from "Common/UI/Components/ComponentLoader/ComponentLoader";
+import CardListSkeleton from "Common/UI/Components/Skeleton/CardListSkeleton";
 import ErrorMessage from "Common/UI/Components/ErrorMessage/ErrorMessage";
 import Icon, { SizeProp } from "Common/UI/Components/Icon/Icon";
 import Pill from "Common/UI/Components/Pill/Pill";
@@ -194,7 +194,7 @@ const LiveChecksCard: FunctionComponent = (): ReactElement => {
 
   const renderBody: () => ReactElement = (): ReactElement => {
     if (state.isLoading) {
-      return <ComponentLoader />;
+      return <CardListSkeleton count={3} lines={2} />;
     }
 
     if (!state.health) {

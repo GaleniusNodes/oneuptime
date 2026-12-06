@@ -68,7 +68,7 @@ export const CommunityOperationsCopy: {
   ),
   overviewCardTitle: translationKey("Operations for this server"),
   overviewCardDescription: translationKey(
-    "Live service checks and read-only diagnostics, included with self-hosted Community installations.",
+    "Service checks, diagnostics, audit history and role policies, included with self-hosted Community installations.",
   ),
 
   // Live Checks.
