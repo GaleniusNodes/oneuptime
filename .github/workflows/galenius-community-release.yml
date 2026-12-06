@@ -54,14 +54,18 @@ jobs:
           cache-dependency-path: |
             packages/App/package-lock.json
             packages/Common/package-lock.json
+            packages/App/FeatureSet/AdminDashboard/package-lock.json
       - name: Install test dependencies
         run: |
           npm ci --ignore-scripts --prefix packages/Common
           npm ci --ignore-scripts --prefix packages/App
+          npm ci --ignore-scripts --prefix packages/App/FeatureSet/AdminDashboard
       - name: Compile the server and tests
         env:
           ONEUPTIME_EDITION: community
-        run: npm run compile --prefix packages/App
+        run: |
+          npm run compile --prefix packages/App
+          npm run compile --prefix packages/App/FeatureSet/AdminDashboard
       - name: Run Community integration checks
         env:
           ONEUPTIME_EDITION: community
@@ -75,7 +79,9 @@ jobs:
             Tests/Server/Utils/InstallationSessionPolicy.test.ts \
             Tests/Server/Utils/StatusPage/CommunityStatusPagePolicy.test.ts \
             Tests/Server/Services/CommunityAuditStream.test.ts \
-            Tests/App/AdminDashboard/CommunityOperations.test.tsx
+            Tests/App/AdminDashboard/CommunityOperations.test.tsx \
+            Tests/App/AdminDashboard/CommunityGovernance.test.tsx \
+            Tests/App/AdminDashboard/AdminMenusFolded.test.tsx
       - name: Run admin and identity checks
         env:
           ONEUPTIME_EDITION: community
@@ -83,6 +89,7 @@ jobs:
         run: |
           node node_modules/.bin/jest --runInBand --forceExit --runTestsByPath \
             Tests/AdminDashboard/CommunityOperationsWiring.test.ts \
+            Tests/AdminDashboard/AdminOwnPagesStringsLocales.test.ts \
             Tests/FeatureSet/CommunityOperations.test.ts \
             Tests/FeatureSet/CommunityScimProtocol.test.ts \
             Tests/FeatureSet/CommunityRolePolicy.test.ts \
