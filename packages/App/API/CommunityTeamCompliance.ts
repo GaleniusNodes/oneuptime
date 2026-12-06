@@ -431,7 +431,9 @@ export async function getTeamCompliance(
           ([type]: [
             NotificationRuleType,
             UserNotificationEventType,
-          ]): NotificationRuleType => type,
+          ]): NotificationRuleType => {
+            return type;
+          },
         ),
       );
       const failures: Array<JSONObject> = rules.flatMap(

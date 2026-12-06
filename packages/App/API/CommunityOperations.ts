@@ -353,6 +353,19 @@ function auditFilter(request: ExpressRequest): AuditQuery<AuditLog> {
   return query;
 }
 
+export function auditLimit(value: unknown, asCsv: boolean): number {
+  if (value === undefined) {
+    return asCsv ? 1000 : 250;
+  }
+  const digits: RegExp = /^[0-9]+$/;
+  const limit: number =
+    typeof value === "string" && digits.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
+    throw new BadDataException("limit must be an integer from 1 to 1000.");
+  }
+  return limit;
+}
+
 const AUDIT_COLUMNS: ReadonlyArray<string> = [
   "Time",
   "Project ID",
@@ -455,7 +468,7 @@ router.get(
       }
 
       const asCsv: boolean = req.query["format"] === "csv";
-      const limit: number = asCsv ? 1000 : 250;
+      const limit: number = auditLimit(req.query["limit"], asCsv);
       const skip: number = Number(req.query["skip"] ?? 0);
       if (!Number.isSafeInteger(skip) || skip < 0 || skip > 10000) {
         throw new BadDataException("skip must be an integer from 0 to 10000.");

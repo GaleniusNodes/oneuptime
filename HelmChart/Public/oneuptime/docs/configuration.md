@@ -561,8 +561,8 @@ extraEnv:
 - `ONEUPTIME_COMMUNITY_AUDIT_HISTORY=true` keeps those event identifiers
   and actions in ClickHouse for 30 days. Master admins can search
   `/api/community-operations/audit` by `start`, `end`, `projectId`,
-  `userId`, `resourceId` and `action`. Use `format=csv` to download
-  a page of up to 1,000 results.
+  `userId`, `resourceId` and `action`. Set `limit` to return up to 1,000
+  results. Use `format=csv` to download the page.
 - `ONEUPTIME_COMMUNITY_IP_ALLOWLISTS` accepts a JSON object with
   `statusPages`, `dashboards`, and `forms` keys. Within each key, map each
   resource's UUID to an array of IPv4 or IPv6 addresses and IPv4 CIDR ranges.
