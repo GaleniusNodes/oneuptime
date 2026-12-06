@@ -42,10 +42,23 @@ jobs:
           node node_modules/.bin/jest --runInBand --forceExit --runTestsByPath \
             Tests/Server/Utils/FrontendEnvironmentProductBranding.test.ts \
             Tests/Server/Utils/CommunityIpAllowlists.test.ts \
+            Tests/Server/Utils/CommunityNotificationChannels.test.ts \
             Tests/Server/Utils/CommunityTelemetryRetention.test.ts \
             Tests/Server/Utils/InstallationSessionPolicy.test.ts \
             Tests/Server/Utils/StatusPage/CommunityStatusPagePolicy.test.ts \
-            Tests/Server/Services/CommunityAuditStream.test.ts
+            Tests/Server/Services/CommunityAuditStream.test.ts \
+            Tests/App/AdminDashboard/CommunityOperations.test.tsx
+      - name: Run admin and identity checks
+        env:
+          ONEUPTIME_EDITION: community
+        working-directory: packages/App
+        run: |
+          node node_modules/.bin/jest --runInBand --forceExit --runTestsByPath \
+            Tests/AdminDashboard/CommunityOperationsWiring.test.ts \
+            Tests/FeatureSet/CommunityOperations.test.ts \
+            Tests/FeatureSet/CommunityScimProtocol.test.ts \
+            Tests/FeatureSet/CommunityRolePolicy.test.ts \
+            Tests/FeatureSet/CommunityTeamCompliance.test.ts
 
   images:
     runs-on: ubuntu-latest
@@ -119,6 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -126,6 +140,9 @@ jobs:
           pattern: image-*
           merge-multiple: true
           path: /tmp/galenius-images
+      - uses: oras-project/setup-oras@v1
+        with:
+          version: 1.3.0
       - name: Publish the verified release channel
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -138,14 +155,33 @@ jobs:
           test -n "$chart"
           chart_hash="$(sha256sum "$chart" | cut -d' ' -f1)"
           tag="galenius-${GITHUB_SHA}"
-          jq -n --arg commit "$GITHUB_SHA" --arg chart "$(basename "$chart")" \
-            --arg sha256 "$chart_hash" --argjson images "$images" \
-            '{version:1,commit:$commit,chart:{name:$chart,sha256:$sha256},images:$images}' \
-            > /tmp/galenius-release.json
-          if ! gh release view "$tag" >/dev/null 2>&1; then
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release download "$tag" --pattern galenius-release.json --dir /tmp
+          else
+            printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            mkdir -p /tmp/galenius-archives
+            for component in app nginx probe runner; do
+              reference="$(jq -er --arg key "$component" '.[$key]' <<<"$images")"
+              layout="$(mktemp -d)"
+              oras cp --to-oci-layout "$reference" "$layout:$GITHUB_SHA"
+              jq -e --arg digest "${reference#*@}" '.manifests | any(.digest == $digest)' "$layout/index.json" >/dev/null
+              tar -C "$layout" -cf - . | split -b 1500m -d -a2 - "/tmp/galenius-archives/uptime-$component.tar.part-"
+              rm -rf -- "$layout"
+              parts=()
+              for file in /tmp/galenius-archives/uptime-"$component".tar.part-*; do
+                digest="$(sha256sum "$file" | cut -d' ' -f1)"
+                parts+=("$(jq -nc --arg name "$(basename "$file")" --arg sha256 "$digest" '{$name,$sha256}')")
+              done
+              printf '%s\n' "${parts[@]}" | jq -s --arg component "$component" '{($component):.}' > "/tmp/$component-archive.json"
+            done
+            archives="$(jq -s add /tmp/*-archive.json)"
+            jq -n --arg commit "$GITHUB_SHA" --arg chart "$(basename "$chart")" \
+              --arg sha256 "$chart_hash" --argjson images "$images" --argjson archives "$archives" \
+              '{version:2,commit:$commit,chart:{name:$chart,sha256:$sha256},images:$images,archives:$archives}' \
+              > /tmp/galenius-release.json
             gh release create "$tag" --target "$GITHUB_SHA" --title "Galenius Uptime ${GITHUB_SHA:0:8}" \
               --latest=false --notes "Verified Galenius Community build." \
-              "$chart" /tmp/galenius-release.json
+              "$chart" /tmp/galenius-release.json /tmp/galenius-archives/*
           fi
           git config user.name "Galenius release automation"
           git config user.email "github-actions[bot]@users.noreply.github.com"

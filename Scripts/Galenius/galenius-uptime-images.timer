@@ -1,0 +1,11 @@
+[Unit]
+Description=Stage the published Galenius Uptime release on this node
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+RandomizedDelaySec=20s
+Unit=galenius-uptime-images.service
+
+[Install]
+WantedBy=timers.target

@@ -7,6 +7,7 @@ namespace="${GALENIUS_UPTIME_NAMESPACE:-oneuptime}"
 release_name="${GALENIUS_UPTIME_RELEASE:-oneuptime}"
 public_url="${GALENIUS_UPTIME_PUBLIC_URL:-https://uptime.galeniusnodes.com}"
 state_dir="${GALENIUS_UPTIME_STATE_DIR:-/var/lib/galenius-uptime}"
+pull_secret="${GALENIUS_UPTIME_PULL_SECRET:-}"
 plan=false
 if [[ "${1:-}" == "--plan" ]]; then plan=true; shift; fi
 if [[ "$#" -ne 0 ]]; then
@@ -19,6 +20,7 @@ exec 9>"$state_dir/lock"
 flock -n 9 || exit 0
 scratch="$(mktemp -d "$state_dir/rollout.XXXXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
+trap 'exit 143' TERM
 
 fetch() {
   curl --fail --silent --show-error --location --retry 3 \
@@ -27,7 +29,7 @@ fetch() {
 
 fetch "https://raw.githubusercontent.com/$repository/galenius/deploy-state/release.json" "$scratch/release.json"
 jq -e '
-  .version == 1
+  .version == 2
   and (.commit | test("^[0-9a-f]{40}$"))
   and (.release == ("galenius-" + .commit))
   and (.chart.name | test("^oneuptime-[A-Za-z0-9_.-]+[.]tgz$"))
@@ -54,14 +56,21 @@ fetch "https://github.com/$repository/releases/download/$tag/$chart" "$scratch/$
 printf '%s  %s\n' "$checksum" "$scratch/$chart" | sha256sum --check --status
 
 helm get values "$release_name" --namespace "$namespace" --output json > "$scratch/current.json"
-jq --slurpfile current "$scratch/current.json" '
+jq --arg pull_secret "$pull_secret" --slurpfile current "$scratch/current.json" '
+  def brand:
+    map(select(.name != "ONEUPTIME_COMMUNITY_BRAND" and .name != "ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT")) +
+    [{name:"ONEUPTIME_COMMUNITY_BRAND",value:"galenius"},
+     {name:"ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT",value:"true"}];
   {
-    image: {type:"community-edition", overrides:.images},
-    extraEnv: (($current[0].extraEnv // []) |
-      map(select(.name != "ONEUPTIME_COMMUNITY_BRAND" and .name != "ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT"))) +
-      [{name:"ONEUPTIME_COMMUNITY_BRAND",value:"galenius"},
-       {name:"ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT",value:"true"}]
-  }
+    image: {type:"community-edition", pullPolicy:"IfNotPresent", overrides:.images},
+    extraEnv: (($current[0].extraEnv // []) | brand)
+  } +
+  (if $current[0].app.extraEnv then
+     {app:{extraEnv:($current[0].app.extraEnv | brand)}}
+   else {} end) +
+  (if $pull_secret != "" then
+     {imagePullSecrets:(($current[0].imagePullSecrets // []) + [{name:$pull_secret}] | unique_by(.name))}
+   else {} end)
 ' "$scratch/release.json" > "$scratch/overrides.json"
 # Keep existing installation-specific values, including unrelated extraEnv.
 helm template "$release_name" "$scratch/$chart" --namespace "$namespace" --is-upgrade \
@@ -70,6 +79,23 @@ helm template "$release_name" "$scratch/$chart" --namespace "$namespace" --is-up
 if [[ "$plan" == true ]]; then
   printf 'Validated chart and image references for release %s.\n' "$commit"
   exit 0
+fi
+
+if [[ -n "$pull_secret" ]]; then
+  kubectl --namespace "$namespace" get secret "$pull_secret" --output=name >/dev/null
+else
+  # Require each schedulable node to stage the exact release before workloads roll.
+  ready="$(kubectl get nodes --output json | jq -r --arg commit "$commit" '
+    [.items[] | select(.spec.unschedulable != true)] |
+    length > 0 and all(
+      .metadata.annotations["uptime.galeniusnodes.com/images"] == $commit
+      and (.status.conditions | any(.type == "Ready" and .status == "True"))
+    )
+  ')"
+  if [[ "$ready" != true ]]; then
+    printf 'Waiting for the HA nodes to stage release %s.\n' "$commit"
+    exit 0
+  fi
 fi
 
 old_revision="$(helm history "$release_name" --namespace "$namespace" --output json |
