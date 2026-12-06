@@ -60,14 +60,17 @@ jq --arg pull_secret "$pull_secret" --slurpfile current "$scratch/current.json" 
   def brand:
     map(select(.name != "ONEUPTIME_COMMUNITY_BRAND" and .name != "ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT")) +
     [{name:"ONEUPTIME_COMMUNITY_BRAND",value:"galenius"},
-     {name:"ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT",value:"true"}];
+     {name:"ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT",value:"true"}] |
+    if any(.name == "ONEUPTIME_COMMUNITY_AUDIT_HISTORY") then .
+    else . + [{name:"ONEUPTIME_COMMUNITY_AUDIT_HISTORY",value:"true"}] end;
   {
     image: {type:"community-edition", pullPolicy:"IfNotPresent", overrides:.images},
     extraEnv: (($current[0].extraEnv // []) | brand)
   } +
-  (if $current[0].app.extraEnv then
-     {app:{extraEnv:($current[0].app.extraEnv | brand)}}
-   else {} end) +
+  (reduce ["app","worker"][] as $service ({};
+     ($current[0][$service].extraEnv // []) as $env |
+     if ($env | length) > 0 then . + {($service):{extraEnv:($env | brand)}}
+     else . end)) +
   (if $pull_secret != "" then
      {imagePullSecrets:(($current[0].imagePullSecrets // []) + [{name:$pull_secret}] | unique_by(.name))}
    else {} end)
@@ -108,22 +111,28 @@ if ! helm upgrade "$release_name" "$scratch/$chart" --namespace "$namespace" --r
   exit 1
 fi
 
-for name in app worker nginx global-runner probe-one; do
-  kubectl --namespace "$namespace" rollout status "deployment/$release_name-$name" --timeout=120s || {
-    printf '%s\n' "$commit" > "$state_dir/failed"
-    helm rollback "$release_name" "$old_revision" --namespace "$namespace" --wait --timeout 15m
-    exit 1
-  }
+rollback() {
+  printf '%s\n' "$commit" > "$state_dir/failed"
+  helm rollback "$release_name" "$old_revision" --namespace "$namespace" --wait --timeout 15m
+  exit 1
+}
+
+for workload in app:app worker:app nginx:nginx global-runner:runner probe-one:probe; do
+  name="${workload%:*}"
+  expected="$(jq -er --arg key "${workload#*:}" '.images[$key]' "$scratch/release.json")"
+  kubectl --namespace "$namespace" rollout status "deployment/$release_name-$name" --timeout=120s || rollback
+  kubectl --namespace "$namespace" get "deployment/$release_name-$name" --output json |
+    jq -e --arg image "$expected" '.spec.template.spec.containers | any(.image == $image)' >/dev/null || rollback
 done
 
 if ! curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
   --connect-timeout 10 --max-time 20 "$public_url/accounts/login" --output /dev/null ||
   ! curl --fail --silent --show-error --location --retry 3 \
     --connect-timeout 10 --max-time 20 \
-    "$public_url/oneuptime-assets/brand/galenius/galenius-mark-v1.svg" --output /dev/null; then
-  printf '%s\n' "$commit" > "$state_dir/failed"
-  helm rollback "$release_name" "$old_revision" --namespace "$namespace" --wait --timeout 15m
-  exit 1
+    "$public_url/oneuptime-assets/brand/galenius/galenius-mark-v1.svg" --output /dev/null ||
+  ! fetch "$public_url/accounts/env.js" "$scratch/accounts-env.js" ||
+  ! grep -Fq 'Galenius Uptime' "$scratch/accounts-env.js"; then
+  rollback
 fi
 
 printf '%s\n' "$commit" > "$scratch/applied"

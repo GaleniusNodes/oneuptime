@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import HTTPResponse from "../../../Types/API/HTTPResponse";
+import Headers from "../../../Types/API/Headers";
 import { JSONObject } from "../../../Types/JSON";
 import ObjectID from "../../../Types/ObjectID";
 import UserNotificationEventType from "../../../Types/UserNotification/UserNotificationEventType";
@@ -67,7 +68,7 @@ describe("Community notification channels", () => {
     expect(await sendCommunityNotifications(options, userId)).toEqual([]);
     expect(post).toHaveBeenCalledTimes(1);
     const [, body, config] = post.mock.calls[0]!;
-    const headers = config?.headers || {};
+    const headers: Headers = config?.headers || {};
     const expected: string = StandardWebhookSignature.sign({
       secret,
       messageId: headers["webhook-id"]!,
