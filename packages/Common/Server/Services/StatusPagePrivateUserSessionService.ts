@@ -1,3 +1,7 @@
+import {
+  getCommunityReaderSessionHoursParameter,
+  getEffectiveReaderSessionHours,
+} from "../Utils/StatusPage/CommunityStatusPagePolicy";
 import AuditLogService from "./AuditLogService";
 import DatabaseService from "./DatabaseService";
 import StatusPagePrivateUserService from "./StatusPagePrivateUserService";
@@ -348,6 +352,16 @@ export class Service extends DatabaseService<Model> {
         `(${alias}.signInsEndedAt IS NULL OR ${alias}.signInsEndedAt < session.createdAt)`,
       ].join(" AND ");
     };
+
+    const communityReaderSessionHours: string | null =
+      getCommunityReaderSessionHoursParameter();
+
+    if (communityReaderSessionHours) {
+      query.andWhere(
+        "(session.createdAt > NOW() - make_interval(hours => CAST(CAST(:communityReaderSessionHours AS jsonb) ->> CAST(session.statusPageId AS text) AS integer))) IS NOT FALSE",
+        { communityReaderSessionHours },
+      );
+    }
 
     return query
       .leftJoin(
@@ -1242,7 +1256,10 @@ export class Service extends DatabaseService<Model> {
     return capRefreshTokenExpiry({
       expiresAt,
       startedAt: data.startedAt,
-      lengthInHours: statusPage?.privateUserSessionLengthInHours,
+      lengthInHours: getEffectiveReaderSessionHours(
+        data.statusPageId,
+        statusPage?.privateUserSessionLengthInHours,
+      ),
     });
   }
 }

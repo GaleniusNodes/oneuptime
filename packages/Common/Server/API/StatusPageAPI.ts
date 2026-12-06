@@ -1,3 +1,4 @@
+import { getCommunityStatusPagePolicy } from "../Utils/StatusPage/CommunityStatusPagePolicy";
 import { resolveClientIp } from "../Utils/ClientIp";
 import {
   isAllowedByCommunityIpAllowlist,
@@ -4820,7 +4821,8 @@ export default class StatusPageAPI extends BaseAPI<
      */
     if (
       !req.params["subscriberId"] &&
-      statusPage.limitSubscribersToPrivateUsers
+      (statusPage.limitSubscribersToPrivateUsers ||
+        getCommunityStatusPagePolicy(objectId)?.privateSubscribersOnly)
     ) {
       await this.assertSignUpIsSignedInReader({
         statusPageId: objectId,
@@ -9216,6 +9218,11 @@ export default class StatusPageAPI extends BaseAPI<
 
     // Not part of what the page renders.
     delete item.isArchived;
+    if (
+      getCommunityStatusPagePolicy(data.statusPageId)?.privateSubscribersOnly
+    ) {
+      item.limitSubscribersToPrivateUsers = true;
+    }
 
     /*
      * The page's name as visitors read it (StatusPagePublicName): its Page

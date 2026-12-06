@@ -1,3 +1,8 @@
+import {
+  getCommunityStatusPagePolicy,
+  getCommunitySubscriberPoliciesParameter,
+  getCommunitySubscriberPolicySql,
+} from "../Utils/StatusPage/CommunityStatusPagePolicy";
 import ProjectMilestoneService from "./ProjectMilestoneService";
 import ActivationMilestone from "../../Types/Analytics/ActivationMilestone";
 import { PROJECT_SMTP_CONFIG_SEND_SELECT } from "../Utils/Mail/ProjectSmtpConfigSelect";
@@ -279,7 +284,9 @@ export const UNSUPPORTED_SUBSCRIBER_LANGUAGE_MESSAGE: string = `Language must be
  * for countActiveSubscribersByChannel: its rows are "subscriber", each joined
  * to its page as "statusPage", and $2 holds the pages counted.
  */
-const SUBSCRIBER_RESTRICTION_COUNT_SQL: string = getIsTakenByItsStatusPageSql({
+const SUBSCRIBER_RESTRICTION_COUNT: Parameters<
+  typeof getIsTakenByItsStatusPageSql
+>[0] = {
   subscriber: {
     email: `"subscriber"."subscriberEmail"`,
     phone: `"subscriber"."subscriberPhone"`,
@@ -293,7 +300,18 @@ const SUBSCRIBER_RESTRICTION_COUNT_SQL: string = getIsTakenByItsStatusPageSql({
     limitSubscribersToPrivateUsers: `"statusPage"."limitSubscribersToPrivateUsers"`,
     allowedSubscriberEmailDomains: `"statusPage"."allowedSubscriberEmailDomains"`,
   },
-});
+};
+const SUBSCRIBER_RESTRICTION_COUNT_SQL: string = getIsTakenByItsStatusPageSql(
+  SUBSCRIBER_RESTRICTION_COUNT,
+);
+const COMMUNITY_SUBSCRIBER_RESTRICTION_COUNT_SQL: string =
+  getIsTakenByItsStatusPageSql({
+    ...SUBSCRIBER_RESTRICTION_COUNT,
+    settings: getCommunitySubscriberPolicySql(
+      "$3",
+      SUBSCRIBER_RESTRICTION_COUNT.statusPageId,
+    ),
+  });
 
 // The contact columns of a subscriber: the ones a send goes out on.
 const SUBSCRIBER_CONTACT_COLUMNS: Array<
@@ -1684,7 +1702,13 @@ export class Service extends ProjectReferencesService<Model> {
       data.subscriber.subscriberEmail?.toString() || ""
     ).trim();
 
-    if (data.statusPage.limitSubscribersToPrivateUsers) {
+    const operatorPolicy: ReturnType<typeof getCommunityStatusPagePolicy> =
+      getCommunityStatusPagePolicy(data.statusPage._id);
+
+    if (
+      data.statusPage.limitSubscribersToPrivateUsers ||
+      operatorPolicy?.privateSubscribersOnly
+    ) {
       const hasOtherContact: boolean = SUBSCRIBER_CONTACT_COLUMNS.some(
         (column: (typeof SUBSCRIBER_CONTACT_COLUMNS)[number]): boolean => {
           return (
@@ -1718,16 +1742,18 @@ export class Service extends ProjectReferencesService<Model> {
       }
     }
 
-    const domains: Array<string> = getAllowedEmailDomains(
+    for (const setting of [
       data.statusPage.allowedSubscriberEmailDomains,
-    );
-
-    if (
-      email &&
-      domains.length > 0 &&
-      !isEmailAtAllowedDomain({ email: email, domains: domains })
-    ) {
-      throw new BadDataException(getDomainNotAllowedMessage(domains));
+      operatorPolicy?.subscriberEmailDomains,
+    ]) {
+      const domains: Array<string> = getAllowedEmailDomains(setting);
+      if (
+        email &&
+        domains.length > 0 &&
+        !isEmailAtAllowedDomain({ email, domains })
+      ) {
+        throw new BadDataException(getDomainNotAllowedMessage(domains));
+      }
     }
   }
 
@@ -1809,12 +1835,7 @@ export class Service extends ProjectReferencesService<Model> {
         },
       );
 
-      if (
-        !statusPage ||
-        (!statusPage.limitSubscribersToPrivateUsers &&
-          getAllowedEmailDomains(statusPage.allowedSubscriberEmailDomains)
-            .length === 0)
-      ) {
+      if (!statusPage) {
         continue;
       }
 
@@ -2113,24 +2134,42 @@ export class Service extends ProjectReferencesService<Model> {
       allowedSubscriberEmailDomains: `(SELECT "restrictingPage"."allowedSubscriberEmailDomains" FROM "StatusPage" "restrictingPage" WHERE "restrictingPage"."_id" = ${pageId})`,
     };
 
+    const community: string | null = getCommunitySubscriberPoliciesParameter();
+    const policySettings: Array<SubscriberRestrictionSettingsSql> = [settings];
+
+    if (community && getCommunityStatusPagePolicy(statusPageId)) {
+      parameters["communitySubscriberPolicies"] = community;
+      policySettings.push(
+        getCommunitySubscriberPolicySql(":communitySubscriberPolicies", pageId),
+      );
+    }
+
     const otherContact: () => FindWhereProperty<any> =
       (): FindWhereProperty<any> => {
         return Raw((alias: string): string => {
-          return getOtherContactConditionSql({
-            column: alias,
-            settings: settings,
-          });
+          return policySettings
+            .map((policy: SubscriberRestrictionSettingsSql): string => {
+              return getOtherContactConditionSql({
+                column: alias,
+                settings: policy,
+              });
+            })
+            .join(" AND ");
         }, parameters);
       };
 
     return {
       subscriberEmail: Raw((alias: string): string => {
-        return getEmailConditionSql({
-          email: alias,
-          statusPageId: pageId,
-          privateUsersOf: `"privateUser"."statusPageId" = ${pageId}`,
-          settings: settings,
-        });
+        return policySettings
+          .map((policy: SubscriberRestrictionSettingsSql): string => {
+            return getEmailConditionSql({
+              email: alias,
+              statusPageId: pageId,
+              privateUsersOf: `"privateUser"."statusPageId" = ${pageId}`,
+              settings: policy,
+            });
+          })
+          .join(" AND ");
       }, parameters),
       subscriberPhone: otherContact(),
       slackIncomingWebhookUrl: otherContact(),
@@ -4213,6 +4252,8 @@ export class Service extends ProjectReferencesService<Model> {
       return counts;
     }
 
+    const community: string | null = getCommunitySubscriberPoliciesParameter();
+
     const rows: Array<{
       statusPageId: string;
       email: string;
@@ -4237,8 +4278,11 @@ export class Service extends ProjectReferencesService<Model> {
          AND "subscriber"."isSubscriptionConfirmed" = true
          AND "subscriber"."deletedAt" IS NULL
          AND ${SUBSCRIBER_RESTRICTION_COUNT_SQL}
+         ${community ? `AND ${COMMUNITY_SUBSCRIBER_RESTRICTION_COUNT_SQL}` : ""}
        GROUP BY "subscriber"."statusPageId"`,
-      [data.projectId.toString(), statusPageIds],
+      community
+        ? [data.projectId.toString(), statusPageIds, community]
+        : [data.projectId.toString(), statusPageIds],
     );
 
     const toCount: (value: string | undefined) => number = (
