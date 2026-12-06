@@ -5,6 +5,7 @@ import IconProp from "Common/Types/Icon/IconProp";
 import SideMenu from "Common/UI/Components/SideMenu/SideMenu";
 import SideMenuItem from "Common/UI/Components/SideMenu/SideMenuItem";
 import SideMenuSection from "Common/UI/Components/SideMenu/SideMenuSection";
+import { isCommunityOperationsAvailable } from "./CommunityOperationsAvailability";
 import React, { ReactElement } from "react";
 
 const HealthSideMenu: () => JSX.Element = (): ReactElement => {
@@ -48,6 +49,38 @@ const HealthSideMenu: () => JSX.Element = (): ReactElement => {
           icon={IconProp.Logs}
         />
       </SideMenuSection>
+
+      {/*
+       * Operations: the self-hosted Community installation's own live
+       * service checks and read-only diagnostics. Listed there only - an
+       * Enterprise server keeps its Health pages and Query Console as they
+       * are, and Cloud runs nothing instance-level - and open, since on
+       * Community it is where "is this instance healthy?" is answered.
+       */}
+      {isCommunityOperationsAvailable() ? (
+        <SideMenuSection title="Operations">
+          <SideMenuItem
+            link={{
+              title: "Live Checks",
+              to: RouteUtil.populateRouteParams(
+                RouteMap[PageMap.HEALTH_LIVE_CHECKS] as Route,
+              ),
+            }}
+            icon={IconProp.Heartbeat}
+          />
+          <SideMenuItem
+            link={{
+              title: "Diagnostic Queries",
+              to: RouteUtil.populateRouteParams(
+                RouteMap[PageMap.HEALTH_DIAGNOSTIC_QUERIES] as Route,
+              ),
+            }}
+            icon={IconProp.TableCells}
+          />
+        </SideMenuSection>
+      ) : (
+        <></>
+      )}
 
       <SideMenuSection title="Datastores">
         <SideMenuItem

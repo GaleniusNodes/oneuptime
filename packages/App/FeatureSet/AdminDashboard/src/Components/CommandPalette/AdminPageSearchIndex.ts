@@ -2,6 +2,7 @@ import {
   EnterpriseSettingsPage,
   getEnterpriseSettingsPageRoute,
 } from "../../Enterprise/EnterprisePlugins";
+import { isCommunityOperationsAvailable } from "../../Pages/Health/CommunityOperationsAvailability";
 import PageMap from "../../Utils/PageMap";
 import RouteMap, { RouteUtil } from "../../Utils/RouteMap";
 import Route from "Common/Types/API/Route";
@@ -436,6 +437,33 @@ const ADMIN_CORE_PAGES: ReadonlyArray<AdminPageIndexEntry> = [
   },
 ];
 
+/*
+ * OneUptime Health > Operations, found only where the Health menu lists it:
+ * on a self-hosted Community installation.
+ */
+export const COMMUNITY_OPERATIONS_PAGES: ReadonlyArray<AdminPageIndexEntry> = [
+  {
+    id: "admin-health-live-checks",
+    page: PageMap.HEALTH_LIVE_CHECKS,
+    title: "Live Checks",
+    category: "Health",
+    breadcrumb: ["OneUptime Health"],
+    icon: IconProp.Heartbeat,
+    iconColor: "emerald",
+    keywords: ["status", "service checks", "uptime", "operations", "health"],
+  },
+  {
+    id: "admin-health-diagnostic-queries",
+    page: PageMap.HEALTH_DIAGNOSTIC_QUERIES,
+    title: "Diagnostic Queries",
+    category: "Health",
+    breadcrumb: ["OneUptime Health"],
+    icon: IconProp.TableCells,
+    iconColor: "emerald",
+    keywords: ["diagnostics", "query", "sql", "operations", "csv"],
+  },
+];
+
 function formatFallbackEnterpriseTitle(pagePath: string): string {
   return pagePath
     .split("-")
@@ -452,6 +480,10 @@ export function getAdminPageIndexEntries(
   enterpriseSettingsPages: ReadonlyArray<EnterpriseSettingsPage> = [],
 ): Array<AdminPageIndexEntry> {
   const entries: Array<AdminPageIndexEntry> = [...ADMIN_CORE_PAGES];
+
+  if (isCommunityOperationsAvailable()) {
+    entries.push(...COMMUNITY_OPERATIONS_PAGES);
+  }
 
   for (const eePage of enterpriseSettingsPages) {
     entries.push({

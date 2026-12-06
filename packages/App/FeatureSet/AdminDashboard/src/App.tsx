@@ -18,6 +18,8 @@ import HealthTelemetry from "./Pages/Health/Telemetry";
 import HealthProbes from "./Pages/Health/Probes";
 import HealthMigrations from "./Pages/Health/Migrations";
 import HealthSupportBundle from "./Pages/Health/Support";
+import HealthLiveChecks from "./Pages/Health/LiveChecks";
+import HealthDiagnosticQueries from "./Pages/Health/DiagnosticQueries";
 import Logout from "./Pages/Logout/Logout";
 import Projects from "./Pages/Projects/Index";
 import SettingsAPIKey from "./Pages/Settings/APIKey/Index";
@@ -202,6 +204,23 @@ const App: () => JSX.Element = () => {
         <PageRoute
           path={RouteMap[PageMap.HEALTH_SUPPORT_BUNDLE]?.toString() || ""}
           element={<HealthSupportBundle />}
+        />
+
+        {/*
+         * OneUptime Health > Operations, the self-hosted Community
+         * installation's own Live Checks and Diagnostic Queries. Routed on
+         * every edition so a kept address still opens; each page says where
+         * to look on an Enterprise or Cloud server, and the menu lists them
+         * on self-hosted Community only.
+         */}
+        <PageRoute
+          path={RouteMap[PageMap.HEALTH_LIVE_CHECKS]?.toString() || ""}
+          element={<HealthLiveChecks />}
+        />
+
+        <PageRoute
+          path={RouteMap[PageMap.HEALTH_DIAGNOSTIC_QUERIES]?.toString() || ""}
+          element={<HealthDiagnosticQueries />}
         />
 
         <PageRoute

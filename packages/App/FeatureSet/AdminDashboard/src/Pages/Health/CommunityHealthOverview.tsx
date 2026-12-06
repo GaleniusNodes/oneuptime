@@ -2,6 +2,8 @@ import PageMap from "../../Utils/PageMap";
 import RouteMap, { RouteUtil } from "../../Utils/RouteMap";
 import ClickhouseCapacitySummary from "./ClickhouseCapacitySummary";
 import VisitorAddressesSummary from "./VisitorAddressesSummary";
+import { isCommunityOperationsAvailable } from "./CommunityOperationsAvailability";
+import { CommunityOperationsCopy } from "./CommunityOperationsCopy";
 import Route from "Common/Types/API/Route";
 import IconProp from "Common/Types/Icon/IconProp";
 import Card from "Common/UI/Components/Card/Card";
@@ -67,23 +69,98 @@ export const EVERY_EDITION_HEALTH_TOOLS: ReadonlyArray<HealthTool> = [
 ];
 
 /*
+ * The self-hosted Community installation's operations pages, which no other
+ * edition lists (isCommunityOperationsAvailable).
+ */
+export const COMMUNITY_OPERATIONS_TOOLS: ReadonlyArray<HealthTool> = [
+  {
+    title: CommunityOperationsCopy.liveChecksTitle,
+    description: CommunityOperationsCopy.liveChecksToolDescription,
+    icon: IconProp.Heartbeat,
+    page: PageMap.HEALTH_LIVE_CHECKS,
+  },
+  {
+    title: CommunityOperationsCopy.diagnosticQueriesTitle,
+    description: CommunityOperationsCopy.diagnosticQueriesToolDescription,
+    icon: IconProp.TableCells,
+    page: PageMap.HEALTH_DIAGNOSTIC_QUERIES,
+  },
+];
+
+interface HealthToolTilesProps {
+  tools: ReadonlyArray<HealthTool>;
+}
+
+/*
+ * Each tool's name and line in the reader's language: drawn in a tile of
+ * the page's own, not a shared component that looks them up (#8227).
+ */
+const HealthToolTiles: FunctionComponent<HealthToolTilesProps> = (
+  props: HealthToolTilesProps,
+): ReactElement => {
+  const translator: Translator = useTranslator();
+
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {props.tools.map((tool: HealthTool): ReactElement => {
+        return (
+          <Link
+            key={tool.title}
+            to={RouteUtil.populateRouteParams(RouteMap[tool.page] as Route)}
+            className="group flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-md"
+          >
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100">
+              <Icon
+                icon={tool.icon}
+                size={SizeProp.Regular}
+                className="h-5 w-5"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-sm font-semibold text-gray-900">
+                {translator.translateText(tool.title) || tool.title}
+                <Icon
+                  icon={IconProp.ChevronRight}
+                  size={SizeProp.Small}
+                  className="h-3.5 w-3.5 text-gray-400 transition-transform group-hover:translate-x-0.5"
+                />
+              </div>
+              <div className="mt-1 text-xs text-gray-500">
+                {translator.translateText(tool.description) || tool.description}
+              </div>
+            </div>
+          </Link>
+        );
+      })}
+    </div>
+  );
+};
+
+/*
  * The part of the Health landing page every edition gets: ClickHouse capacity
  * at a glance and the tools that need no Enterprise license. On the Community
  * Edition it is the landing page (under a short Enterprise note); on the
  * Enterprise Edition it sits under the live cluster-health overview. Above
  * them, only when OneUptime sees several people at one private address, the
- * card that says what to set (VisitorAddressesSummary).
+ * card that says what to set (VisitorAddressesSummary). On a self-hosted
+ * Community installation, the Operations card opens its Live Checks and
+ * Diagnostic Queries first.
  */
 const CommunityHealthOverview: FunctionComponent = (): ReactElement => {
-  /*
-   * Each tool's name and line in the reader's language: drawn in a tile of
-   * the page's own, not a shared component that looks them up (#8227).
-   */
-  const translator: Translator = useTranslator();
-
   return (
     <div>
       <VisitorAddressesSummary />
+
+      {isCommunityOperationsAvailable() ? (
+        <Card
+          title={CommunityOperationsCopy.overviewCardTitle}
+          description={CommunityOperationsCopy.overviewCardDescription}
+        >
+          <HealthToolTiles tools={COMMUNITY_OPERATIONS_TOOLS} />
+        </Card>
+      ) : (
+        <></>
+      )}
 
       <ClickhouseCapacitySummary />
 
@@ -91,39 +168,7 @@ const CommunityHealthOverview: FunctionComponent = (): ReactElement => {
         title="Available on every edition"
         description="Capacity, maintenance and support tools for this OneUptime instance."
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {EVERY_EDITION_HEALTH_TOOLS.map((tool: HealthTool): ReactElement => {
-            return (
-              <Link
-                key={tool.title}
-                to={RouteUtil.populateRouteParams(RouteMap[tool.page] as Route)}
-                className="group flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-md"
-              >
-                <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100">
-                  <Icon
-                    icon={tool.icon}
-                    size={SizeProp.Regular}
-                    className="h-5 w-5"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-sm font-semibold text-gray-900">
-                    {translator.translateText(tool.title) || tool.title}
-                    <Icon
-                      icon={IconProp.ChevronRight}
-                      size={SizeProp.Small}
-                      className="h-3.5 w-3.5 text-gray-400 transition-transform group-hover:translate-x-0.5"
-                    />
-                  </div>
-                  <div className="mt-1 text-xs text-gray-500">
-                    {translator.translateText(tool.description) ||
-                      tool.description}
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+        <HealthToolTiles tools={EVERY_EDITION_HEALTH_TOOLS} />
       </Card>
     </div>
   );

@@ -111,6 +111,8 @@ const READ_AS_WRITTEN: Readonly<Record<string, string>> = {
   "0 USD": "an amount in a currency's code, typed over",
   "OpenID Connect (OIDC)": "a protocol's name",
   "2FA": "a security abbreviation (two-factor authentication)",
+  // OneUptime Health > Operations > Live Checks: how long a check took.
+  "{{value}} ms": "a duration with the millisecond unit symbol",
 };
 
 /*

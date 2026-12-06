@@ -17,6 +17,13 @@ import * as React from "react";
  */
 let billingEnabledForTest: boolean = false;
 
+/*
+ * Whether the server runs the Enterprise Edition, pinned the same way: the
+ * Health menu lists Operations (Live Checks, Diagnostic Queries) on a
+ * self-hosted Community installation only.
+ */
+let enterpriseEditionForTest: boolean = false;
+
 jest.mock("../../../UI/Config", () => {
   const actual: Record<string, unknown> = jest.requireActual(
     "../../../UI/Config",
@@ -27,6 +34,12 @@ jest.mock("../../../UI/Config", () => {
   Object.defineProperty(mocked, "BILLING_ENABLED", {
     get: (): boolean => {
       return billingEnabledForTest;
+    },
+  });
+
+  Object.defineProperty(mocked, "IS_ENTERPRISE_EDITION", {
+    get: (): boolean => {
+      return enterpriseEditionForTest;
     },
   });
 
@@ -156,6 +169,7 @@ function adminRoute(pageMapKey: string, modelId?: ObjectID): string {
 
 beforeEach(() => {
   billingEnabledForTest = false;
+  enterpriseEditionForTest = false;
   mockLanguage = "English";
   setViewportWidth(DESKTOP_WIDTH);
 });
@@ -296,16 +310,53 @@ describe("Admin Settings: only Basic starts open", () => {
 });
 
 describe("Admin Health: is this instance healthy, first", () => {
-  test("Overview and Datastores are open; Diagnostics and Maintenance fold", async () => {
+  test("self-hosted Community: Overview, Operations and Datastores are open; Diagnostics and Maintenance fold", async () => {
     goTo(adminRoute(PageMap.HEALTH));
     await renderMenu(<AdminHealthSideMenu />);
 
     expect(sectionStates()).toEqual([
       { title: "Overview", expanded: true },
+      { title: "Operations", expanded: true },
       { title: "Datastores", expanded: true },
       { title: "Diagnostics", expanded: false },
       { title: "Maintenance", expanded: false },
     ]);
+    expect(
+      linksIn("Operations").map((link: MenuLink): string => {
+        return link.title;
+      }),
+    ).toEqual(["Live Checks", "Diagnostic Queries"]);
+  });
+
+  test.each([
+    ["the Enterprise Edition", true, false],
+    ["OneUptime Cloud", false, true],
+  ])(
+    "%s: no Operations section, the rest as before",
+    async (_edition: string, isEnterprise: boolean, isBilling: boolean) => {
+      enterpriseEditionForTest = isEnterprise;
+      billingEnabledForTest = isBilling;
+      goTo(adminRoute(PageMap.HEALTH));
+      await renderMenu(<AdminHealthSideMenu />);
+
+      expect(sectionStates()).toEqual([
+        { title: "Overview", expanded: true },
+        { title: "Datastores", expanded: true },
+        { title: "Diagnostics", expanded: false },
+        { title: "Maintenance", expanded: false },
+      ]);
+    },
+  );
+
+  test.each([
+    [PageMap.HEALTH_LIVE_CHECKS, "Live Checks"],
+    [PageMap.HEALTH_DIAGNOSTIC_QUERIES, "Diagnostic Queries"],
+  ])("the %s page marks %s", async (page: string, entry: string) => {
+    goTo(adminRoute(page));
+    await renderMenu(<AdminHealthSideMenu />);
+
+    expect(isExpanded("Operations")).toBe(true);
+    expect(activeLinkTitles()).toEqual([entry]);
   });
 
   test.each([
