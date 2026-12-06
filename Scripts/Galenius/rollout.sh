@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+repository="GaleniusNodes/oneuptime"
+namespace="${GALENIUS_UPTIME_NAMESPACE:-oneuptime}"
+release_name="${GALENIUS_UPTIME_RELEASE:-oneuptime}"
+public_url="${GALENIUS_UPTIME_PUBLIC_URL:-https://uptime.galeniusnodes.com}"
+state_dir="${GALENIUS_UPTIME_STATE_DIR:-/var/lib/galenius-uptime}"
+plan=false
+if [[ "${1:-}" == "--plan" ]]; then plan=true; shift; fi
+if [[ "$#" -ne 0 ]]; then
+  printf '%s\n' 'Usage: rollout.sh [--plan]' >&2
+  exit 2
+fi
+
+mkdir -p "$state_dir"
+exec 9>"$state_dir/lock"
+flock -n 9 || exit 0
+scratch="$(mktemp -d "$state_dir/rollout.XXXXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+
+fetch() {
+  curl --fail --silent --show-error --location --retry 3 \
+    --connect-timeout 10 --max-time 180 "$1" --output "$2"
+}
+
+fetch "https://raw.githubusercontent.com/$repository/galenius/deploy-state/release.json" "$scratch/release.json"
+jq -e '
+  .version == 1
+  and (.commit | test("^[0-9a-f]{40}$"))
+  and (.release == ("galenius-" + .commit))
+  and (.chart.name | test("^oneuptime-[A-Za-z0-9_.-]+[.]tgz$"))
+  and (.chart.sha256 | test("^[0-9a-f]{64}$"))
+  and (.images | keys == ["app","nginx","probe","runner"])
+  and (.images | to_entries | all(.value | test("^ghcr[.]io/galeniusnodes/uptime-(app|nginx|probe|runner)@sha256:[0-9a-f]{64}$")))
+  and (.images | to_entries | all(.value | startswith("ghcr.io/galeniusnodes/uptime-")))
+  and (.images | to_entries | all(. as $image | $image.value | startswith("ghcr.io/galeniusnodes/uptime-" + $image.key + "@")))
+' "$scratch/release.json" >/dev/null
+
+commit="$(jq -er .commit "$scratch/release.json")"
+if [[ "$plan" == false && -f "$state_dir/applied" && "$(cat "$state_dir/applied")" == "$commit" ]]; then
+  exit 0
+fi
+if [[ "$plan" == false && -f "$state_dir/failed" && "$(cat "$state_dir/failed")" == "$commit" ]]; then
+  printf 'Release %s failed a previous rollout. Review it before retrying.\n' "$commit" >&2
+  exit 1
+fi
+
+tag="$(jq -er .release "$scratch/release.json")"
+chart="$(jq -er .chart.name "$scratch/release.json")"
+checksum="$(jq -er .chart.sha256 "$scratch/release.json")"
+fetch "https://github.com/$repository/releases/download/$tag/$chart" "$scratch/$chart"
+printf '%s  %s\n' "$checksum" "$scratch/$chart" | sha256sum --check --status
+
+helm get values "$release_name" --namespace "$namespace" --output json > "$scratch/current.json"
+jq --slurpfile current "$scratch/current.json" '
+  {
+    image: {type:"community-edition", overrides:.images},
+    extraEnv: (($current[0].extraEnv // []) |
+      map(select(.name != "ONEUPTIME_COMMUNITY_BRAND" and .name != "ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT"))) +
+      [{name:"ONEUPTIME_COMMUNITY_BRAND",value:"galenius"},
+       {name:"ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT",value:"true"}]
+  }
+' "$scratch/release.json" > "$scratch/overrides.json"
+# Keep existing installation-specific values, including unrelated extraEnv.
+helm template "$release_name" "$scratch/$chart" --namespace "$namespace" --is-upgrade \
+  -f "$scratch/current.json" -f "$scratch/overrides.json" > "$scratch/rendered.yaml"
+
+if [[ "$plan" == true ]]; then
+  printf 'Validated chart and image references for release %s.\n' "$commit"
+  exit 0
+fi
+
+old_revision="$(helm history "$release_name" --namespace "$namespace" --output json |
+  jq -er '[.[] | select(.status == "deployed")] | last | .revision')"
+
+if ! helm upgrade "$release_name" "$scratch/$chart" --namespace "$namespace" --reset-values \
+  -f "$scratch/current.json" -f "$scratch/overrides.json" \
+  --atomic --wait --wait-for-jobs --timeout 25m; then
+  printf '%s\n' "$commit" > "$state_dir/failed"
+  exit 1
+fi
+
+for name in app worker nginx global-runner probe-one; do
+  kubectl --namespace "$namespace" rollout status "deployment/$release_name-$name" --timeout=120s || {
+    printf '%s\n' "$commit" > "$state_dir/failed"
+    helm rollback "$release_name" "$old_revision" --namespace "$namespace" --wait --timeout 15m
+    exit 1
+  }
+done
+
+if ! curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+  --connect-timeout 10 --max-time 20 "$public_url/accounts/login" --output /dev/null ||
+  ! curl --fail --silent --show-error --location --retry 3 \
+    --connect-timeout 10 --max-time 20 \
+    "$public_url/oneuptime-assets/brand/galenius/galenius-mark-v1.svg" --output /dev/null; then
+  printf '%s\n' "$commit" > "$state_dir/failed"
+  helm rollback "$release_name" "$old_revision" --namespace "$namespace" --wait --timeout 15m
+  exit 1
+fi
+
+printf '%s\n' "$commit" > "$scratch/applied"
+mv "$scratch/applied" "$state_dir/applied"
+printf 'Galenius Uptime release %s is healthy.\n' "$commit"

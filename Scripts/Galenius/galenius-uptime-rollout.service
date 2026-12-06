@@ -1,0 +1,15 @@
+[Unit]
+Description=Apply the verified Galenius Uptime release
+Wants=network-online.target
+After=network-online.target k3s.service
+
+[Service]
+Type=oneshot
+Environment=KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+ExecStart=/usr/local/lib/galenius-uptime/rollout.sh
+StateDirectory=galenius-uptime
+StateDirectoryMode=0700
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+TimeoutStartSec=50min

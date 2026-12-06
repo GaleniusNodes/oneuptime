@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a new Galenius Uptime production release
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+Unit=galenius-uptime-rollout.service
+
+[Install]
+WantedBy=timers.target

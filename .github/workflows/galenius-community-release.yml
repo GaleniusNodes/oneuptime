@@ -1,0 +1,162 @@
+name: Galenius Community Release
+
+on:
+  push:
+    branches:
+      - galenius/community-features
+      - galenius/production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: galenius-community-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            packages/App/package-lock.json
+            packages/Common/package-lock.json
+      - name: Install test dependencies
+        run: |
+          npm ci --ignore-scripts --prefix packages/Common
+          npm ci --ignore-scripts --prefix packages/App
+      - name: Compile the server and tests
+        env:
+          ONEUPTIME_EDITION: community
+        run: npm run compile --prefix packages/App
+      - name: Run Community integration checks
+        env:
+          ONEUPTIME_EDITION: community
+        working-directory: packages/Common
+        run: |
+          node node_modules/.bin/jest --runInBand --forceExit --runTestsByPath \
+            Tests/Server/Utils/FrontendEnvironmentProductBranding.test.ts \
+            Tests/Server/Utils/CommunityIpAllowlists.test.ts \
+            Tests/Server/Utils/CommunityTelemetryRetention.test.ts \
+            Tests/Server/Utils/InstallationSessionPolicy.test.ts \
+            Tests/Server/Utils/StatusPage/CommunityStatusPagePolicy.test.ts \
+            Tests/Server/Services/CommunityAuditStream.test.ts
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: app
+            package: App
+            target: community
+          - image: nginx
+            package: Nginx
+            target: ""
+          - image: probe
+            package: Probe
+            target: ""
+          - image: runner
+            package: Runner
+            target: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: ./.github/actions/setup-gomplate
+      - name: Render Dockerfiles
+        env:
+          CI_PIPELINE_ID: ${{ github.run_number }}
+        run: npm run prerun
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish an immutable image
+        env:
+          COMPONENT: ${{ matrix.image }}
+          PACKAGE_DIRECTORY: ${{ matrix.package }}
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/galeniusnodes/uptime-$COMPONENT"
+          options=()
+          if [[ -n "$BUILD_TARGET" ]]; then options+=(--target "$BUILD_TARGET"); fi
+          docker buildx build --platform linux/amd64 --push \
+            --file "packages/$PACKAGE_DIRECTORY/Dockerfile" \
+            --label "org.opencontainers.image.source=https://github.com/GaleniusNodes/oneuptime" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --build-arg "GIT_SHA=$GITHUB_SHA" \
+            --cache-from "type=gha,scope=galenius-$COMPONENT" \
+            --cache-to "type=gha,mode=max,scope=galenius-$COMPONENT" \
+            --metadata-file /tmp/build-metadata.json \
+            --tag "$image:$GITHUB_SHA" "${options[@]}" .
+          digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' /tmp/build-metadata.json)"
+          jq -n --arg key "$COMPONENT" --arg digest "$image@$digest" \
+            '{($key):$digest}' > "$COMPONENT.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.image }}
+          path: ${{ matrix.image }}.json
+          retention-days: 7
+
+  promote:
+    if: github.ref == 'refs/heads/galenius/production'
+    needs: [verify, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          merge-multiple: true
+          path: /tmp/galenius-images
+      - name: Publish the verified release channel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          images="$(jq -s add /tmp/galenius-images/*.json)"
+          jq -e 'keys == ["app","nginx","probe","runner"]' <<<"$images" >/dev/null
+          helm package HelmChart/Public/oneuptime --destination /tmp
+          chart="$(find /tmp -maxdepth 1 -name 'oneuptime-*.tgz' -print -quit)"
+          test -n "$chart"
+          chart_hash="$(sha256sum "$chart" | cut -d' ' -f1)"
+          tag="galenius-${GITHUB_SHA}"
+          jq -n --arg commit "$GITHUB_SHA" --arg chart "$(basename "$chart")" \
+            --arg sha256 "$chart_hash" --argjson images "$images" \
+            '{version:1,commit:$commit,chart:{name:$chart,sha256:$sha256},images:$images}' \
+            > /tmp/galenius-release.json
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Galenius Uptime ${GITHUB_SHA:0:8}" \
+              --latest=false --notes "Verified Galenius Community build." \
+              "$chart" /tmp/galenius-release.json
+          fi
+          git config user.name "Galenius release automation"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin refs/heads/galenius/deploy-state >/dev/null; then
+            git fetch --depth=1 origin galenius/deploy-state
+            git switch --detach FETCH_HEAD
+          else
+            git switch --orphan galenius-deploy-state
+          fi
+          jq --arg release "$tag" '. + {release:$release}' /tmp/galenius-release.json > release.json
+          git add release.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Release Galenius Uptime ${GITHUB_SHA:0:8}"
+          git push origin HEAD:refs/heads/galenius/deploy-state
