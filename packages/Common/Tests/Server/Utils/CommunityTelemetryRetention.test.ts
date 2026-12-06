@@ -58,6 +58,44 @@ describe("Community telemetry retention", () => {
     ).toBe(10);
   });
 
+  test("scopes service and resource settings to their project", async () => {
+    const project: string = "018f7abd-d2d8-7f4e-9dc1-e08b90f1cdee";
+    const resource: string = "018f7abd-d2d8-7f4e-9dc1-e08b90f1cdef";
+    configure(
+      JSON.stringify({
+        logs: { default: 10, bySeverity: { Error: 40 } },
+        traces: { default: 5 },
+        projects: {
+          [project]: {
+            signals: { logs: { default: 14 } },
+            resources: {
+              [resource]: { days: 7, signals: { metrics: { default: 2 } } },
+            },
+          },
+        },
+      }),
+    );
+    const { getCommunityTelemetryRetention, getCommunityResourceRetention } =
+      await import(
+        "../../../Server/Utils/Telemetry/CommunityTelemetryRetention"
+      );
+    const { default: ObjectID } = await import("../../../Types/ObjectID");
+    const projectId: InstanceType<typeof ObjectID> = new ObjectID(project);
+    const resourceId: InstanceType<typeof ObjectID> = new ObjectID(resource);
+
+    expect(getCommunityTelemetryRetention(projectId)).toEqual({
+      logs: { default: 14 },
+      traces: { default: 5 },
+    });
+    expect(getCommunityResourceRetention(projectId, resourceId)).toEqual({
+      days: 7,
+      signals: { metrics: { default: 2 } },
+    });
+    expect(
+      getCommunityResourceRetention(ObjectID.generate(), resourceId),
+    ).toBeUndefined();
+  });
+
   test("rejects unknown severity names instead of ignoring them", async () => {
     configure('{"logs":{"bySeverity":{"ERROR":30}}}');
 
