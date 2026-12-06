@@ -1,3 +1,5 @@
+import { AddCommunityScimResource1809189530000 } from "./1809189530000-AddCommunityScimResource";
+import { AddCommunityRoleGrants1809189540000 } from "./1809189540000-AddCommunityRoleGrants";
 import { AddAIInvestigationDecision1793700000000 } from "./1793700000000-AddAIInvestigationDecision";
 import { AddScaleCompositeAndPartialIndexes1809188131747 } from "./1809188131747-AddScaleCompositeAndPartialIndexes";
 import { AddShortRetentionLogBrinIndexes1809188131748 } from "./1809188131748-AddShortRetentionLogBrinIndexes";
@@ -2668,4 +2670,6 @@ export default [
   ReplacePurgeBrinIndexesWithBTrees1809189500000,
   IndexDataAssetLateTables1809189510000,
   AddScheduleOnCallHours1809189520000,
+  AddCommunityScimResource1809189530000,
+  AddCommunityRoleGrants1809189540000,
 ];

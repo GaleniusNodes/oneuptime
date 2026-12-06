@@ -16,6 +16,8 @@ import AIDocsLibrary from "Common/Server/Utils/AI/Docs/AIDocsLibrary";
 import AppRole, { AppRoleSettings } from "./Utils/AppRole";
 import AppMetricsAPI from "./API/Metrics";
 import AdminHealthAPI from "./API/AdminHealth";
+import CommunityOperationsAPI from "./API/CommunityOperations";
+import CommunityScimAPI from "./API/CommunityScim/Index";
 import IngressCertificatesAPI from "./API/IngressCertificates";
 import EnterpriseLoader from "./Utils/EnterpriseLoader";
 import EnterpriseEdition from "Common/Server/Enterprise/EnterpriseEdition";
@@ -465,6 +467,8 @@ const init: PromiseVoidFunction = async (): Promise<void> => {
      * POST, which takes the cluster key (App/API/AdminHealth.ts).
      */
     expressApp.use("/api/admin/health", AdminHealthAPI);
+    expressApp.use("/api/community-operations", CommunityOperationsAPI);
+    expressApp.use("/api/community-scim/v2", CommunityScimAPI);
 
     /*
      * The TLS certificates nginx serves, for the ingress's certificate fetch

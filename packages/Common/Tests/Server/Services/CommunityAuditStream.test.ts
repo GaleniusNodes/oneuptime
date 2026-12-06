@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import AuditLog from "../../../Models/AnalyticsModels/AuditLog";
 import Monitor from "../../../Models/DatabaseModels/Monitor";
 import AuditLogService from "../../../Server/Services/AuditLogService";
 import AuditLogAction from "../../../Types/AuditLog/AuditLogAction";
@@ -10,7 +11,9 @@ import {
 } from "../Enterprise/FakeEnterpriseModule";
 
 const KEY: string = "ONEUPTIME_COMMUNITY_AUDIT_STDOUT";
+const HISTORY: string = "ONEUPTIME_COMMUNITY_AUDIT_HISTORY";
 const original: string | undefined = process.env[KEY];
+const originalHistory: string | undefined = process.env[HISTORY];
 
 function collect(): Array<JSONObject> {
   const events: Array<JSONObject> = [];
@@ -50,6 +53,11 @@ afterEach(() => {
     delete process.env[KEY];
   } else {
     process.env[KEY] = original;
+  }
+  if (originalHistory === undefined) {
+    delete process.env[HISTORY];
+  } else {
+    process.env[HISTORY] = originalHistory;
   }
 });
 
@@ -122,5 +130,36 @@ describe("Community audit stream", () => {
         subjectUserId: userId.toString(),
       },
     ]);
+  });
+
+  test("stores expiring event metadata without storing the changed values", async () => {
+    delete process.env[KEY];
+    process.env[HISTORY] = "true";
+    const write: jest.SpiedFunction<typeof AuditLogService.createMany> = jest
+      .spyOn(AuditLogService, "createMany")
+      .mockResolvedValue([]);
+    const model: Monitor = new Monitor();
+    const actor: ObjectID = ObjectID.generate();
+    const project: ObjectID = ObjectID.generate();
+    const item: ObjectID = ObjectID.generate();
+
+    await AuditLogService.recordUpdate({
+      model,
+      before: model,
+      itemId: item,
+      updatedFields: { secret: "test credential" },
+      props: { tenantId: project, userId: actor },
+    });
+
+    expect(write).toHaveBeenCalledTimes(1);
+    const row: AuditLog = write.mock.calls[0]![0].items[0]!;
+    expect(row.action).toBe(AuditLogAction.Update);
+    expect(row.projectId?.toString()).toBe(project.toString());
+    expect(row.userId?.toString()).toBe(actor.toString());
+    expect(row.resourceId?.toString()).toBe(item.toString());
+    expect(row.changes).toEqual([]);
+    expect(row.retentionDate?.getTime()).toBeGreaterThan(
+      row.createdAt!.getTime(),
+    );
   });
 });

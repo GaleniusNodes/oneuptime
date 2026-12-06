@@ -19,7 +19,10 @@ import logger from "../Utils/Logger";
 import { SQL, Statement } from "../Utils/AnalyticsDatabase/Statement";
 import { getQuerySettings } from "../Utils/AnalyticsDatabase/QuerySettingsHelper";
 import AuditLogReadAccess from "../Utils/AuditLog/AuditLogReadAccess";
-import communityAuditRecorder from "../Utils/AuditLog/CommunityAuditRecorder";
+import {
+  createCommunityAuditRecorder,
+  communityAuditHistoryEnabled,
+} from "../Utils/AuditLog/CommunityAuditRecorder";
 import CaptureSpan from "../Utils/Telemetry/CaptureSpan";
 import AuditLog from "../../Models/AnalyticsModels/AuditLog";
 import { AUDIT_LOG_EXPORT_SOURCE_COLUMNS } from "../../Types/AuditLog/Export/AuditLogExportRecord";
@@ -99,6 +102,15 @@ interface HeldQuery {
  * refused (see createMany), so nobody can forge the audit trail.
  */
 export class AuditLogService extends AnalyticsDatabaseService<AuditLog> {
+  private readonly communityRecorder: AuditLogRecorder =
+    createCommunityAuditRecorder(
+      async (items: Array<AuditLog>): Promise<void> => {
+        if (items.length > 0) {
+          await this.createMany({ items, props: { isRoot: true } });
+        }
+      },
+    );
+
   public constructor(clickhouseDatabase?: ClickhouseDatabase | undefined) {
     super({ modelType: AuditLog, database: clickhouseDatabase });
   }
@@ -944,11 +956,12 @@ export class AuditLogService extends AnalyticsDatabaseService<AuditLog> {
 
   private getRecorder(): AuditLogRecorder | null {
     if (
-      process.env["ONEUPTIME_COMMUNITY_AUDIT_STDOUT"] === "true" &&
+      (process.env["ONEUPTIME_COMMUNITY_AUDIT_STDOUT"] === "true" ||
+        communityAuditHistoryEnabled()) &&
       !BillingConfig.IsBillingEnabled &&
       !EnterpriseEdition.isLoaded()
     ) {
-      return communityAuditRecorder;
+      return this.communityRecorder;
     }
 
     return EnterpriseEdition.getAuditLogRecorder();

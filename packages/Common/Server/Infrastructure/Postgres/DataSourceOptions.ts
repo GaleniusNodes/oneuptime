@@ -38,6 +38,8 @@ import {
 } from "../../Utils/Telemetry/DatabaseClientSpan";
 import DatabaseType from "../../../Types/DatabaseType";
 import Entities from "../../../Models/DatabaseModels/Index";
+import CommunityRoleGrant from "./CommunityRoleGrant";
+import CommunityScimResource from "./CommunityScimResource";
 import { DataSourceOptions } from "typeorm";
 import { PostgresConnectionOptions } from "typeorm/driver/postgres/PostgresConnectionOptions";
 
@@ -266,7 +268,7 @@ const dataSourceOptions: DataSourceOptions = {
    * whole run fails, on every install.
    */
   migrationsTransactionMode: "each",
-  entities: Entities,
+  entities: [...Entities, CommunityScimResource, CommunityRoleGrant],
   applicationName: "oneuptime",
   ssl: databaseSslOptions,
   /*

@@ -558,6 +558,11 @@ extraEnv:
   cover recorded user, API key and workflow changes, supported downloads,
   and sign-in activity. The stream contains identifiers and actions.
   Configure access and retention in the log collector.
+- `ONEUPTIME_COMMUNITY_AUDIT_HISTORY=true` keeps those event identifiers
+  and actions in ClickHouse for 30 days. Master admins can search
+  `/api/community-operations/audit` by `start`, `end`, `projectId`,
+  `userId`, `resourceId` and `action`. Use `format=csv` to download
+  a page of up to 1,000 results.
 - `ONEUPTIME_COMMUNITY_IP_ALLOWLISTS` accepts a JSON object with
   `statusPages`, `dashboards`, and `forms` keys. Within each key, map each
   resource's UUID to an array of IPv4 or IPv6 addresses and IPv4 CIDR ranges.
@@ -574,6 +579,88 @@ extraEnv:
   `default` for `metrics`, `profiles` and `securityEvents`. The server and
   project retention caps still apply. Existing data keeps the expiration
   assigned at ingest.
+- Add `projects` to `ONEUPTIME_COMMUNITY_TELEMETRY_RETENTION` to give
+  projects their own signal rules. Each key is a project UUID. Each value may
+  contain `signals` and a `resources` map keyed by resource UUID. Set
+  `days` or `signals` on a resource. For example,
+  `{"projects":{"018f7abd-d2d8-7f4e-9dc1-e08b90f1cdee":{"signals":{"metrics":{"default":5}},"resources":{"018f7abd-d2d8-7f4e-9dc1-e08b90f1cdef":{"days":7}}}}}`.
+  Per-resource rules apply only when the resource belongs to the project.
+- `ONEUPTIME_COMMUNITY_STATUS_PAGE_POLICIES` accepts a JSON map keyed by
+  status page UUID. Each entry may set `maxReaderSessionHours` to a whole
+  number from 1 to 8760, `privateSubscribersOnly` to a boolean, or
+  `subscriberEmailDomains` to a comma-separated list. The policy adds to
+  the page's stored restrictions and applies to existing sessions and
+  subscribers. Use the same values for the App and worker pods.
+- `ONEUPTIME_COMMUNITY_DATABASE_HEALTH_ALERTS=true` sends master admins
+  email about PostgreSQL transaction ID age, connections and replication
+  slots, and Valkey memory, clients, evictions and persistence. The worker
+  uses the installation's mail settings and records open alerts across
+  replicas. Set `ONEUPTIME_COMMUNITY_POSTGRES_CAPACITY_GIB` to the PostgreSQL
+  storage budget to monitor database size. Set
+  `ONEUPTIME_COMMUNITY_POSTGRES_WAL_BUDGET_GIB` to the replication slot WAL
+  budget, which defaults to 10 GiB.
+- `ONEUPTIME_COMMUNITY_TEAM_COMPLIANCE` maps team UUIDs to arrays of
+  notification policy rules. Each rule has a `type` from the team compliance
+  rule catalog. Paging rules can specify `severityIds` and `channels`.
+  An empty severity list checks the project's current severities, and an
+  empty channel list accepts any configured delivery channel. Master admins
+  can read the report at `/api/community-operations/team-compliance/<team-id>`
+  and pass `nextOffset` as `offset` to read the next page.
+- `ONEUPTIME_COMMUNITY_ROLE_POLICY` maps project UUIDs to arrays of named
+  roles. Each role has a `name`, a `permissions` array, and optional
+  `teamIds` and `apiKeyIds` arrays. A permission specifies `permission`
+  from the permission catalog, optional `scope` (`All`, `Owned` or
+  `Labels`), and optional `labelIds`. API keys support `All` and `Labels`.
+  A master admin applies the current project policy through
+  `POST /api/community-operations/roles/<project-id>/apply` after
+  confirming their session. The operation retains matching direct grants
+  and reports conflicts with manually assigned permissions. Apply an empty
+  roles array for a project to revoke its policy-managed permissions.
+- Master admins can run bounded database reads through
+  `POST /api/community-operations/database-query`. Use a separate login
+  in `ONEUPTIME_COMMUNITY_POSTGRES_QUERY_URL`,
+  `ONEUPTIME_COMMUNITY_CLICKHOUSE_QUERY_URL` or
+  `ONEUPTIME_COMMUNITY_VALKEY_QUERY_URL`. Set these from App-only Secrets.
+  PostgreSQL requires an isolated account with
+  `default_transaction_read_only=on`; grant SELECT on the schemas or views
+  it may inspect. Give the ClickHouse account a read-only settings profile
+  and SELECT on the intended data. Give the Valkey account access to the
+  metadata commands and keys it may inspect. Send
+  `{"engine":"postgres","statement":"SELECT ..."}` or
+  `{"engine":"clickhouse","statement":"SELECT ..."}` for SQL. Send
+  `{"engine":"valkey","command":["INFO"]}` for Valkey.
+- `ONEUPTIME_COMMUNITY_NOTIFICATION_CHANNELS` maps channel names to
+  `url`, `signingSecret`, `projectIds`, `events` and optional `userIds`.
+  Configure it on the App and worker using a Secret. Set an HTTPS URL
+  with a publicly reachable endpoint and a Standard Webhooks signing
+  secret. Events are the on-call event names, such as `Incident Created`,
+  `Alert Created` and `Test Page`. Requests include the responder,
+  project, and incident or alert identifiers. Verify the signature and
+  deduplicate retries with the `webhook-id` header.
+
+### Community SCIM connections
+
+Set `ONEUPTIME_COMMUNITY_SCIM_CONNECTIONS` to a JSON object keyed by
+connection name. Give each connection its own random bearer token and
+store the SHA-256 digest in `tokenSha256`. Keep the token itself in the
+identity provider. The provider base URL is
+`https://<host>/api/community-scim/v2/<connection-name>`.
+For providers that use OAuth client credentials, also set `oauthClient.id`
+and `oauthClient.secretSha256`. The token URL adds `/oauth/token` to the
+connection base URL. Access tokens expire after one hour.
+
+- A `project` connection takes a `projectId` and `membersTeamId`.
+  It may map SCIM group display names to existing project team IDs
+  through a `groups` object.
+- A `status-page` connection takes a `statusPageId` for a private page.
+  It provisions readers for that page.
+
+Use separate connections for separate projects and private pages. Deactivating
+a SCIM user removes the memberships or private-reader record created by that
+connection. Other memberships and the user's installation account remain
+available under their own permissions. The connection validates its destination
+on every request. SCIM bearer credentials should only be used over HTTPS.
+[RFC 7644](https://www.rfc-editor.org/rfc/rfc7644)
 
 ## Extra environment variables and volumes
 

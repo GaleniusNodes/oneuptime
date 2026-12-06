@@ -381,6 +381,7 @@ import "./Jobs/SecurityAutomaticResponse/AutomaticResponseSweeps";
  */
 import "./Jobs/InstanceHealth/EvaluateClickhouseCapacity";
 import "./Jobs/InstanceHealth/EvaluateInstanceCapacity";
+import "./Jobs/InstanceHealth/EvaluateCommunityDatabaseHealth";
 
 // Derived / recording-rule metrics.
 import "./Jobs/Metrics/ComputeRecordingRules";

@@ -31,6 +31,7 @@ import CustomNotificationChannelService from "./CustomNotificationChannelService
 import GlobalConfigService from "./GlobalConfigService";
 import { isPhoneNotificationMethodUsableForDelivery } from "../../Types/UserNotification/AdminPhoneVerificationPolicy";
 import CustomNotificationChannelDeliveryService from "./CustomNotificationChannelDeliveryService";
+import { sendCommunityNotifications } from "../Utils/Notification/CommunityNotificationChannels";
 import TeamService from "./TeamService";
 import OnCallDutyPolicyService from "./OnCallDutyPolicyService";
 import OnCallDutyPolicyEscalationRuleService from "./OnCallDutyPolicyEscalationRuleService";
@@ -1279,9 +1280,12 @@ export class Service extends ProjectReferencesService<Model> {
      * settings - is read once for it, and once for everybody a level pages
      * when it is one of theirs: the level's pass is this one (#12333).
      */
-    await SharedReads.share((): Promise<boolean> => {
+    const sent: boolean = await SharedReads.share((): Promise<boolean> => {
       return this.deliverNotificationForRule(notificationRuleItem, options);
     });
+    if (sent && notificationRuleItem.userId) {
+      await sendCommunityNotifications(options, notificationRuleItem.userId);
+    }
   }
 
   /*
@@ -4785,8 +4789,12 @@ export class Service extends ProjectReferencesService<Model> {
 
     const fallbackRules: Array<FallbackRule> =
       await this.chooseFallbackChannels(options);
+    const channelsUsed: Array<string> = await sendCommunityNotifications(
+      options,
+      options.userId,
+    );
 
-    if (fallbackRules.length === 0) {
+    if (fallbackRules.length === 0 && channelsUsed.length === 0) {
       logger.warn(
         `On-call fallback found no usable notification method for user ${options.userId.toString()} in project ${options.projectId.toString()} (${options.severityName} ${options.ruleType}). The page cannot be delivered.`,
       );
@@ -4798,7 +4806,6 @@ export class Service extends ProjectReferencesService<Model> {
       };
     }
 
-    const channelsUsed: Array<string> = [];
     let anAttemptFailed: boolean = false;
     // The last delivery that threw, if one did.
     let lastDeliveryError: unknown = null;
