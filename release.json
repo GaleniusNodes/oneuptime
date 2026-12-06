@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "commit": "2e9cdd0ec55dee4f3f0e8d32106e1623f3eeec5e",
+  "chart": {
+    "name": "oneuptime-0.1.0.tgz",
+    "sha256": "be7fc56d8158d248254764049588d1841ccb96f80c85487111d32571907575c9"
+  },
+  "images": {
+    "app": "ghcr.io/galeniusnodes/uptime-app@sha256:85f9959be83500bcc262fe3c11d7c03731368ab779a7ede09803a49ab2697e8a",
+    "nginx": "ghcr.io/galeniusnodes/uptime-nginx@sha256:5f25b94e5102bb033ee4c05879472564916a0f646145b9cafcef53658f2ea4bd",
+    "probe": "ghcr.io/galeniusnodes/uptime-probe@sha256:279b2caf9769cd7129cbb74d1b506dc8947fca33d05ed4e7ca4477fd99574d4d",
+    "runner": "ghcr.io/galeniusnodes/uptime-runner@sha256:1527c6e7b802b9f0e9914a1be8c44434d72ac9a0f114dd5466c408e88296fade"
+  },
+  "archives": {
+    "app": [
+      {
+        "name": "uptime-app.tar.part-00",
+        "sha256": "8bc1b169cf455aa1f27cdabd9ac0a0b9315919813fd8edcab487b52a87aedf83"
+      }
+    ],
+    "nginx": [
+      {
+        "name": "uptime-nginx.tar.part-00",
+        "sha256": "51f6884c308b86d83966a8b6eb99b178ca923987cbecc4b01959a6e997bb104b"
+      }
+    ],
+    "probe": [
+      {
+        "name": "uptime-probe.tar.part-00",
+        "sha256": "bc948a61cec21a9f2e8c714d1a5580adf8a4557e302b40fe05e35637f20d2e95"
+      }
+    ],
+    "runner": [
+      {
+        "name": "uptime-runner.tar.part-00",
+        "sha256": "309140ea9e81b7e6275450c8f686ffd9cccc30cad081692d6d015cc268776ec9"
+      }
+    ]
+  },
+  "release": "galenius-2e9cdd0ec55dee4f3f0e8d32106e1623f3eeec5e"
+}
