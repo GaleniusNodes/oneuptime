@@ -96,4 +96,29 @@ describe("Community team compliance", () => {
       },
     ]);
   });
+
+  test("checks a project channel only for events it can deliver", () => {
+    const rule: Parameters<typeof evaluateTeamRule>[0] = {
+      ...pagingRule,
+      channels: [ComplianceNotificationChannel.CustomChannel],
+    };
+    expect(
+      evaluateTeamRule(rule, member(), [], new Set(), {
+        events: new Set([ruleType]),
+        allowsFallback: true,
+      }),
+    ).toEqual([]);
+    expect(
+      evaluateTeamRule(rule, member(), [], new Set(), {
+        events: new Set([ruleType]),
+        allowsFallback: false,
+      }),
+    ).toEqual([
+      {
+        severityId: severityId.toString(),
+        reason: "missingPagingRule",
+        channel: ComplianceNotificationChannel.CustomChannel,
+      },
+    ]);
+  });
 });

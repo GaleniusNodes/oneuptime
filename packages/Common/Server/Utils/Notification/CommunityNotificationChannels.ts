@@ -63,6 +63,32 @@ function readChannels(): Record<string, Channel> {
   return {};
 }
 
+function selectChannels(
+  projectId: string,
+  recipient: string,
+  event: UserNotificationEventType,
+): Array<[string, Channel]> {
+  return Object.entries(readChannels()).filter(
+    ([, channel]: [string, Channel]): boolean => {
+      return (
+        channel.projectIds.includes(projectId) &&
+        (!channel.userIds || channel.userIds.includes(recipient)) &&
+        channel.events.includes(event)
+      );
+    },
+  );
+}
+
+export function hasCommunityNotificationChannel(
+  projectId: ObjectID,
+  userId: ObjectID,
+  event: UserNotificationEventType,
+): boolean {
+  return (
+    selectChannels(projectId.toString(), userId.toString(), event).length > 0
+  );
+}
+
 export async function sendCommunityNotifications(
   options: ExecuteNotificationRuleOptions,
   userId: ObjectID,
@@ -72,15 +98,11 @@ export async function sendCommunityNotifications(
   }
   const projectId: string = options.projectId.toString();
   const recipient: string = userId.toString();
-  const selected: Array<[string, Channel]> = Object.entries(
-    readChannels(),
-  ).filter(([, channel]: [string, Channel]): boolean => {
-    return (
-      channel.projectIds.includes(projectId) &&
-      (!channel.userIds || channel.userIds.includes(recipient)) &&
-      channel.events.includes(options.userNotificationEventType)
-    );
-  });
+  const selected: Array<[string, Channel]> = selectChannels(
+    projectId,
+    recipient,
+    options.userNotificationEventType,
+  );
   if (selected.length === 0) {
     return [];
   }

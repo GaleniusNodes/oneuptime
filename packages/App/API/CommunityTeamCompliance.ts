@@ -14,11 +14,13 @@ import ProjectService from "Common/Server/Services/ProjectService";
 import TeamMemberService from "Common/Server/Services/TeamMemberService";
 import TeamService from "Common/Server/Services/TeamService";
 import UserNotificationRuleService from "Common/Server/Services/UserNotificationRuleService";
+import { hasCommunityNotificationChannel } from "Common/Server/Utils/Notification/CommunityNotificationChannels";
 import Includes from "Common/Types/BaseDatabase/Includes";
 import SortOrder from "Common/Types/BaseDatabase/SortOrder";
 import BadDataException from "Common/Types/Exception/BadDataException";
 import NotFoundException from "Common/Types/Exception/NotFoundException";
 import { JSONObject } from "Common/Types/JSON";
+import NotificationRuleType from "Common/Types/NotificationRule/NotificationRuleType";
 import ObjectID from "Common/Types/ObjectID";
 import ComplianceNotificationChannel from "Common/Types/Team/ComplianceNotificationChannel";
 import {
@@ -27,6 +29,7 @@ import {
   ComplianceSeverityKind,
 } from "Common/Types/Team/ComplianceRule";
 import ComplianceRuleType from "Common/Types/Team/ComplianceRuleType";
+import UserNotificationEventType from "Common/Types/UserNotification/UserNotificationEventType";
 
 const ENV: string = "ONEUPTIME_COMMUNITY_TEAM_COMPLIANCE";
 const uuid: z.ZodString = z.string().refine(ObjectID.isValidUUID);
@@ -122,6 +125,27 @@ const CHANNELS: ReadonlyArray<ChannelMethod> = [
   },
 ];
 
+const PAGING_EVENTS: ReadonlyArray<
+  [NotificationRuleType, UserNotificationEventType]
+> = [
+  [
+    NotificationRuleType.ON_CALL_EXECUTED_INCIDENT,
+    UserNotificationEventType.IncidentCreated,
+  ],
+  [
+    NotificationRuleType.ON_CALL_EXECUTED_ALERT,
+    UserNotificationEventType.AlertCreated,
+  ],
+  [
+    NotificationRuleType.ON_CALL_EXECUTED_INCIDENT_EPISODE,
+    UserNotificationEventType.IncidentEpisodeCreated,
+  ],
+  [
+    NotificationRuleType.ON_CALL_EXECUTED_ALERT_EPISODE,
+    UserNotificationEventType.AlertEpisodeCreated,
+  ],
+];
+
 function getRules(teamId: string): Array<Rule> {
   const raw: string | undefined = process.env[ENV];
   if (!raw) {
@@ -150,6 +174,10 @@ export function evaluateTeamRule(
   member: UserReadiness,
   notificationRules: ReadonlyArray<UserNotificationRule>,
   disabled: ReadonlySet<ComplianceNotificationChannel>,
+  community?: {
+    events: ReadonlySet<NotificationRuleType>;
+    allowsFallback: boolean;
+  },
 ): Array<JSONObject> {
   const definition: ComplianceRuleDefinition | undefined =
     COMPLIANCE_RULE_DEFINITIONS.find(
@@ -237,6 +265,13 @@ export function evaluateTeamRule(
         covered.add(entry.channel);
       }
     }
+    const customConfigured: boolean = Boolean(
+      definition.notificationRuleType &&
+        community?.events.has(definition.notificationRuleType),
+    );
+    if (customConfigured && (community?.allowsFallback || covered.size > 0)) {
+      covered.add(ComplianceNotificationChannel.CustomChannel);
+    }
     if (rule.channels.length === 0 && covered.size === 0) {
       failures.push({ severityId, reason: "missingPagingRule" });
     }
@@ -245,9 +280,12 @@ export function evaluateTeamRule(
         failures.push({
           severityId,
           channel,
-          reason: disabled.has(channel)
-            ? "channelUnavailable"
-            : "missingPagingRule",
+          reason:
+            disabled.has(channel) ||
+            (channel === ComplianceNotificationChannel.CustomChannel &&
+              !customConfigured)
+              ? "channelUnavailable"
+              : "missingPagingRule",
         });
       }
     }
@@ -322,6 +360,7 @@ export async function getTeamCompliance(
         enableSmsNotifications: true,
         enableWhatsAppNotifications: true,
         enableTelegramNotifications: true,
+        disableOnCallNotificationFallback: true,
       },
     }),
     GlobalConfigService.getPushNotificationsTurnedOff(),
@@ -344,7 +383,6 @@ export async function getTeamCompliance(
       Boolean(project?.enableTelegramNotifications),
     ],
     [ComplianceNotificationChannel.Push, !pushDisabled],
-    [ComplianceNotificationChannel.CustomChannel, false],
   ];
   const disabled: Set<ComplianceNotificationChannel> = new Set(
     enabled
@@ -377,16 +415,37 @@ export async function getTeamCompliance(
           return row.userId?.toString() === userId;
         },
       );
+      const communityEvents: Set<NotificationRuleType> = new Set(
+        PAGING_EVENTS.filter(
+          ([, event]: [
+            NotificationRuleType,
+            UserNotificationEventType,
+          ]): boolean => {
+            return hasCommunityNotificationChannel(
+              projectId,
+              member.userId,
+              event,
+            );
+          },
+        ).map(
+          ([type]: [
+            NotificationRuleType,
+            UserNotificationEventType,
+          ]): NotificationRuleType => type,
+        ),
+      );
       const failures: Array<JSONObject> = rules.flatMap(
         (rule: Rule): Array<JSONObject> => {
-          return evaluateTeamRule(rule, member, userRules, disabled).map(
-            (failure: JSONObject): JSONObject => {
-              return {
-                rule: rule.type,
-                ...failure,
-              };
-            },
-          );
+          return evaluateTeamRule(rule, member, userRules, disabled, {
+            events: communityEvents,
+            allowsFallback:
+              project?.disableOnCallNotificationFallback === false,
+          }).map((failure: JSONObject): JSONObject => {
+            return {
+              rule: rule.type,
+              ...failure,
+            };
+          });
         },
       );
       return {
