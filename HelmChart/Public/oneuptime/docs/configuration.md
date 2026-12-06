@@ -623,8 +623,9 @@ extraEnv:
   `ONEUPTIME_COMMUNITY_VALKEY_QUERY_URL`. Set these from App-only Secrets.
   PostgreSQL requires an isolated account with
   `default_transaction_read_only=on`; grant SELECT on the schemas or views
-  it may inspect. Give the ClickHouse account a read-only settings profile
-  and SELECT on the intended data. Give the Valkey account access to the
+  it may inspect. Give the ClickHouse account a settings profile with
+  `readonly=1`, execution and result limits, and SELECT on the intended
+  data. Give the Valkey account access to the
   metadata commands and keys it may inspect. Send
   `{"engine":"postgres","statement":"SELECT ..."}` or
   `{"engine":"clickhouse","statement":"SELECT ..."}` for SQL. Send

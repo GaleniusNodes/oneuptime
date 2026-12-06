@@ -223,12 +223,16 @@ const parseJson: RequestHandler = ExpressJson({
 router.use(
   "/:connection",
   (req: ExpressRequest, res: ExpressResponse, next: NextFunction): void => {
-    parseJson(req, res, (error?: { status?: number }): void => {
+    parseJson(req, res, (error?: unknown): void => {
       if (error) {
+        const tooLarge: boolean =
+          typeof error === "object" &&
+          "status" in error &&
+          error.status === 413;
         problem(
           res,
           new ScimProblem(
-            error.status === 413 ? 413 : 400,
+            tooLarge ? 413 : 400,
             "Send a valid SCIM JSON body within the request size limit.",
             "invalidSyntax",
           ),

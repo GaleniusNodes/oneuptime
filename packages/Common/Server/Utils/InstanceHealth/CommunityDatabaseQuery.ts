@@ -149,13 +149,20 @@ export async function runCommunityClickhouseQuery(
     client = createClient({
       url,
       request_timeout: STATEMENT_TIMEOUT + 1000,
-      clickhouse_settings: {
-        readonly: "1",
-        max_execution_time: 3,
-        max_result_bytes: "1048576",
-        max_memory_usage: "67108864",
-      },
     });
+    const profile: ResultSet<"JSONEachRow"> = await client.query({
+      query: "SELECT value FROM system.settings WHERE name = 'readonly'",
+      format: "JSONEachRow",
+    });
+    const settings: Array<{ value: string }> = await profile.json<{
+      value: string;
+    }>();
+    if (settings[0]?.value !== "1") {
+      throw new BadDataException(
+        "Configure a ClickHouse login with a read-only settings profile.",
+      );
+    }
+
     const response: ResultSet<"JSONCompact"> = await client.query({
       query: `SELECT * FROM (${sql}\n) AS result LIMIT ${MAX_ROWS + 1}`,
       format: "JSONCompact",
@@ -171,7 +178,10 @@ export async function runCommunityClickhouseQuery(
       }),
       data.data,
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof BadDataException) {
+      throw error;
+    }
     throw new BadDataException(
       "ClickHouse could not complete the read-only query.",
     );
