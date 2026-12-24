@@ -2,12 +2,29 @@
 language: en-US
 early_access: false
 reviews:
-  profile: chill
-  request_changes_workflow: false
+  profile: assertive
   high_level_summary: true
+  changed_files_summary: true
   collapse_walkthrough: false
   poem: false
   review_status: true
+  review_details: true
+  commit_status: true
+  fail_commit_status: true
+  assess_linked_issues: true
+  auto_approvals:
+    enabled: false
+  security_risk_instructions: 'Galenius Nodes operates multi-tenant infrastructure, internet-facing billing/Paymenter
+    portals, internal operations tooling, and Proxmox/VyOS network automation under ISO 27001, ISO 9001,
+    and GDPR controls. Treat the following as high or critical security risk: missing or weakened authentication/RBAC/tenant
+    isolation, unverified webhook/HMAC signatures, exposure of secrets/API keys/SSH keys, unredacted customer
+    PII or payment/tax data in logs or responses, SQL/command/SSRF/XSS/template injection, disabled TLS
+    verification, privilege escalation, unsafe CI/CD supply-chain actions, and unguarded destructive operations
+    on routers, firewalls, or hypervisors.'
+  merge_risk_instructions: Rate merge risk higher for changes touching authentication/SSO/RBAC, payment/billing/invoicing
+    webhooks, database schemas or destructive migrations, multi-tenant resource provisioning (Proxmox/Mevspace/TenantOS),
+    live router/VyOS/BGP/firewall configs, Dockerfiles, or CI/CD deployment workflows. Require clear test
+    evidence, idempotency, and safe rollback paths on high-risk changes.
   path_filters:
   - '!**/node_modules/**'
   - '!**/vendor/**'
@@ -24,12 +41,91 @@ reviews:
   - '!**/prisma/migrations/**'
   path_instructions:
   - path: '**/*.{ts,tsx,js,jsx}'
-    instructions: Review for authentication/authorization on API routes and server actions, strict input
-      validation, preventing server-only secrets from leaking to client code, safe database access, and
-      explicit error handling.
+    instructions: 'Audit against ISO 27001, OWASP, and GDPR: verify authentication and RBAC/tenant isolation
+      on all API routes and server actions, strict schema validation of external inputs, zero server-only
+      secret leakage to client bundles, safe Prisma/DB queries, audit logging on sensitive mutations,
+      and explicit error handling without leaking internals.'
   auto_review:
     enabled: true
     drafts: false
     auto_incremental_review: true
+  pre_merge_checks:
+    override_requested_reviewers_only: true
+    title:
+      mode: warning
+      requirements: Use a concise, descriptive title stating the change scope (e.g., feat:, fix:, sec:,
+        ops:, chore:) for ISO 9001/27001 change logs.
+    description:
+      mode: warning
+    issue_assessment:
+      mode: warning
+    custom_checks:
+    - name: Secrets & GDPR PII Hygiene
+      mode: error
+      uses_linked_issues: false
+      instructions: Fail if the diff introduces hardcoded credentials, API tokens, passwords, private
+        keys, HMAC/JWT secrets, or logs/exposes unredacted customer PII (names, emails, addresses, tax/VAT
+        IDs, payment details, or personal IPs) in plaintext logs, error messages, or unauthenticated responses.
+        Pass if secrets come from environment/secret stores and PII is properly handled.
+    - name: Access Control & Input Security
+      mode: error
+      uses_linked_issues: false
+      instructions: Fail if any added or modified route, admin action, webhook, API handler, provisioning
+        job, or database query lacks authentication, tenant/ownership authorization, webhook/HMAC signature
+        verification, or safe parameterized input validation, or introduces SQL/command/SSRF/XSS injection,
+        insecure cryptography, or disabled TLS certificate verification.
+    - name: ISO Change Control & Safe Rollback
+      mode: warning
+      uses_linked_issues: false
+      instructions: Warn if changes affecting production infrastructure, routing/firewall rules, database
+        migrations, billing/invoicing logic, authentication, or deployment pipelines lack documented impact,
+        verification/testing steps, idempotency safeguards, or rollback notes in the PR/MR description
+        (ISO 27001 A.8.32 & ISO 9001 change management).
+  tools:
+    gitleaks:
+      enabled: true
+    trufflehog:
+      enabled: true
+    semgrep:
+      enabled: true
+    opengrep:
+      enabled: true
+    trivy:
+      enabled: true
+    osvScanner:
+      enabled: true
+    presidio:
+      enabled: true
+    checkov:
+      enabled: true
+    hadolint:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    shellcheck:
+      enabled: true
+    yamllint:
+      enabled: true
+    dotenvLint:
+      enabled: true
+    github-checks:
+      enabled: true
+    eslint:
+      enabled: true
+    prismaLint:
+      enabled: true
+    squawk:
+      enabled: true
+knowledge_base:
+  code_guidelines:
+    enabled: true
+  learnings:
+    scope: auto
+  issues:
+    scope: auto
+  pull_requests:
+    scope: auto
 chat:
   auto_reply: true
