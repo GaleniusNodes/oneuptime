@@ -114,8 +114,10 @@ export interface ResolvedKeyValueParserOptions {
 }
 
 function isWhitespace(text: string, at: number): boolean {
-  // The key and unquoted value scans ask this at every character. Only
-  // non-ASCII text needs the full JavaScript whitespace rule.
+  /*
+   * The key and unquoted value scans ask this at every character. Only
+   * non-ASCII text needs the full JavaScript whitespace rule.
+   */
   const code: number = text.charCodeAt(at);
 
   return (
