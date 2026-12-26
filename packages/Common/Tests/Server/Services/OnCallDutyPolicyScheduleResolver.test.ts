@@ -751,6 +751,82 @@ describe("OnCallDutyPolicyScheduleService shift resolver", () => {
       ).toBe("G");
     });
 
+    test("orders variants by attachment and keeps only participating rows in selection order", async () => {
+      const db: FakeDb = twoPolicyDb();
+      const lastChange: Date = at("2026-09-01T10:00:00Z");
+      const atNoon: Date = at("2026-03-03T12:00:00Z");
+      const onCall: string = coveringSegment(
+        (await resolve(db)).segments,
+        atNoon,
+      )!.title;
+      const window: {
+        projectId: string;
+        overrideUserId: string;
+        startsAt: Date;
+        endsAt: Date;
+      } = {
+        projectId: PROJECT,
+        overrideUserId: onCall,
+        startsAt: OVERRIDE_START,
+        endsAt: OVERRIDE_END,
+      };
+
+      db.overrides.push(
+        makeOverride({
+          ...window,
+          id: "p1",
+          policyId: "P1",
+          routeAlertsToUserId: "First",
+        }),
+        makeOverride({
+          ...window,
+          id: "global",
+          routeAlertsToUserId: "Global",
+        }),
+        makeOverride({
+          ...window,
+          id: "p2",
+          policyId: "P2",
+          routeAlertsToUserId: "Second",
+          updatedAt: lastChange,
+        }),
+        makeOverride({
+          ...window,
+          id: "p1-again",
+          policyId: "P1",
+          routeAlertsToUserId: "Later",
+        }),
+        makeOverride({
+          ...window,
+          id: "other",
+          policyId: "P3",
+          routeAlertsToUserId: "Other",
+          updatedAt: at("2026-10-01T10:00:00Z"),
+        }),
+      );
+
+      const resolved: ResolvedShiftSegments = await resolve(db);
+      expect(coveringSegment(resolved.segments, atNoon)!.title).toBe("Global");
+      expect(
+        resolved.policyVariants.map((variant: ResolvedPolicyVariant) => {
+          return [
+            variant.policyId,
+            variant.policyName,
+            coveringSegment(variant.segments, atNoon)!.title,
+          ];
+        }),
+      ).toEqual([
+        ["P2", "Checkout", "Second"],
+        ["P1", "Payments", "First"],
+      ]);
+      expect(
+        resolved.overrides.map((row: UserOverrideRecord) => {
+          return row.routeAlertsToUserId;
+        }),
+      ).toEqual(["Global", "Second", "First", "Later"]);
+      expect(resolved.lastModifiedAt).toEqual(lastChange);
+    });
+
     test("scoped overrides for a non-member do not create a variant", async () => {
       const db: FakeDb = twoPolicyDb();
       db.overrides.push(
