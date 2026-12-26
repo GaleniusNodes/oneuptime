@@ -698,6 +698,7 @@ export const resolvePromQLMetricName: (
   storedMetrics: ReadonlyArray<PromQLStoredMetricEntry>,
 ): Array<PromQLMetricRequest> => {
   const wanted: string = queriedName.toLowerCase();
+  const wantedWords: Set<string> = new Set(wanted.split("_"));
   const requests: Map<string, PromQLMetricRequest> = new Map();
 
   const add: (storedName: string, kind: PromQLSeriesKind) => void = (
@@ -728,6 +729,21 @@ export const resolvePromQLMetricName: (
 
     if (metric.name === wanted) {
       add(metric.name, PromQLSeriesKind.Value);
+    }
+
+    /*
+     * Both the plain name and the unit aliases keep every word of the
+     * stored name. Even "total" and "ratio" can move to the end or lose
+     * duplicates, but never disappear. Skip expanding a catalog entry's
+     * aliases as soon as one of its words is missing from the query.
+     * The raw (possibly quoted) stored name was checked above.
+     */
+    if (
+      metric.name.split(NAME_WORD_SEPARATORS).some((word: string): boolean => {
+        return word.length > 0 && !wantedWords.has(word.toLowerCase());
+      })
+    ) {
+      continue;
     }
 
     for (const { name, kind } of promQLNamesOfStoredMetric(metric)) {
