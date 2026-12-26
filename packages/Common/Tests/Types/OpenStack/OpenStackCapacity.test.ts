@@ -454,6 +454,42 @@ describe("how many fit across hosts", () => {
     expect(fit.fitsOnAnEmptyHost).toBe(false);
   });
 
+  test("the empty host ignores only usage, preserving reservations, ratios and unit rules", () => {
+    const resources: Record<string, number> = { VCPU: 4, DISK_GB: 0 };
+    const full: OpenStackInventory = inventory(8, 6, 2, 4);
+    const fits: (extra: Partial<OpenStackInventory>) => boolean = (
+      extra: Partial<OpenStackInventory>,
+    ): boolean => {
+      return getOpenStackFlavorFit({
+        resources,
+        hosts: [
+          host("full", { VCPU: { ...full, ...extra } }, { state: "disabled" }),
+        ],
+      }).fitsOnAnEmptyHost;
+    };
+    expect(fits({})).toBe(true);
+    expect(fits({ reserved: 7 })).toBe(false);
+    expect(fits({ allocationRatio: 1.5 })).toBe(false);
+    expect(fits({ stepSize: 3 })).toBe(false);
+    expect(fits({ minUnit: 5 })).toBe(false);
+    expect(fits({ maxUnit: 3 })).toBe(false);
+  });
+
+  test("a zero fit still counts all free classes for the pooled total, with the first limit kept", () => {
+    const fit: OpenStackFlavorFit = getOpenStackFlavorFit({
+      resources: { VCPU: 2, MEMORY_MB: 2048, DISK_GB: 10 },
+      hosts: [
+        hostWithFree("a", 0, 0, 20),
+        hostWithFree("b", 4, 4096, 0),
+        hostWithFree("c", 0, 0, 20),
+      ],
+    });
+    expect(fit.fits).toBe(0);
+    expect(fit.fitsIfOnePool).toBe(2);
+    expect(fit.limitedBy).toBe("VCPU");
+    expect(fit.fitsOnAnEmptyHost).toBe(false);
+  });
+
   test("a fragmented estate that could hold it empty says so", () => {
     /*
      * Hand-checked, not recorded: three hosts of 8192 MB at 1:1, less 512 reserved, which is 7680.
