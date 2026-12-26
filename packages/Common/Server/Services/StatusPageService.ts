@@ -1,7 +1,3 @@
-import {
-  isAllowedByCommunityIpAllowlist,
-  PublicResource,
-} from "../Utils/CommunityIpAllowlists";
 import DatabaseConfig from "../DatabaseConfig";
 import InMemoryTTLCache from "../Infrastructure/InMemoryTTLCache";
 import CreateBy from "../Types/Database/CreateBy";
@@ -1275,23 +1271,6 @@ export class Service extends ProjectReferencesService<StatusPage> {
         };
       }
 
-      if (
-        !isAllowedByCommunityIpAllowlist(
-          PublicResource.StatusPage,
-          statusPageId,
-          (): string | undefined => {
-            return resolveClientIp(req);
-          },
-        )
-      ) {
-        return {
-          hasReadAccess: false,
-          error: new ForbiddenException(
-            "Your network is not allowed to access this status page.",
-          ),
-        };
-      }
-
       if (statusPage?.ipWhitelist && statusPage.ipWhitelist.length > 0) {
         const ipWhitelist: Array<string> = statusPage.ipWhitelist?.split("\n");
 
@@ -1338,10 +1317,8 @@ export class Service extends ProjectReferencesService<StatusPage> {
       if (statusPage && statusPage.isPublicStatusPage) {
         return {
           hasReadAccess: true,
-          isOpenToEveryone: StatusPageAccessRulesUtil.isOpenToEveryone(
-            statusPage,
-            statusPageId,
-          ),
+          isOpenToEveryone:
+            StatusPageAccessRulesUtil.isOpenToEveryone(statusPage),
         };
       }
 
@@ -3265,49 +3242,46 @@ export class Service extends ProjectReferencesService<StatusPage> {
         statusPageId: data.statusPageId,
       }));
 
-    const monitorGroupIds: Array<ObjectID> = [];
-    const monitorsOnStatusPage: Array<ObjectID> = [];
+    const monitorGroupIds: Array<ObjectID> = statusPageResources
+      .map((resource: StatusPageResource) => {
+        return resource.monitorGroupId!;
+      })
+      .filter((id: ObjectID) => {
+        return Boolean(id); // remove nulls
+      });
+
     const monitorsInGroup: Dictionary<Array<ObjectID>> = {};
 
-    for (const resource of statusPageResources) {
-      if (resource.monitorId) {
-        monitorsOnStatusPage.push(resource.monitorId);
-      }
-      if (resource.monitorGroupId) {
-        monitorGroupIds.push(resource.monitorGroupId);
-      }
-    }
+    // get monitor status charts.
+    const monitorsOnStatusPage: Array<ObjectID> = statusPageResources
+      .map((monitor: StatusPageResource) => {
+        return monitor.monitorId!;
+      })
+      .filter((id: ObjectID) => {
+        return Boolean(id); // remove nulls
+      });
 
+    // Batched: one query for all monitor groups instead of one per group.
     const monitorIdsByGroupId: Dictionary<Array<ObjectID>> =
       await MonitorGroupService.getMonitorIdsInMonitorGroups(monitorGroupIds);
 
-    /*
-     * Direct listings keep their order and multiplicity. Only monitors added
-     * through groups need to be checked against everything already listed.
-     */
-    const seen: Set<string> = new Set<string>();
-    if (monitorGroupIds.length > 0) {
-      for (const monitorId of monitorsOnStatusPage) {
-        seen.add(monitorId.toString());
-      }
-    }
-
     for (const monitorGroupId of monitorGroupIds) {
-      const groupId: string = monitorGroupId.toString();
-      if (monitorsInGroup[groupId]) {
-        continue;
-      }
+      // get monitors in the group.
 
-      const members: Array<ObjectID> = monitorIdsByGroupId[groupId] || [];
-      monitorsInGroup[groupId] = members;
+      const monitorsInGroupIds: Array<ObjectID> =
+        monitorIdsByGroupId[monitorGroupId.toString()] || [];
 
-      for (const monitorId of members) {
-        const id: string = monitorId.toString();
-        if (!seen.has(id)) {
-          seen.add(id);
+      for (const monitorId of monitorsInGroupIds) {
+        if (
+          !monitorsOnStatusPage.find((item: ObjectID) => {
+            return item.toString() === monitorId.toString();
+          })
+        ) {
           monitorsOnStatusPage.push(monitorId);
         }
       }
+
+      monitorsInGroup[monitorGroupId.toString()] = monitorsInGroupIds;
     }
 
     return {
