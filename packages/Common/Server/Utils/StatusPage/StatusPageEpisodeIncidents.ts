@@ -144,8 +144,10 @@ export default class StatusPageEpisodeIncidents {
           },
         });
 
-    // A member can appear in more than one episode, or repeatedly in the
-    // same one. Index the distinct links once, before the scoped read.
+    /*
+     * A member can appear in more than one episode, or repeatedly in the
+     * same one. Index the distinct links once, before the scoped read.
+     */
     const episodeIdsByIncident: Map<string, Set<string>> = new Map();
     for (const member of members) {
       const incidentId: string | undefined = normalizeId(member.incidentId);
@@ -211,8 +213,10 @@ export default class StatusPageEpisodeIncidents {
       }
     }
 
-    // Map iteration keeps the scoped read's newest-first order, even when
-    // the same incident was returned twice. Never list unshown incidents.
+    /*
+     * Map iteration keeps the scoped read's newest-first order, even when
+     * the same incident was returned twice. Never list unshown incidents.
+     */
     for (const [incidentId, incident] of shownById) {
       for (const episodeId of episodeIdsByIncident.get(incidentId) || []) {
         incidentsByEpisode.get(episodeId)?.push(incident);
