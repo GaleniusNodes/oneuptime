@@ -71,6 +71,10 @@ const LABEL_NAME_PATTERN: RegExp = /^[a-zA-Z_][a-zA-Z0-9_]*/;
 
 // The OpenMetrics escapes: \\, \" and \n.
 export function unescapeOpenMetrics(value: string): string {
+  if (!value.includes("\\")) {
+    return value;
+  }
+
   let result: string = "";
 
   for (let index: number = 0; index < value.length; index++) {
@@ -174,33 +178,25 @@ export function parseOpenMetricsSampleLine(
       }
 
       position += 2;
-      let raw: string = "";
-      let isClosed: boolean = false;
+      const start: number = position;
 
-      while (position < line.length) {
-        const char: string = line[position]!;
-
-        if (char === "\\" && position + 1 < line.length) {
-          raw += char + line[position + 1];
-          position += 2;
-          continue;
-        }
-
-        if (char === '"') {
-          isClosed = true;
-          position++;
-          break;
-        }
-
-        raw += char;
-        position++;
+      /*
+       * Skip escaped quotes while finding the end, then take the label
+       * in one slice. Most labels need no unescaping at all.
+       */
+      while (position < line.length && line[position] !== '"') {
+        position += line[position] === "\\" ? 2 : 1;
       }
 
-      if (!isClosed) {
+      if (position >= line.length) {
         return null;
       }
 
-      labels.push([labelName, unescapeOpenMetrics(raw)]);
+      labels.push([
+        labelName,
+        unescapeOpenMetrics(line.slice(start, position)),
+      ]);
+      position++;
 
       if (line[position] === ",") {
         position++;
