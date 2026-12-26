@@ -8196,19 +8196,33 @@ export default class StatusPageAPI extends BaseAPI<
         },
       });
 
-    const episodeIds: Array<string> = [];
+    const episodeIds: Set<string> = new Set<string>();
+    const episodesByIncident: Map<string, Set<string>> = new Map();
 
     for (const member of members) {
       const episodeId: string | undefined = member.incidentEpisodeId
         ?.toString()
         .toLowerCase();
-
-      if (episodeId && !episodeIds.includes(episodeId)) {
-        episodeIds.push(episodeId);
+      if (!episodeId) {
+        continue;
       }
+      episodeIds.add(episodeId);
+
+      const incidentId: string | undefined = member.incidentId
+        ?.toString()
+        .toLowerCase();
+      if (!incidentId) {
+        continue;
+      }
+      let linked: Set<string> | undefined = episodesByIncident.get(incidentId);
+      if (!linked) {
+        linked = new Set<string>();
+        episodesByIncident.set(incidentId, linked);
+      }
+      linked.add(episodeId);
     }
 
-    if (episodeIds.length === 0) {
+    if (episodeIds.size === 0) {
       return [];
     }
 
@@ -8216,7 +8230,7 @@ export default class StatusPageAPI extends BaseAPI<
       await IncidentEpisodeService.findBy({
         query: StatusPageVisibilityQuery.shownEpisodes({
           _id: QueryHelper.any(
-            episodeIds.map((id: string): ObjectID => {
+            Array.from(episodeIds, (id: string): ObjectID => {
               return new ObjectID(id);
             }),
           ),
@@ -8246,22 +8260,24 @@ export default class StatusPageAPI extends BaseAPI<
         },
       });
 
+    // Only the episodes returned by the visibility query get a list.
+    // Append in the scoped read's order, regardless of membership order.
+    const incidentsByEpisode: Map<string, Array<Incident>> = new Map();
+    for (const episode of episodes) {
+      incidentsByEpisode.set(episode.id!.toString().toLowerCase(), []);
+    }
+
+    for (const incident of incidents) {
+      const incidentId: string = incident.id!.toString().toLowerCase();
+      for (const episodeId of episodesByIncident.get(incidentId) || []) {
+        incidentsByEpisode.get(episodeId)?.push(incident);
+      }
+    }
+
     return episodes.map((episode: IncidentEpisode): JSONObject => {
       const episodeId: string = episode.id!.toString().toLowerCase();
-
-      const incidentsOfEpisode: Array<Incident> = incidents.filter(
-        (incident: Incident): boolean => {
-          const incidentId: string = incident.id!.toString().toLowerCase();
-
-          return members.some((member: IncidentEpisodeMember): boolean => {
-            return (
-              member.incidentEpisodeId?.toString().toLowerCase() ===
-                episodeId &&
-              member.incidentId?.toString().toLowerCase() === incidentId
-            );
-          });
-        },
-      );
+      const incidentsOfEpisode: Array<Incident> =
+        incidentsByEpisode.get(episodeId)!;
 
       return {
         ...BaseModel.toJSON(episode, IncidentEpisode),
