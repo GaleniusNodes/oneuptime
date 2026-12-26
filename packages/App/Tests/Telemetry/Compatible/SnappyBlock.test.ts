@@ -30,6 +30,35 @@ describe("SnappyBlock.decompress - hand-built blocks", () => {
     expect(decompress([0x01, 0x00, 0x61]).toString()).toBe("a");
   });
 
+  test("adjacent short and long literals and an overlapping copy respect the input view", () => {
+    const short: Buffer = Buffer.from("0123456789abcdef");
+    const long: Buffer = Buffer.from("abcdefghijklmnopq");
+    const framed: Buffer = Buffer.from([
+      0xff,
+      0xff,
+      42,
+      (short.length - 1) << 2,
+      ...short,
+      (long.length - 1) << 2,
+      ...long,
+      0,
+      0x78, // literal "x"
+      0x11,
+      0x02, // copy eight bytes from two back
+      0xff,
+    ]);
+    const block: Buffer = framed.subarray(2, -1);
+    const bytes: Uint8Array = new Uint8Array(framed).subarray(2, -1);
+    for (const input of [block, bytes]) {
+      expect(SnappyBlock.decompress(input, 42).toString()).toBe(
+        "0123456789abcdefabcdefghijklmnopqxqxqxqxqx",
+      );
+      expect(() => {
+        SnappyBlock.decompress(input, 41);
+      }).toThrow(SnappyTooLargeError);
+    }
+  });
+
   test("a copy with a 1-byte offset that overlaps what it writes (a run)", () => {
     // 'a', then copy 9 bytes from 1 back: tag = 1 | (9 - 4) << 2.
     expect(decompress([0x0a, 0x00, 0x61, 0x15, 0x01]).toString()).toBe(
