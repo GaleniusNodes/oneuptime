@@ -58,12 +58,6 @@ const LEADING_ZEROS_REGEX: RegExp = /^0+(?=\d)/;
 // The largest int, on the 64-bit machines Prometheus runs on.
 const INT64_MAX: string = "9223372036854775807";
 
-const chunksOf: (text: string) => Array<string> = (
-  text: string,
-): Array<string> => {
-  return text.match(CHUNK_REGEX) || [];
-};
-
 /*
  * strconv.Atoi of a chunk, as the digits of its value without leading zeros:
  * undefined for a chunk that is not a number, and for one past int64, which
@@ -100,6 +94,45 @@ const compareInts: (a: string, b: string) => number = (
   return a < b ? -1 : a > b ? 1 : 0;
 };
 
+interface NaturalChunk {
+  text: string;
+  digits: string | undefined;
+}
+
+const chunksOf: (text: string) => Array<NaturalChunk> = (
+  text: string,
+): Array<NaturalChunk> => {
+  return (text.match(CHUNK_REGEX) || []).map((chunk: string): NaturalChunk => {
+    return { text: chunk, digits: intOf(chunk) };
+  });
+};
+
+/*
+ * One pass gives the order in both directions. Keep a chunk's original
+ * text too: a number compared with an out-of-range integer sorts as text.
+ */
+const compareChunks: (
+  a: Array<NaturalChunk>,
+  b: Array<NaturalChunk>,
+) => number = (a: Array<NaturalChunk>, b: Array<NaturalChunk>): number => {
+  const shared: number = Math.min(a.length, b.length);
+
+  for (let index: number = 0; index < shared; index++) {
+    const left: NaturalChunk = a[index]!;
+    const right: NaturalChunk = b[index]!;
+    const order: number =
+      left.digits !== undefined && right.digits !== undefined
+        ? compareInts(left.digits, right.digits)
+        : comparePromQLText(left.text, right.text);
+
+    if (order !== 0) {
+      return order;
+    }
+  }
+
+  return Math.sign(a.length - b.length);
+};
+
 /*
  * natsort.Compare: whether a comes before b in natural order. The two are
  * read chunk by chunk; two numbers compare as numbers, anything else as
@@ -116,39 +149,7 @@ export const promQLNaturalLess: (a: string, b: string) => boolean = (
   a: string,
   b: string,
 ): boolean => {
-  const chunksA: Array<string> = chunksOf(a);
-  const chunksB: Array<string> = chunksOf(b);
-
-  for (let index: number = 0; index < chunksA.length; index++) {
-    if (index >= chunksB.length) {
-      return false;
-    }
-
-    const chunkA: string = chunksA[index]!;
-    const chunkB: string = chunksB[index]!;
-    const intA: string | undefined = intOf(chunkA);
-    const intB: string | undefined = intOf(chunkB);
-    const order: number =
-      intA !== undefined && intB !== undefined
-        ? compareInts(intA, intB)
-        : comparePromQLText(chunkA, chunkB);
-
-    if (order !== 0) {
-      return order < 0;
-    }
-
-    if (index === chunksA.length - 1) {
-      // a has run out: b is after it.
-      return true;
-    }
-
-    if (index === chunksB.length - 1) {
-      // b has run out: a is after it.
-      return false;
-    }
-  }
-
-  return false;
+  return a !== "" && b !== "" && compareChunks(chunksOf(a), chunksOf(b)) <= 0;
 };
 
 /*
@@ -165,22 +166,23 @@ export const promQLNaturalLess: (a: string, b: string) => boolean = (
  * missing label first ("" before anything), "001" before "01" before "1".
  * So a query gives the same order every time.
  */
-export const comparePromQLLabelValues: (a: string, b: string) => number = (
+const compareValues: (
   a: string,
   b: string,
-): number => {
+  readChunks: typeof chunksOf,
+) => number = (a: string, b: string, readChunks: typeof chunksOf): number => {
   if (a === b) {
     return 0;
   }
 
-  const aFirst: boolean = promQLNaturalLess(a, b);
-  const bFirst: boolean = promQLNaturalLess(b, a);
+  return compareChunks(readChunks(a), readChunks(b)) || comparePromQLText(a, b);
+};
 
-  if (aFirst !== bFirst) {
-    return aFirst ? -1 : 1;
-  }
-
-  return comparePromQLText(a, b);
+export const comparePromQLLabelValues: (a: string, b: string) => number = (
+  a: string,
+  b: string,
+): number => {
+  return compareValues(a, b, chunksOf);
 };
 
 /*
@@ -263,6 +265,22 @@ export const sortPromQLByLabels: <T extends { labels: PromQLLabels }>(
 ): Array<T> => {
   const direction: number = descending ? -1 : 1;
 
+  /*
+   * Parse each distinct value once per sort, only if a comparison reaches
+   * it. Whole-label-set sorts and ties on a shared label need no chunks.
+   */
+  const chunks: Map<string, Array<NaturalChunk>> = new Map();
+  const readChunks: (value: string) => Array<NaturalChunk> = (
+    value: string,
+  ): Array<NaturalChunk> => {
+    let parts: Array<NaturalChunk> | undefined = chunks.get(value);
+    if (!parts) {
+      parts = chunksOf(value);
+      chunks.set(value, parts);
+    }
+    return parts;
+  };
+
   interface Entry {
     item: T;
     values: Array<string>;
@@ -281,9 +299,10 @@ export const sortPromQLByLabels: <T extends { labels: PromQLLabels }>(
     })
     .sort((a: Entry, b: Entry): number => {
       for (let index: number = 0; index < a.values.length; index++) {
-        const order: number = comparePromQLLabelValues(
+        const order: number = compareValues(
           a.values[index]!,
           b.values[index]!,
+          readChunks,
         );
 
         if (order !== 0) {
