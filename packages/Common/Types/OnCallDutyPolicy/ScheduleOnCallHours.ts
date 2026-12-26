@@ -294,12 +294,22 @@ export default class ScheduleOnCallHours {
   ): Array<OnCallHoursWindow> {
     const joined: Array<OnCallHoursWindow> = this.join(windows);
     const parts: Array<OnCallHoursWindow> = [];
+    let first: number = 0;
 
     for (const interval of this.sort(intervals)) {
       const start: number = interval.start.getTime();
       const end: number = interval.end.getTime();
 
-      for (const window of joined) {
+      // Starts are ordered, but intervals may overlap. Retire a window
+      // only once it ends at or before this interval's original start.
+      while (first < joined.length && joined[first]!.end.getTime() <= start) {
+        first++;
+      }
+      for (let index: number = first; index < joined.length; index++) {
+        const window: OnCallHoursWindow = joined[index]!;
+        if (window.start.getTime() >= end) {
+          break;
+        }
         const partStart: number = Math.max(start, window.start.getTime());
         const partEnd: number = Math.min(end, window.end.getTime());
 
@@ -322,18 +332,20 @@ export default class ScheduleOnCallHours {
   ): Array<OnCallHoursWindow> {
     const joined: Array<OnCallHoursWindow> = this.join(windows);
     const parts: Array<OnCallHoursWindow> = [];
+    let first: number = 0;
 
     for (const interval of this.sort(intervals)) {
       const end: number = interval.end.getTime();
       let start: number = interval.start.getTime();
 
-      for (const window of joined) {
+      // As in clip, keep windows needed by a later overlapping interval.
+      while (first < joined.length && joined[first]!.end.getTime() <= start) {
+        first++;
+      }
+      for (let index: number = first; index < joined.length; index++) {
+        const window: OnCallHoursWindow = joined[index]!;
         const windowStart: number = window.start.getTime();
         const windowEnd: number = window.end.getTime();
-
-        if (windowEnd <= start) {
-          continue;
-        }
 
         if (windowStart >= end) {
           break;
