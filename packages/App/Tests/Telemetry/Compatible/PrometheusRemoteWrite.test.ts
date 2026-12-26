@@ -950,6 +950,53 @@ describe("PrometheusRemoteWrite - exemplars (remote write 1.0)", () => {
     code: "500",
   };
 
+  test("only matching series get exemplars, without reordering points or carrying matches to the next write", () => {
+    const samples: JSONObject = {
+      labels: labels(counter),
+      samples: [
+        { value: 3, timestamp: 3000 },
+        { value: 1, timestamp: 1000 },
+      ],
+    };
+    const translation: PrometheusTranslation = translateV1({
+      timeseries: [
+        samples,
+        {
+          labels: labels({ ...counter, __name__: "other_total" }),
+          samples: [{ value: 4, timestamp: 1000 }],
+        },
+        {
+          labels: labels({ ...counter, ignored: "" }).reverse(),
+          exemplars: [
+            { labels: labels({ trace_id: TRACE_ID }), timestamp: 1000 },
+          ],
+        },
+      ],
+    });
+
+    const points: Array<JSONObject> = dataPointsOf(
+      metricNamed(translation, "http_requests_total").metric,
+    );
+    expect(points).toMatchObject([{ asDouble: 3 }, { asDouble: 1 }]);
+    expect(exemplarOf(points[0]!)).toBeUndefined();
+    expect(exemplarOf(points[1]!)).toMatchObject({ traceId: TRACE_ID });
+    expect(
+      exemplarOf(
+        dataPointsOf(metricNamed(translation, "other_total").metric)[0]!,
+      ),
+    ).toBeUndefined();
+    expect(translation.samplesWritten).toBe(3);
+    expect(translation.exemplarsWritten).toBe(1);
+
+    const next: PrometheusTranslation = translateV1({ timeseries: [samples] });
+    expect(next.exemplarsWritten).toBe(0);
+    const nextPoints: Array<JSONObject> = dataPointsOf(
+      metricNamed(next, "http_requests_total").metric,
+    );
+    expect(nextPoints).toMatchObject([{ asDouble: 3 }, { asDouble: 1 }]);
+    expect(exemplarOf(nextPoints[1]!)).toBeUndefined();
+  });
+
   test("an exemplar sent in a series of its own, as Prometheus sends it, is kept on its series' datapoint", () => {
     const translation: PrometheusTranslation = translateV1({
       timeseries: [
