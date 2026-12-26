@@ -3700,48 +3700,8 @@ export default class StatusPageAPI extends BaseAPI<
         });
     }
 
-    const monitorGroupIds: Array<ObjectID> = statusPageResources
-      .map((resource: StatusPageResource) => {
-        return resource.monitorGroupId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // get monitors in the group.
-    const monitorsInGroup: Dictionary<Array<ObjectID>> = {};
-
-    // get monitor status charts.
-    const monitorsOnStatusPage: Array<ObjectID> = statusPageResources
-      .map((monitor: StatusPageResource) => {
-        return monitor.monitorId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // Batched: one query for all monitor groups instead of one per group.
-    const monitorIdsByGroupId: Dictionary<Array<ObjectID>> =
-      await MonitorGroupService.getMonitorIdsInMonitorGroups(monitorGroupIds);
-
-    for (const monitorGroupId of monitorGroupIds) {
-      // get monitors in the group.
-
-      const monitorsInGroupIds: Array<ObjectID> =
-        monitorIdsByGroupId[monitorGroupId.toString()] || [];
-
-      for (const monitorId of monitorsInGroupIds) {
-        if (
-          !monitorsOnStatusPage.find((item: ObjectID) => {
-            return item.toString() === monitorId.toString();
-          })
-        ) {
-          monitorsOnStatusPage.push(monitorId);
-        }
-      }
-
-      monitorsInGroup[monitorGroupId.toString()] = monitorsInGroupIds;
-    }
+    const monitorsInGroup: Dictionary<Array<ObjectID>> =
+      await StatusPageAPI.getListedMonitorGroups(statusPageResources);
 
     const response: JSONObject = {
       [HISTORY_IN_DAYS_RESPONSE_KEY]: historyInDays,
@@ -3769,6 +3729,30 @@ export default class StatusPageAPI extends BaseAPI<
     };
 
     return response;
+  }
+
+  // Maintenance and announcements need the page's group membership only.
+  // Expanding a combined list of monitors here would discard it immediately.
+  private static async getListedMonitorGroups(
+    resources: Array<StatusPageResource>,
+  ): Promise<Dictionary<Array<ObjectID>>> {
+    const groupIds: Array<ObjectID> = [];
+    for (const resource of resources) {
+      if (resource.monitorGroupId) {
+        groupIds.push(resource.monitorGroupId);
+      }
+    }
+
+    const members: Dictionary<Array<ObjectID>> =
+      await MonitorGroupService.getMonitorIdsInMonitorGroups(groupIds);
+
+    const listed: Dictionary<Array<ObjectID>> = {};
+    for (const groupId of groupIds) {
+      const id: string = groupId.toString();
+      listed[id] = members[id] || [];
+    }
+
+    return listed;
   }
 
   @CaptureSpan()
@@ -3942,48 +3926,8 @@ export default class StatusPageAPI extends BaseAPI<
         }),
       );
 
-    const monitorGroupIds: Array<ObjectID> = statusPageResources
-      .map((resource: StatusPageResource) => {
-        return resource.monitorGroupId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // get monitors in the group.
-    const monitorsInGroup: Dictionary<Array<ObjectID>> = {};
-
-    // get monitor status charts.
-    const monitorsOnStatusPage: Array<ObjectID> = statusPageResources
-      .map((monitor: StatusPageResource) => {
-        return monitor.monitorId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // Batched: one query for all monitor groups instead of one per group.
-    const monitorIdsByGroupId: Dictionary<Array<ObjectID>> =
-      await MonitorGroupService.getMonitorIdsInMonitorGroups(monitorGroupIds);
-
-    for (const monitorGroupId of monitorGroupIds) {
-      // get monitors in the group.
-
-      const monitorsInGroupIds: Array<ObjectID> =
-        monitorIdsByGroupId[monitorGroupId.toString()] || [];
-
-      for (const monitorId of monitorsInGroupIds) {
-        if (
-          !monitorsOnStatusPage.find((item: ObjectID) => {
-            return item.toString() === monitorId.toString();
-          })
-        ) {
-          monitorsOnStatusPage.push(monitorId);
-        }
-      }
-
-      monitorsInGroup[monitorGroupId.toString()] = monitorsInGroupIds;
-    }
+    const monitorsInGroup: Dictionary<Array<ObjectID>> =
+      await StatusPageAPI.getListedMonitorGroups(statusPageResources);
 
     const response: JSONObject = {
       [HISTORY_IN_DAYS_RESPONSE_KEY]: historyInDays,
