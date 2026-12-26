@@ -41,7 +41,13 @@ export const promQLLabelValue: (
 export const promQLLabelsKey: (labels: PromQLLabels) => string = (
   labels: PromQLLabels,
 ): string => {
-  const names: Array<string> = Object.keys(labels).sort();
+  return keyForNames(labels, Object.keys(labels).sort());
+};
+
+const keyForNames: (labels: PromQLLabels, names: Array<string>) => string = (
+  labels: PromQLLabels,
+  names: Array<string>,
+): string => {
   let key: string = "";
 
   for (const name of names) {
@@ -49,6 +55,36 @@ export const promQLLabelsKey: (labels: PromQLLabels) => string = (
   }
 
   return key;
+};
+
+/*
+ * count_values changes just one label at each step. Assemble the same
+ * key as promQLLabelsKey, including the value label's place in name order.
+ */
+export const promQLValueLabelKey: (
+  labels: PromQLLabels,
+  valueLabel: string,
+) => (value: string) => string = (
+  labels: PromQLLabels,
+  valueLabel: string,
+): ((value: string) => string) => {
+  const names: Array<string> = Object.keys(labels).sort();
+  const index: number = names.indexOf(valueLabel);
+
+  if (index < 0) {
+    // A without (...) grouping can discard the value label.
+    const key: string = keyForNames(labels, names);
+    return (): string => {
+      return key;
+    };
+  }
+
+  const before: string =
+    keyForNames(labels, names.slice(0, index)) + valueLabel + SEPARATOR;
+  const after: string = SEPARATOR + keyForNames(labels, names.slice(index + 1));
+  return (value: string): string => {
+    return before + value + after;
+  };
 };
 
 export const dropMetricName: (labels: PromQLLabels) => PromQLLabels = (

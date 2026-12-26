@@ -37,8 +37,8 @@ import {
   formatPromQLLabels,
   formatPromQLValue,
   promQLLabelValue,
-  promQLLabelsKey,
   promQLMatchSignature,
+  promQLValueLabelKey,
 } from "./PromQLLabels";
 import PromQLLabelSets from "./PromQLLabelSets";
 import {
@@ -1056,41 +1056,50 @@ const aggregate: (
     const grouping: Array<string> = node.without
       ? node.grouping
       : [...node.grouping, valueLabel];
-    const counts: Map<string, { labels: PromQLLabels; count: number }> =
-      new Map();
+    interface ValueGroup {
+      labels: PromQLLabels;
+      key: (value: string) => string;
+    }
+
+    /*
+     * Group once per input label set, reserving the value label's place
+     * even when it replaces an existing label. Only a new count needs a
+     * copy with the actual value. Keep those copies local to this step.
+     */
+    const groupOf: (labels: PromQLLabels) => ValueGroup = labelSets.madeBy(
+      node,
+      valueLabel,
+      (labels: PromQLLabels): ValueGroup => {
+        const withValue: PromQLLabels = copyOwnValues(labels);
+        writeOwnValue(withValue, valueLabel, "0");
+        const kept: PromQLLabels = groupingLabels(
+          withValue,
+          grouping,
+          node.without,
+        );
+        return { labels: kept, key: promQLValueLabelKey(kept, valueLabel) };
+      },
+    );
+    const counts: Map<string, PromQLSample> = new Map();
 
     for (const sample of samples) {
-      /*
-       * As own keys: `{ ...labels, [valueLabel]: value }` compiles to an
-       * Object.assign that dropped a value label named __proto__.
-       */
-      const withValue: PromQLLabels = copyOwnValues(sample.labels);
-      writeOwnValue(withValue, valueLabel, formatPromQLValue(sample.value));
-      const labels: PromQLLabels = groupingLabels(
-        withValue,
-        grouping,
-        node.without,
-      );
-      const key: string = promQLLabelsKey(labels);
-      const existing: { labels: PromQLLabels; count: number } | undefined =
-        counts.get(key);
+      const group: ValueGroup = groupOf(sample.labels);
+      const value: string = formatPromQLValue(sample.value);
+      const key: string = group.key(value);
+      const existing: PromQLSample | undefined = counts.get(key);
 
       if (existing) {
-        existing.count++;
+        existing.value++;
       } else {
-        counts.set(key, { labels, count: 1 });
+        const labels: PromQLLabels = copyOwnValues(group.labels);
+        if (promQLLabelValue(labels, valueLabel)) {
+          writeOwnValue(labels, valueLabel, value);
+        }
+        counts.set(key, { labels, value: 1, timestampMs: timeMs });
       }
     }
 
-    return Array.from(counts.values()).map(
-      (group: { labels: PromQLLabels; count: number }): PromQLSample => {
-        return {
-          labels: group.labels,
-          value: group.count,
-          timestampMs: timeMs,
-        };
-      },
-    );
+    return Array.from(counts.values());
   }
 
   const groups: Map<
