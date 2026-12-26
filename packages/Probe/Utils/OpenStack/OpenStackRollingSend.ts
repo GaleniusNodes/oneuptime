@@ -109,13 +109,15 @@ export const OPENSTACK_ROLLING_SERIES: ReadonlyMap<string, RollingSeries> =
  * largest size, so this goes straight to the function rather than looking it up each time.
  */
 const imul: (first: number, second: number) => number = Math.imul;
+const FNV_PRIME: number = 0x01000193;
+const LABEL_SEPARATOR: number = "|".charCodeAt(0);
 
-function hashOf(text: string): number {
-  let hash: number = 0x811c9dc5;
+function hashOf(text: string, initial: number = 0x811c9dc5): number {
+  let hash: number = initial;
 
   for (let index: number = 0; index < text.length; index++) {
     hash ^= text.charCodeAt(index);
-    hash = imul(hash, 0x01000193);
+    hash = imul(hash, FNV_PRIME);
   }
 
   return hash >>> 0;
@@ -312,13 +314,17 @@ export default class OpenStackRollingSend implements OpenStackSendGate {
       return true;
     }
 
-    let text: string = textOf(value);
+    /*
+     * Hash the same value|label|label sequence without building and
+     * flattening a temporary string for every row in the cloud.
+     */
+    let hash: number = hashOf(textOf(value));
 
     for (const key of Object.keys(labels)) {
-      text += `|${textOf(labels[key])}`;
+      hash = imul(hash ^ LABEL_SEPARATOR, FNV_PRIME);
+      hash = hashOf(textOf(labels[key]), hash);
     }
 
-    const hash: number = hashOf(text);
     const key: string = `${metricName}/${partId}`;
     const entry: OpenStackRollingEntry | undefined =
       this.state.entries.get(key);
