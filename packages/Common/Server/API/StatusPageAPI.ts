@@ -8260,8 +8260,10 @@ export default class StatusPageAPI extends BaseAPI<
         },
       });
 
-    // Only the episodes returned by the visibility query get a list.
-    // Append in the scoped read's order, regardless of membership order.
+    /*
+     * Only the episodes returned by the visibility query get a list.
+     * Append in the scoped read's order, regardless of membership order.
+     */
     const incidentsByEpisode: Map<string, Array<Incident>> = new Map();
     for (const episode of episodes) {
       incidentsByEpisode.set(episode.id!.toString().toLowerCase(), []);
