@@ -102,12 +102,18 @@ export function findCefStart(text: unknown): number {
     return -1;
   }
 
+  /*
+   * A marker may start at the last allowed offset. Search only far enough
+   * to include that entire marker, then read the version from the line.
+   */
+  const end: number = MAX_CEF_PREFIX_LENGTH + CEF_MARKER.length;
+  const prefix: string = text.length > end ? text.slice(0, end) : text;
   let from: number = 0;
 
   while (from <= MAX_CEF_PREFIX_LENGTH) {
-    const at: number = text.indexOf(CEF_MARKER, from);
+    const at: number = prefix.indexOf(CEF_MARKER, from);
 
-    if (at === -1 || at > MAX_CEF_PREFIX_LENGTH) {
+    if (at === -1) {
       return -1;
     }
 
@@ -117,16 +123,12 @@ export function findCefStart(text: unknown): number {
     let index: number = at + CEF_MARKER.length;
     const firstDigit: number = index;
 
-    while (index < text.length && isDigit(text.charAt(index))) {
+    // A third digit already rules out a valid version.
+    while (index - firstDigit < 2 && isDigit(text.charAt(index))) {
       index++;
     }
 
-    if (
-      isAtWordStart &&
-      index > firstDigit &&
-      index - firstDigit <= 2 &&
-      text.charAt(index) === "|"
-    ) {
+    if (isAtWordStart && index > firstDigit && text.charAt(index) === "|") {
       return at;
     }
 

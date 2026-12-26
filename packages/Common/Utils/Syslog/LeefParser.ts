@@ -112,12 +112,18 @@ export function findLeefStart(text: unknown): number {
     return -1;
   }
 
+  /*
+   * A marker may start at the last allowed offset. Search only far enough
+   * to include that entire marker, then read the version from the line.
+   */
+  const end: number = MAX_LEEF_PREFIX_LENGTH + LEEF_MARKER.length;
+  const prefix: string = text.length > end ? text.slice(0, end) : text;
   let from: number = 0;
 
   while (from <= MAX_LEEF_PREFIX_LENGTH) {
-    const at: number = text.indexOf(LEEF_MARKER, from);
+    const at: number = prefix.indexOf(LEEF_MARKER, from);
 
-    if (at === -1 || at > MAX_LEEF_PREFIX_LENGTH) {
+    if (at === -1) {
       return -1;
     }
 
