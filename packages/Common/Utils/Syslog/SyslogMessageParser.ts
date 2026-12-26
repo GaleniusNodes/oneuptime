@@ -125,7 +125,7 @@ const PRIORITY: RegExp = /^<(\d{1,3})>/;
  * An RFC 5424 version: one to three digits, not starting with 0. A year
  * ("2026 Oct 13 10:11:12 nexus1 ...", as NX-OS writes its time) is not one.
  */
-const VERSION: RegExp = /^[1-9]\d{0,2}$/;
+const VERSION_AT_START: RegExp = /^\s*[1-9]\d{0,2}(?:\s|$)/;
 
 const NIL_TIMESTAMP: RegExp = /^NILVALUE$/i;
 
@@ -341,6 +341,12 @@ function withLayout(
 }
 
 function parseRfc5424(payload: string): HeaderReading | null {
+  // Check the whole first word before allocating tokens for the header.
+  // Devices may pad the version with whitespace after the priority.
+  if (!VERSION_AT_START.test(payload)) {
+    return null;
+  }
+
   const tokens: Array<{ text: string; start: number }> = splitTokens(
     payload,
     7,
@@ -350,13 +356,7 @@ function parseRfc5424(payload: string): HeaderReading | null {
     return null;
   }
 
-  const versionToken: string = tokens[0]!.text;
-
-  if (!VERSION.test(versionToken)) {
-    return null;
-  }
-
-  const version: number = parseInt(versionToken, 10);
+  const version: number = parseInt(tokens[0]!.text, 10);
   const timestampToken: string = tokens[1]!.text
     .trim()
     .replace(NIL_TIMESTAMP, "-");
