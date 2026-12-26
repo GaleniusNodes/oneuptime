@@ -1,5 +1,6 @@
 import { PromQLExpression } from "./PromQLAst";
 import { PromQLLabels, dropMetricName, promQLLabelsKey } from "./PromQLLabels";
+import { CompiledPromQLRegex, compilePromQLRegex } from "./PromQLRegex";
 
 /*
  * WHAT ONE QUERY WORKS OUT FROM A LABEL SET, WORKED OUT ONCE (#12708).
@@ -29,6 +30,8 @@ export default class PromQLLabelSets {
   private readonly keys: WeakMap<PromQLLabels, string> = new WeakMap();
   private readonly withoutNames: WeakMap<PromQLLabels, PromQLLabels> =
     new WeakMap();
+  private readonly replacementPatterns: Map<string, CompiledPromQLRegex> =
+    new Map();
   // By query node, then by what the node makes: the function that makes it once a label set.
   private readonly made: Map<
     PromQLExpression,
@@ -57,6 +60,25 @@ export default class PromQLLabelSets {
     }
 
     return without;
+  }
+
+  /*
+   * The matcher cache holds the translated pattern. Keep the translation
+   * itself (including capture names and Unicode handling) for this query.
+   */
+  public replacementPattern(pattern: string): CompiledPromQLRegex {
+    let compiled: CompiledPromQLRegex | undefined =
+      this.replacementPatterns.get(pattern);
+
+    if (!compiled) {
+      compiled = compilePromQLRegex(pattern, {
+        captures: true,
+        unicodeClassAliases: true,
+      });
+      this.replacementPatterns.set(pattern, compiled);
+    }
+
+    return compiled;
   }
 
   /*

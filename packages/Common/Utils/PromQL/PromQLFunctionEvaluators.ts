@@ -29,7 +29,6 @@ import { sortPromQLByLabels } from "./PromQLLabelOrder";
 import { matchesEmptyValue } from "./PromQLParser";
 import {
   CompiledPromQLRegex,
-  compilePromQLRegex,
   describePromQLPatternProblem,
   PromQLRegexMatch,
   readNamedCapture,
@@ -1166,11 +1165,7 @@ export const evaluatePromQLFunction: (
       let compiled: CompiledPromQLRegex;
 
       try {
-        // Compiled once for every series below, with what its groups capture.
-        compiled = compilePromQLRegex(pattern, {
-          captures: true,
-          unicodeClassAliases: true,
-        });
+        compiled = labelSets.replacementPattern(pattern);
       } catch (error: unknown) {
         // Why the pattern cannot be matched, or null.
         const problem: string | null = describePromQLPatternProblem(error);
