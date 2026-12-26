@@ -681,6 +681,39 @@ describe("HostReadingsScan: one host's readings across a batch", () => {
     ]);
   });
 
+  test("merges healthy, repeated and out-of-order unit reports without sharing the input array", () => {
+    const names: Array<string> = ["a.service", "d.service"];
+    for (const incoming of [
+      [],
+      ["a.service"],
+      ["b.service"],
+      ["z.service"],
+      ["1.service"],
+    ]) {
+      const merged: HostReadings = mergeHostReadings(
+        { failedSystemdUnits: names },
+        { failedSystemdUnits: incoming },
+      );
+      expect(merged.failedSystemdUnits).toEqual(
+        Array.from(new Set([...names, ...incoming])).sort(),
+      );
+      expect(merged.failedSystemdUnits).not.toBe(names);
+    }
+    expect(names).toEqual(["a.service", "d.service"]);
+    expect(
+      mergeHostReadings(
+        { failedSystemdUnits: ["d", "a", "a"] },
+        { failedSystemdUnits: [] },
+      ).failedSystemdUnits,
+    ).toEqual(["a", "d"]);
+    expect(
+      mergeHostReadings(
+        { failedSystemdUnits: names },
+        { failedSystemdUnits: ["z.service", "b.service", "b.service"] },
+      ).failedSystemdUnits,
+    ).toEqual(["a.service", "b.service", "d.service", "z.service"]);
+  });
+
   test("a resource without units keeps the units another one reported", () => {
     const merged: HostReadings = mergeHostReadings(
       { failedSystemdUnits: ["a.service"] },
