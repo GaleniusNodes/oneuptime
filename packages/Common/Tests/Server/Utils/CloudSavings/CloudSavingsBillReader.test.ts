@@ -525,6 +525,70 @@ describe("CloudSavingsBillReader, one account's changes at a time", () => {
     expect(settled).toBe(CLOUD_SAVINGS_MEASURED_PER_RUN - 8);
   });
 
+  test("interleaved aliases keep bill order and a shared key counts for each matching change", async () => {
+    const arn: string = action().resourceId!;
+    world.actions = [
+      action(),
+      action({ resourceId: "another-arn" }),
+      action({ resourceId: "vol-1" }),
+      action({ resourceId: "unrelated", target: undefined }),
+    ];
+    /*
+     * Grouping by alias before addition would turn (1e16 + 1) - 1e16
+     * into (1e16 - 1e16) + 1 and change the measured daily costs.
+     */
+    const entries: Array<[string, number]> = [
+      [arn, 1e16],
+      ["vol-1", 1],
+      ["unrelated", 112],
+      [arn, -1e16],
+      ["another-arn", 23],
+      ["vol-1", 50],
+      [arn, 30],
+    ];
+    world.rows = entries.map(
+      ([resourceId, cost]: [string, number], index: number): CostRow => {
+        return {
+          projectId: PROJECT_ID,
+          cloudAccountId: ACCOUNT_A,
+          resourceId,
+          cost,
+          day: utcDay("2026-11-03", index),
+        };
+      },
+    );
+    world.rows.push(
+      ...bill({ key: "vol-1", before: 0, after: 1 }).filter(
+        (row: CostRow): boolean => {
+          return row.day >= utcDay("2026-11-11");
+        },
+      ),
+    );
+
+    const read: SpyInstance<typeof CloudSavingsBillReader.readCosts> =
+      jest.spyOn(CloudSavingsBillReader, "readCosts");
+    await measureProject();
+
+    expect(world.statements).toHaveLength(2);
+    expect(world.updates).toEqual(updatesBefore());
+    expect(read.mock.results[0]!.value).toMatchObject({
+      beforeTotal: 80,
+      beforeDays: 5,
+    });
+    expect(read.mock.results[1]!.value).toMatchObject({
+      beforeTotal: 74,
+      beforeDays: 3,
+    });
+    expect(read.mock.results[2]!.value).toMatchObject({
+      beforeTotal: 51,
+      beforeDays: 2,
+    });
+    expect(read.mock.results[3]!.value).toMatchObject({
+      beforeTotal: 112,
+      beforeDays: 1,
+    });
+  });
+
   test("each account is read on its own: its own ids, its own days", async () => {
     world.rows = [
       ...bill({ before: 10, after: 0 }),
