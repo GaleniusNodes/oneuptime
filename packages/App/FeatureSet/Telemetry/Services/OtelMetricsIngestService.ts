@@ -6728,32 +6728,29 @@ export default class OtelMetricsIngestService extends OtelIngestBaseService {
     const min: number | null = this.toNumberOrNull(data.datapoint["min"]);
     const max: number | null = this.toNumberOrNull(data.datapoint["max"]);
 
-    const bucketCounts: Array<number> = Array.isArray(
-      data.datapoint["bucketCounts"],
-    )
-      ? (data.datapoint["bucketCounts"] as Array<number | string>).map(
-          (entry: number | string) => {
-            const parsed: number | null = this.toNumberOrNull(entry);
-            return parsed === null ? 0 : parsed;
-          },
-        )
-      : [];
+    /*
+     * A stale marker (OTLP NO_RECORDED_VALUE, #11647): its series ended. It
+     * holds no reading, so it is stored with no value and no count, whatever
+     * its point type - the row every read leaves out, and PromQL ends the
+     * series at (MetricRecordedValue). The Prometheus receiver sends a
+     * histogram's and a summary's marker with their plain count and sum left
+     * off the wire and their bucket counts zeroed, which would read as a
+     * point of 0 observations: a counter reset to PromQL, and a bucket of
+     * real zeros to every other read. Its bounds and quantiles are kept, to
+     * name the series it ends.
+     */
+    const isStaleMarker: boolean = isNoRecordedValueDataPoint(data.datapoint);
 
-    const explicitBoundsRaw: Array<number | string> | undefined = Array.isArray(
-      data.datapoint["explicitBounds"],
-    )
-      ? (data.datapoint["explicitBounds"] as Array<number | string>)
-      : undefined;
-
-    const explicitBounds: Array<number> = explicitBoundsRaw
-      ? explicitBoundsRaw
-          .map((entry: number | string) => {
-            return this.toNumberOrNull(entry);
-          })
-          .filter((entry: number | null): entry is number => {
-            return entry !== null;
-          })
-      : [];
+    const explicitBounds: Array<number> = [];
+    const bounds: unknown = data.datapoint["explicitBounds"];
+    if (Array.isArray(bounds)) {
+      for (const entry of bounds) {
+        const parsed: number | null = this.toNumberOrNull(entry);
+        if (parsed !== null) {
+          explicitBounds.push(parsed);
+        }
+      }
+    }
 
     /*
      * ExponentialHistogram-specific fields. The proto carries `scale`,
@@ -6767,34 +6764,12 @@ export default class OtelMetricsIngestService extends OtelIngestBaseService {
       data.datapoint["zeroCount"],
     );
 
-    const parseBucketsField: (raw: unknown) => {
-      offset: number;
-      bucketCounts: Array<number>;
-    } = (raw: unknown): { offset: number; bucketCounts: Array<number> } => {
-      const obj: JSONObject = (raw as JSONObject) || {};
-      const offsetParsed: number | null = this.toNumberOrNull(obj["offset"]);
-      const bucketCountsRaw: Array<number | string> = Array.isArray(
-        obj["bucketCounts"],
-      )
-        ? (obj["bucketCounts"] as Array<number | string>)
-        : [];
-      return {
-        offset: offsetParsed === null ? 0 : offsetParsed,
-        bucketCounts: bucketCountsRaw.map((entry: number | string) => {
-          const parsed: number | null = this.toNumberOrNull(entry);
-          return parsed === null ? 0 : parsed;
-        }),
-      };
-    };
-
-    const positiveBuckets: {
-      offset: number;
-      bucketCounts: Array<number>;
-    } = parseBucketsField(data.datapoint["positive"]);
-    const negativeBuckets: {
-      offset: number;
-      bucketCounts: Array<number>;
-    } = parseBucketsField(data.datapoint["negative"]);
+    const positive: JSONObject | undefined = data.datapoint["positive"] as
+      | JSONObject
+      | undefined;
+    const negative: JSONObject | undefined = data.datapoint["negative"] as
+      | JSONObject
+      | undefined;
 
     /*
      * Summary-specific fields. The proto carries
@@ -6828,30 +6803,25 @@ export default class OtelMetricsIngestService extends OtelIngestBaseService {
         continue;
       }
       summaryQuantiles.push(q);
-      summaryValues.push(v);
+      if (!isStaleMarker) {
+        summaryValues.push(v);
+      }
     }
 
-    /*
-     * A stale marker (OTLP NO_RECORDED_VALUE, #11647): its series ended. It
-     * holds no reading, so it is stored with no value and no count, whatever
-     * its point type - the row every read leaves out, and PromQL ends the
-     * series at (MetricRecordedValue). The Prometheus receiver sends a
-     * histogram's and a summary's marker with their plain count and sum left
-     * off the wire and their bucket counts zeroed, which read above as a
-     * point of 0 observations: a counter reset to PromQL, and a bucket of
-     * real zeros to every other read. Its bounds and quantiles are kept, to
-     * name the series it ends.
-     */
-    const isStaleMarker: boolean = isNoRecordedValueDataPoint(data.datapoint);
-
-    if (isStaleMarker) {
+    if (isStaleMarker && quantileEntriesRaw.length > 0) {
+      /*
+       * Keep every valid pair's quantile in wire order, including repeats.
+       * Then append each missing quantile once, without rescanning the list.
+       */
+      const seen: Set<number> = new Set(summaryQuantiles);
       for (const entryUnknown of quantileEntriesRaw) {
         const quantile: number | null =
           entryUnknown && typeof entryUnknown === "object"
             ? readProto3Number((entryUnknown as JSONObject)["quantile"])
             : null;
 
-        if (quantile !== null && !summaryQuantiles.includes(quantile)) {
+        if (quantile !== null && !seen.has(quantile)) {
+          seen.add(quantile);
           summaryQuantiles.push(quantile);
         }
       }
@@ -6903,18 +6873,27 @@ export default class OtelMetricsIngestService extends OtelIngestBaseService {
       sum: isStaleMarker ? null : sum,
       min: isStaleMarker ? null : min,
       max: isStaleMarker ? null : max,
-      bucketCounts: isStaleMarker ? [] : bucketCounts,
+      bucketCounts: this.readBucketCounts(
+        data.datapoint["bucketCounts"],
+        isStaleMarker,
+      ),
       explicitBounds: explicitBounds,
       // ExponentialHistogram fields - 0/[] for other metric types.
       scale: scale === null ? 0 : scale,
       zeroCount: isStaleMarker || zeroCount === null ? 0 : zeroCount,
-      positiveOffset: positiveBuckets.offset,
-      positiveBucketCounts: isStaleMarker ? [] : positiveBuckets.bucketCounts,
-      negativeOffset: negativeBuckets.offset,
-      negativeBucketCounts: isStaleMarker ? [] : negativeBuckets.bucketCounts,
+      positiveOffset: this.toNumberOrNull(positive?.["offset"]) ?? 0,
+      positiveBucketCounts: this.readBucketCounts(
+        positive?.["bucketCounts"],
+        isStaleMarker,
+      ),
+      negativeOffset: this.toNumberOrNull(negative?.["offset"]) ?? 0,
+      negativeBucketCounts: this.readBucketCounts(
+        negative?.["bucketCounts"],
+        isStaleMarker,
+      ),
       // Summary fields - empty arrays for other metric types.
       summaryQuantiles: summaryQuantiles,
-      summaryValues: isStaleMarker ? [] : summaryValues,
+      summaryValues: summaryValues,
       traceId: exemplarTraceAndSpanIds.traceId,
       spanId: exemplarTraceAndSpanIds.spanId,
       retentionDate: getRetentionDateDb(ingestionStamp, retentionDays),
@@ -7119,6 +7098,19 @@ export default class OtelMetricsIngestService extends OtelIngestBaseService {
     };
   }
 
+  // Marker rows retain the distribution's identity but never its counts.
+  private static readBucketCounts(
+    raw: unknown,
+    isStaleMarker: boolean,
+  ): Array<number> {
+    if (isStaleMarker || !Array.isArray(raw)) {
+      return [];
+    }
+    return raw.map((entry: unknown): number => {
+      return this.toNumberOrNull(entry) ?? 0;
+    });
+  }
+
   private static toNumberOrNull(value: unknown): number | null {
     if (typeof value === "number") {
       return Number.isFinite(value) ? value : null;
@@ -7136,8 +7128,7 @@ export default class OtelMetricsIngestService extends OtelIngestBaseService {
        *   Cannot read array from text, expected comma or end of array,
        *   found 'e': (while reading the value of key explicitBounds)
        * dropping the entire metrics batch. Filter non-finite values here
-       * so they are coerced to null and then dropped by the caller's
-       * `.filter(entry !== null)` step.
+       * so they are coerced to null and left out of the bounds.
        */
       return Number.isFinite(parsed) ? parsed : null;
     }
