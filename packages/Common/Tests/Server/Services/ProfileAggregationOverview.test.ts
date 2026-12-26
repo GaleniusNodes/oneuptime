@@ -138,6 +138,55 @@ describe("frames merge by function and file", () => {
     expect(parse.lineNumber).toBe(40);
   });
 
+  test("a shared frame keeps the first line and type seen under each caller", () => {
+    const shared: string = "parse@file:///src/parser.ts:40";
+    const rows: Array<JSONObject> = [
+      { stacktrace: [shared, "one"], frameTypes: ["v8js"], totalValue: 20 },
+      {
+        stacktrace: ["parse@file:///src/parser.ts:12", "two"],
+        frameTypes: ["native"],
+        totalValue: 10,
+      },
+      { stacktrace: [shared, "two"], frameTypes: ["v8js"], totalValue: 5 },
+    ];
+    const root: ProfileFlamegraphNode =
+      ProfileAggregationService.buildFlamegraphTree(rows);
+    expect(root.children).toMatchObject([
+      {
+        functionName: "one",
+        children: [
+          {
+            functionName: "parse",
+            lineNumber: 40,
+            frameType: "v8js",
+            selfValue: 20,
+          },
+        ],
+      },
+      {
+        functionName: "two",
+        children: [
+          {
+            functionName: "parse",
+            lineNumber: 12,
+            frameType: "native",
+            selfValue: 15,
+          },
+        ],
+      },
+    ]);
+
+    // A later read can see the same raw frame with a different type.
+    const next: ProfileFlamegraphNode =
+      ProfileAggregationService.buildFlamegraphTree([
+        { stacktrace: [shared], frameTypes: ["kernel"], totalValue: 3 },
+      ]);
+    expect(next.children[0]).toMatchObject({
+      frameType: "kernel",
+      selfValue: 3,
+    });
+  });
+
   test("one name in two files stays two frames", () => {
     const root: ProfileFlamegraphNode =
       ProfileAggregationService.buildFlamegraphTree([
