@@ -3523,8 +3523,10 @@ export default class StatusPageAPI extends BaseAPI<
       });
 
     if (!scheduledMaintenanceId) {
-      // Keep the history rows as returned. Later reads can overlap history
-      // and each other, and the first row for an ID wins.
+      /*
+       * Keep the history rows as returned. Later reads can overlap history
+       * and each other, and the first row for an ID wins.
+       */
       const listedEventIds: Set<string> = new Set<string>();
       for (const event of scheduledMaintenanceEvents) {
         const id: string | undefined = event.id?.toString();
