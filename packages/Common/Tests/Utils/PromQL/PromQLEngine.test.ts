@@ -2209,6 +2209,57 @@ describe("other functions", () => {
 });
 
 describe("subqueries", () => {
+  test.each([
+    "count_over_time(vector(time())[150s:1m])",
+    "rate(vector(time() - 175)[150s:1m])",
+    "sum_over_time(vector(time())[150s:1m] offset 15s)",
+    "sum_over_time(vector(time())[150s:1m] @ 300)",
+    "max_over_time(sum_over_time(vector(time())[90s:1m])[150s:30s])",
+  ])(
+    "a fine chart step retains the correct samples and range edges for %s",
+    async (query: string) => {
+      const result: PromQLQueryResult = await engine().engine.rangeQuery(
+        query,
+        300000,
+        420000,
+        5000,
+      );
+      if (result.resultType !== PromQLResultType.Matrix) {
+        throw new Error("Expected a matrix");
+      }
+
+      expect(result.series[0]!.points).toHaveLength(25);
+      for (const point of result.series[0]!.points) {
+        expect(point.value).toBe(await single(query, point.timestampMs / 1000));
+      }
+    },
+  );
+
+  test("reused windows still check the deadline at each inner step", async () => {
+    let nowMs: number = 0;
+    const error: PromQLError = await queryError(() => {
+      return engine({
+        timeoutMs: 1,
+        now: (): number => {
+          nowMs += 2;
+          return nowMs;
+        },
+      }).engine.rangeQuery("sum_over_time(vector(1)[1h:1m])", 0, 1000, 1000);
+    });
+    expect(error.errorType).toBe(PromQLErrorType.Timeout);
+  });
+
+  test("charges samples once for shared windows and counts each newly aligned step", async () => {
+    const query: string = "sum_over_time(vector(1)[3m:1m])";
+    const limited: PromQLEngine = engine({ maxSamples: 3 }).engine;
+    await expect(
+      limited.rangeQuery(query, 0, 30000, 15000),
+    ).resolves.toBeDefined();
+    await expect(limited.rangeQuery(query, 0, 60000, 30000)).rejects.toThrow(
+      "more than 3 samples",
+    );
+  });
+
   test("evaluate the inner query at aligned steps", async () => {
     // Steps 360, 420, 480, 540 and 600 fall in (300s, 600s].
     expect(await single("count_over_time(vector(1)[5m:1m])")).toBe(5);
