@@ -211,25 +211,24 @@ export default class XcpNgOtlpBuilder {
         resource.metrics.set(sample.name, metric);
       }
 
-      const attributes: Array<JSONObject> = sample.labels
+      const labels: Array<[string, string]> = sample.labels
         .filter(([key, value]: [string, string]): boolean => {
           // An empty label is no label, as Prometheus reads it.
           return !POOL_LABELS.has(key) && value !== "";
         })
         .sort((left: [string, string], right: [string, string]): number => {
           return byText(left[0], right[0]);
-        })
-        .map(([key, value]: [string, string]): JSONObject => {
-          return stringAttribute(key, value);
         });
 
       const datapoint: BuiltDatapoint = {
-        attributes: attributes,
-        attributesKey: JSON.stringify(
-          attributes.map((attribute: JSONObject) => {
-            return [attribute["key"], attribute["value"]];
-          }),
-        ),
+        attributes: labels.map(([key, value]: [string, string]): JSONObject => {
+          return stringAttribute(key, value);
+        }),
+        /*
+         * The OTLP stringValue wrapper is identical around every value.
+         * The sorted pairs give the same JSON ordering without rebuilding them.
+         */
+        attributesKey: JSON.stringify(labels),
         timeUnixNano:
           isStale || sample.timestampSeconds === null
             ? scrapeTime
