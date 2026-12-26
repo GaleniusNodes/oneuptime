@@ -341,8 +341,10 @@ function withLayout(
 }
 
 function parseRfc5424(payload: string): HeaderReading | null {
-  // Check the whole first word before allocating tokens for the header.
-  // Devices may pad the version with whitespace after the priority.
+  /*
+   * Check the whole first word before allocating tokens for the header.
+   * Devices may pad the version with whitespace after the priority.
+   */
   if (!VERSION_AT_START.test(payload)) {
     return null;
   }
