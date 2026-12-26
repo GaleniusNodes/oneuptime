@@ -371,84 +371,97 @@ interface WindowSamples {
   values: Array<number>;
 }
 
-/*
- * A range aggregation's value over one window of samples (values in time
- * order), as Loki's range vector aggregations compute it.
- */
-const aggregateWindow: (data: {
-  operation: LogQLRangeOperation;
-  values: Array<number>;
+interface RangeSample {
+  timeMs: number;
+  value: number;
   bytes: number;
-  rangeSeconds: number;
-  parameter: number | undefined;
-}) => number = (data: {
-  operation: LogQLRangeOperation;
-  values: Array<number>;
-  bytes: number;
-  rangeSeconds: number;
-  parameter: number | undefined;
-}): number => {
-  const values: Array<number> = data.values;
-  const count: number = values.length;
+}
 
-  switch (data.operation) {
+/*
+ * The non-empty window [low, high) of a series sorted by time. Count lines
+ * and read the endpoints directly. For unwrapped numbers, keep the order of
+ * additions within each window: subtracting an expired value from a running
+ * sum can lose smaller values, or leave an expired infinity in the result.
+ */
+function aggregateWindow(
+  range: LogQLRangeAggregation,
+  samples: Array<RangeSample>,
+  low: number,
+  high: number,
+  bytes: number,
+): number {
+  const count: number = high - low;
+  const rangeSeconds: number = range.rangeMs / 1000;
+
+  switch (range.operation) {
     case LogQLRangeOperation.CountOverTime:
       return count;
     case LogQLRangeOperation.BytesOverTime:
-      return data.bytes;
+      return bytes;
     case LogQLRangeOperation.BytesRate:
-      return data.bytes / data.rangeSeconds;
+      return bytes / rangeSeconds;
     case LogQLRangeOperation.AbsentOverTime:
       return 1;
-    case LogQLRangeOperation.Rate: {
-      // rate of lines: per second; of an unwrapped label: its sum per second.
-      return (
-        values.reduce((sum: number, value: number): number => {
-          return sum + value;
-        }, 0) / data.rangeSeconds
-      );
-    }
-    case LogQLRangeOperation.SumOverTime:
-      return values.reduce((sum: number, value: number): number => {
-        return sum + value;
-      }, 0);
-    case LogQLRangeOperation.AvgOverTime:
-      return (
-        values.reduce((sum: number, value: number): number => {
-          return sum + value;
-        }, 0) / count
-      );
-    case LogQLRangeOperation.MinOverTime:
-      return values.reduce((min: number, value: number): number => {
-        return value < min ? value : min;
-      }, Infinity);
-    case LogQLRangeOperation.MaxOverTime:
-      return values.reduce((max: number, value: number): number => {
-        return value > max ? value : max;
-      }, -Infinity);
     case LogQLRangeOperation.FirstOverTime:
-      return values[0]!;
+      return samples[low]!.value;
     case LogQLRangeOperation.LastOverTime:
-      return values[count - 1]!;
+      return samples[high - 1]!.value;
+    case LogQLRangeOperation.MinOverTime:
+    case LogQLRangeOperation.MaxOverTime: {
+      const min: boolean = range.operation === LogQLRangeOperation.MinOverTime;
+      let best: number = min ? Infinity : -Infinity;
+      for (let i: number = low; i < high; i++) {
+        const value: number = samples[i]!.value;
+        if (min ? value < best : value > best) {
+          best = value;
+        }
+      }
+      return best;
+    }
+    case LogQLRangeOperation.QuantileOverTime: {
+      const values: Array<number> = [];
+      for (let i: number = low; i < high; i++) {
+        values.push(samples[i]!.value);
+      }
+      return promQLQuantile(range.parameter ?? 0.5, values);
+    }
+    case LogQLRangeOperation.Rate:
+    case LogQLRangeOperation.SumOverTime:
+    case LogQLRangeOperation.AvgOverTime:
     case LogQLRangeOperation.StdvarOverTime:
     case LogQLRangeOperation.StddevOverTime: {
-      const mean: number =
-        values.reduce((sum: number, value: number): number => {
-          return sum + value;
-        }, 0) / count;
-      const variance: number =
-        values.reduce((sum: number, value: number): number => {
-          return sum + (value - mean) * (value - mean);
-        }, 0) / count;
+      if (range.operation === LogQLRangeOperation.Rate && !range.unwrap) {
+        return count / rangeSeconds;
+      }
 
-      return data.operation === LogQLRangeOperation.StddevOverTime
+      let sum: number = 0;
+      for (let i: number = low; i < high; i++) {
+        sum += samples[i]!.value;
+      }
+      if (range.operation === LogQLRangeOperation.Rate) {
+        return sum / rangeSeconds;
+      }
+      if (range.operation === LogQLRangeOperation.SumOverTime) {
+        return sum;
+      }
+
+      const mean: number = sum / count;
+      if (range.operation === LogQLRangeOperation.AvgOverTime) {
+        return mean;
+      }
+
+      let squaredDeviations: number = 0;
+      for (let i: number = low; i < high; i++) {
+        const deviation: number = samples[i]!.value - mean;
+        squaredDeviations += deviation * deviation;
+      }
+      const variance: number = squaredDeviations / count;
+      return range.operation === LogQLRangeOperation.StddevOverTime
         ? Math.sqrt(variance)
         : variance;
     }
-    case LogQLRangeOperation.QuantileOverTime:
-      return promQLQuantile(data.parameter ?? 0.5, [...values]);
   }
-};
+}
 
 // The labels a series is grouped by: kept by `by`, taken away by `without`.
 const groupLabels: (
@@ -1008,11 +1021,15 @@ export default class LogQLEngine {
     const unwrapper: LogQLUnwrapper | undefined = range.unwrap
       ? new LogQLUnwrapper(range.unwrap)
       : undefined;
+    const countBytes: boolean =
+      range.operation === LogQLRangeOperation.BytesOverTime ||
+      range.operation === LogQLRangeOperation.BytesRate;
+    const allTimes: Array<number> = [];
     const series: Map<
       string,
       {
         labels: PromQLLabels;
-        samples: Array<{ timeMs: number; value: number; bytes: number }>;
+        samples: Array<RangeSample>;
       }
     > = new Map();
 
@@ -1042,13 +1059,18 @@ export default class LogQLEngine {
       }
 
       assertNoPipelineError(labels);
+      if (range.operation === LogQLRangeOperation.AbsentOverTime) {
+        allTimes.push(ceilingMilliseconds(row.timeNs));
+        continue;
+      }
+
       labels = groupLabels(labels, range.grouping);
 
       const key: string = promQLLabelsKey(labels);
       let entrySeries:
         | {
             labels: PromQLLabels;
-            samples: Array<{ timeMs: number; value: number; bytes: number }>;
+            samples: Array<RangeSample>;
           }
         | undefined = series.get(key);
 
@@ -1060,33 +1082,25 @@ export default class LogQLEngine {
       entrySeries.samples.push({
         timeMs: ceilingMilliseconds(row.timeNs),
         value,
-        bytes: utf8Length(entry.line),
+        bytes: countBytes ? utf8Length(entry.line) : 0,
       });
     }
 
-    const rangeSeconds: number = range.rangeMs / 1000;
-
     if (range.operation === LogQLRangeOperation.AbsentOverTime) {
-      const allTimes: Array<number> = [];
-
-      for (const entrySeries of series.values()) {
-        for (const sample of entrySeries.samples) {
-          allTimes.push(sample.timeMs);
-        }
-      }
-
       allTimes.sort((a: number, b: number): number => {
         return a - b;
       });
 
+      // Steps move forward. Once a timestamp leaves the window it stays out.
+      let first: number = 0;
       const values: Array<number> = data.steps.map((stepMs: number): number => {
         const fromMs: number = stepMs - range.offsetMs - range.rangeMs;
         const toMs: number = stepMs - range.offsetMs;
-        const any: boolean = allTimes.some((timeMs: number): boolean => {
-          return timeMs > fromMs && timeMs <= toMs;
-        });
+        while (first < allTimes.length && allTimes[first]! <= fromMs) {
+          first++;
+        }
 
-        return any ? NaN : 1;
+        return first < allTimes.length && allTimes[first]! <= toMs ? NaN : 1;
       });
 
       return values.some((value: number): boolean => {
@@ -1099,14 +1113,14 @@ export default class LogQLEngine {
     const windows: Array<WindowSamples> = [];
 
     for (const entrySeries of series.values()) {
-      const samples: Array<{ timeMs: number; value: number; bytes: number }> =
-        entrySeries.samples.sort(
-          (a: { timeMs: number }, b: { timeMs: number }): number => {
-            return a.timeMs - b.timeMs;
-          },
-        );
+      const samples: Array<RangeSample> = entrySeries.samples.sort(
+        (a: { timeMs: number }, b: { timeMs: number }): number => {
+          return a.timeMs - b.timeMs;
+        },
+      );
       let low: number = 0;
       let high: number = 0;
+      let bytes: number = 0;
       const values: Array<number> = [];
 
       for (const stepMs of data.steps) {
@@ -1114,10 +1128,12 @@ export default class LogQLEngine {
         const toMs: number = stepMs - range.offsetMs;
 
         while (high < samples.length && samples[high]!.timeMs <= toMs) {
+          bytes += samples[high]!.bytes;
           high++;
         }
 
         while (low < high && samples[low]!.timeMs <= fromMs) {
+          bytes -= samples[low]!.bytes;
           low++;
         }
 
@@ -1126,27 +1142,7 @@ export default class LogQLEngine {
           continue;
         }
 
-        const window: Array<{ value: number; bytes: number }> = samples.slice(
-          low,
-          high,
-        );
-
-        values.push(
-          aggregateWindow({
-            operation: range.operation,
-            values: window.map((sample: { value: number }): number => {
-              return sample.value;
-            }),
-            bytes: window.reduce(
-              (sum: number, sample: { bytes: number }): number => {
-                return sum + sample.bytes;
-              },
-              0,
-            ),
-            rangeSeconds,
-            parameter: range.parameter,
-          }),
-        );
+        values.push(aggregateWindow(range, samples, low, high, bytes));
       }
 
       if (
