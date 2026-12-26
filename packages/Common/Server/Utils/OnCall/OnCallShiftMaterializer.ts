@@ -679,23 +679,54 @@ export default class OnCallShiftMaterializer {
   ): Array<{ shift: OnCallShift; globalUserId: string }> {
     const result: Array<{ shift: OnCallShift; globalUserId: string }> = [];
 
+    /*
+     * toShifts supplies both timelines in start order. Discard only an
+     * expired prefix, as a long base shift may span several variants. Keep
+     * input order for other callers too: the first differing person wins.
+     */
+    const ordered: boolean = baseShifts.every(
+      (base: OnCallShift, index: number): boolean => {
+        return (
+          index === 0 ||
+          base.start.getTime() >= baseShifts[index - 1]!.start.getTime()
+        );
+      },
+    );
+    let first: number = 0;
+    let previousStart: number = -Infinity;
+
     for (const variant of variantShifts) {
-      const overlapping: Array<OnCallShift> = baseShifts.filter(
-        (base: OnCallShift) => {
-          return (
-            base.start.getTime() < variant.end.getTime() &&
-            base.end.getTime() > variant.start.getTime()
-          );
-        },
-      );
+      const start: number = variant.start.getTime();
+      const end: number = variant.end.getTime();
+      if (start < previousStart || isNaN(start)) {
+        first = 0;
+      }
+      previousStart = start;
 
-      const differingBase: OnCallShift | undefined = overlapping.find(
-        (base: OnCallShift) => {
-          return base.userId !== variant.userId;
-        },
-      );
+      while (
+        first < baseShifts.length &&
+        baseShifts[first]!.end.getTime() <= start
+      ) {
+        first++;
+      }
 
-      if (overlapping.length > 0 && !differingBase) {
+      let overlaps: boolean = false;
+      let differingBase: OnCallShift | undefined;
+      for (let index: number = first; index < baseShifts.length; index++) {
+        const base: OnCallShift = baseShifts[index]!;
+        if (ordered && base.start.getTime() >= end) {
+          break;
+        }
+        if (base.start.getTime() < end && base.end.getTime() > start) {
+          overlaps = true;
+          if (base.userId !== variant.userId) {
+            differingBase = base;
+            break;
+          }
+        }
+      }
+
+      if (overlaps && !differingBase) {
         continue; // same person throughout: nothing policy-specific here.
       }
 
