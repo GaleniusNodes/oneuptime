@@ -300,8 +300,10 @@ export default class ScheduleOnCallHours {
       const start: number = interval.start.getTime();
       const end: number = interval.end.getTime();
 
-      // Starts are ordered, but intervals may overlap. Retire a window
-      // only once it ends at or before this interval's original start.
+      /*
+       * Starts are ordered, but intervals may overlap. Retire a window
+       * only once it ends at or before this interval's original start.
+       */
       while (first < joined.length && joined[first]!.end.getTime() <= start) {
         first++;
       }
