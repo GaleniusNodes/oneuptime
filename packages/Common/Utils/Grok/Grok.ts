@@ -508,8 +508,10 @@ export function compileGrokPatternCached(pattern: string): CompiledGrokPattern {
       err instanceof BadDataException ? err : new BadDataException(String(err));
   }
 
-  // Walk only the oldest keys needed to make room. Deleting the current
-  // entry leaves the Map iterator on course for the next oldest one.
+  /*
+   * Walk only the oldest keys needed to make room. Deleting the current
+   * entry leaves the Map iterator on course for the next oldest one.
+   */
   const steps: number = grokStepsOf(result);
 
   for (const oldestKey of compileCache.keys()) {
