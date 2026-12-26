@@ -140,17 +140,27 @@ export default class UptimeUtil {
     window?: UptimeWindow | undefined,
   ): Array<MonitorEvent> {
     const eventList: Array<MonitorEvent> = [];
+    const id: string = monitorId.toString();
+    const rows: Array<MonitorStatusTimeline> = [...statusTimelineItems]
+      .sort(this.compareTimelinesChronologically)
+      .filter((item: MonitorStatusTimeline): boolean => {
+        return item.monitorId?.toString() === id;
+      });
 
-    for (const span of this.getRowSpansForId(
-      monitorId,
-      statusTimelineItems,
-      window,
-    )) {
+    this.appendMonitorEvents(eventList, rows, window);
+    return eventList;
+  }
+
+  private static appendMonitorEvents(
+    eventList: Array<MonitorEvent>,
+    rows: Array<MonitorStatusTimeline>,
+    window?: UptimeWindow | undefined,
+  ): void {
+    for (const span of this.getRowSpans(rows, window)) {
       if (UptimeUtil.isMonitoringOff(span.row)) {
         continue;
       }
 
-      // Push a new MonitorEvent object to the eventList array with properties from the current item and calculated dates.
       eventList.push({
         startDate: span.startDate,
         endDate: span.endDate,
@@ -161,9 +171,6 @@ export default class UptimeUtil {
         eventStatusId: span.row.monitorStatus!.id!,
       });
     }
-
-    // Return the populated eventList array.
-    return eventList;
   }
 
   /*
@@ -177,8 +184,9 @@ export default class UptimeUtil {
   ): Array<MonitoringOffSpan> {
     const spans: Array<MonitoringOffSpan> = [];
 
-    for (const monitorId of this.getMonitorIds(items)) {
-      for (const span of this.getRowSpansForId(monitorId, items, window)) {
+    for (const [id, rows] of this.getRowsByMonitor(items)) {
+      const monitorId: ObjectID = new ObjectID(id);
+      for (const span of this.getRowSpans(rows, window)) {
         if (!UptimeUtil.isMonitoringOff(span.row)) {
           continue;
         }
@@ -228,17 +236,13 @@ export default class UptimeUtil {
 
     let notMonitored: Array<MillisecondInterval> | null = null;
 
-    for (const monitorId of this.getMonitorIds(data.items)) {
+    for (const rows of this.getRowsByMonitor(data.items).values()) {
       const intervals: Array<MillisecondInterval> = [];
 
       // Before its first row the monitor was not there to be checked.
       let firstRowStart: number | null = null;
 
-      for (const item of data.items) {
-        if (!item || item.monitorId?.toString() !== monitorId.toString()) {
-          continue;
-        }
-
+      for (const item of rows) {
         const startsAt: number = OneUptimeDate.fromString(
           item.startsAt || OneUptimeDate.getCurrentDate(),
         ).getTime();
@@ -252,7 +256,7 @@ export default class UptimeUtil {
         intervals.push([periodStart, Math.min(firstRowStart, periodEnd)]);
       }
 
-      for (const span of this.getRowSpansForId(monitorId, data.items)) {
+      for (const span of this.getRowSpans(rows)) {
         if (!UptimeUtil.isMonitoringOff(span.row)) {
           continue;
         }
@@ -345,54 +349,48 @@ export default class UptimeUtil {
     return both;
   }
 
-  // Every monitor the rows are of, once each, in the order first seen.
-  private static getMonitorIds(
+  /*
+   * Keep monitors in first-seen order: when events have the same start and
+   * rank, that order breaks the tie. Sort the full timeline just once, then
+   * give each monitor its own rows so an open row ends at its own next row.
+   */
+  private static getRowsByMonitor(
     items: Array<MonitorStatusTimeline>,
-  ): Array<ObjectID> {
-    const monitorIds: Array<ObjectID> = [];
-    const seen: Set<string> = new Set<string>();
+  ): Map<string, Array<MonitorStatusTimeline>> {
+    const byMonitor: Map<string, Array<MonitorStatusTimeline>> = new Map();
 
     for (const item of items) {
       const monitorId: string | undefined = item?.monitorId?.toString();
 
-      if (!monitorId || seen.has(monitorId)) {
-        continue;
+      if (monitorId && !byMonitor.has(monitorId)) {
+        byMonitor.set(monitorId, []);
       }
-
-      seen.add(monitorId);
-      monitorIds.push(new ObjectID(monitorId));
     }
 
-    return monitorIds;
+    if (byMonitor.size === 0) {
+      return byMonitor;
+    }
+
+    for (const item of [...items].sort(this.compareTimelinesChronologically)) {
+      const monitorId: string | undefined = item?.monitorId?.toString();
+      if (monitorId) {
+        byMonitor.get(monitorId)!.push(item);
+      }
+    }
+
+    return byMonitor;
   }
 
   /*
-   * One monitor's rows as the time each covers, in order: what
+   * One monitor's chronologically sorted rows as the time each covers: what
    * getMonitorEventsForId makes its events of, and getMonitoringOffSpans
    * and getNotMonitoredSeconds the time with monitoring off of.
    */
-  private static getRowSpansForId(
-    monitorId: ObjectID,
-    statusTimelineItems: Array<MonitorStatusTimeline>,
+  private static getRowSpans(
+    monitorEvents: Array<MonitorStatusTimeline>,
     window?: UptimeWindow | undefined,
   ): Array<StatusTimelineRowSpan> {
-    // make sure items are sorted by start date - to the millisecond, see compareTimelinesChronologically.
-
-    let items: Array<MonitorStatusTimeline> = [...statusTimelineItems];
-
-    items = items.sort(
-      (a: MonitorStatusTimeline, b: MonitorStatusTimeline): number => {
-        return UptimeUtil.compareTimelinesChronologically(a, b);
-      },
-    );
-
     const spans: Array<StatusTimelineRowSpan> = [];
-
-    const monitorEvents: Array<MonitorStatusTimeline> = items.filter(
-      (item: MonitorStatusTimeline) => {
-        return item.monitorId?.toString() === monitorId.toString();
-      },
-    );
 
     // Loop through the items in the props object.
     for (let i: number = 0; i < monitorEvents.length; i++) {
@@ -513,19 +511,10 @@ export default class UptimeUtil {
     items: Array<MonitorStatusTimeline>,
     window?: UptimeWindow | undefined,
   ): Array<MonitorEvent> {
-    // get all distinct monitor ids.
-    const monitorIds: Array<ObjectID> = this.getMonitorIds(items);
-
     const eventList: Array<MonitorEvent> = [];
-    // convert data to events.
 
-    for (const monitorId of monitorIds) {
-      const monitorEvents: Array<MonitorEvent> = this.getMonitorEventsForId(
-        monitorId,
-        items,
-        window,
-      );
-      eventList.push(...monitorEvents);
+    for (const rows of this.getRowsByMonitor(items).values()) {
+      this.appendMonitorEvents(eventList, rows, window);
     }
 
     /*
@@ -537,7 +526,7 @@ export default class UptimeUtil {
       return UptimeUtil.compareEventsByStartDate(a, b);
     });
 
-    return [...eventList];
+    return eventList;
   }
 
   public static getTotalDowntimeInSeconds(
