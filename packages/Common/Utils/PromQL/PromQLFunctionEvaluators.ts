@@ -299,12 +299,6 @@ const instantValue: (
   return isRate ? change / (interval / 1000) : change;
 };
 
-const valuesOf: (series: PromQLRangeSeries) => Array<number> = (
-  series: PromQLRangeSeries,
-): Array<number> => {
-  return Array.from(series.values);
-};
-
 const populationVariance: (values: ArrayLike<number>) => number = (
   values: ArrayLike<number>,
 ): number => {
@@ -355,14 +349,14 @@ const OVER_TIME: ReadonlyMap<string, OverTimeFunction> = lookupTable({
     return series.values[series.values.length - 1]!;
   },
   mad_over_time: (series: PromQLRangeSeries): number => {
-    const values: Array<number> = valuesOf(series);
-    const median: number = promQLQuantile(0.5, values);
-    return promQLQuantile(
-      0.5,
-      values.map((value: number): number => {
-        return Math.abs(value - median);
-      }),
-    );
+    const median: number = promQLQuantile(0.5, series.values);
+    const deviations: Float64Array = new Float64Array(series.values.length);
+
+    for (let index: number = 0; index < deviations.length; index++) {
+      deviations[index] = Math.abs(series.values[index]! - median);
+    }
+
+    return promQLQuantile(0.5, deviations);
   },
   max_over_time: (series: PromQLRangeSeries): number => {
     let max: number = series.values[0]!;
@@ -996,7 +990,7 @@ export const evaluatePromQLFunction: (
 
         samples.push({
           labels: labelSets.withoutMetricName(series.labels),
-          value: promQLQuantile(phi, valuesOf(series)),
+          value: promQLQuantile(phi, series.values),
           timestampMs: now,
         });
       }

@@ -37,10 +37,10 @@ export const kahanResult: (state: KahanSum) => number = (
  * The φ-quantile of a list of values, interpolating between the two nearest
  * ranks. NaN sorts first, as Prometheus sorts it.
  */
-export const promQLQuantile: (phi: number, values: Array<number>) => number = (
+export const promQLQuantile: (
   phi: number,
-  values: Array<number>,
-): number => {
+  values: ArrayLike<number>,
+) => number = (phi: number, values: ArrayLike<number>): number => {
   if (values.length === 0 || Number.isNaN(phi)) {
     return NaN;
   }
@@ -53,7 +53,7 @@ export const promQLQuantile: (phi: number, values: Array<number>) => number = (
     return Infinity;
   }
 
-  const sorted: Array<number> = [...values].sort(compareWithNaNFirst);
+  const sorted: ArrayLike<number> = sortedQuantileValues(values);
   const count: number = sorted.length;
   const rank: number = phi * (count - 1);
   const lowerIndex: number = Math.max(0, Math.floor(rank));
@@ -61,6 +61,29 @@ export const promQLQuantile: (phi: number, values: Array<number>) => number = (
   const weight: number = rank - Math.floor(rank);
 
   return sorted[lowerIndex]! * (1 - weight) + sorted[upperIndex]! * weight;
+};
+
+/*
+ * A selector's window is a view into the samples other steps still need.
+ * Sort a private copy numerically. Native float order puts NaNs last and
+ * -0 before +0, so use the stable PromQL comparator in those cases.
+ */
+const sortedQuantileValues: (values: ArrayLike<number>) => ArrayLike<number> = (
+  values: ArrayLike<number>,
+): ArrayLike<number> => {
+  if (!(values instanceof Float64Array)) {
+    return Array.from(values).sort(compareWithNaNFirst);
+  }
+
+  const sorted: Float64Array = values.slice();
+  for (let index: number = 0; index < sorted.length; index++) {
+    const value: number = sorted[index]!;
+    if (Number.isNaN(value) || Object.is(value, -0)) {
+      return sorted.sort(compareWithNaNFirst);
+    }
+  }
+
+  return sorted.sort();
 };
 
 export const compareWithNaNFirst: (a: number, b: number) => number = (
