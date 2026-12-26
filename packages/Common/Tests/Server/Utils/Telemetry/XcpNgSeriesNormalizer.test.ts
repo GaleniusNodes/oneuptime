@@ -429,6 +429,69 @@ describe("XcpNgSeriesNormalizer", () => {
       );
     });
 
+    test("each derived point owns its labels, including nested values and extra fields", () => {
+      const uuid: JSONObject = { stringValue: VM_WEB01 };
+      const extra: JSONObject = {
+        key: "tags",
+        value: { stringValue: "a" },
+        flags: 1,
+      };
+      const nested: JSONObject = {
+        key: "names",
+        value: { arrayValue: { values: [{ stringValue: "a" }] } },
+      };
+      const attributes: JSONArray = [
+        { key: "uuid", value: uuid },
+        { key: "power_state", value: { stringValue: "Running" } },
+        extra,
+        nested,
+      ];
+      const envelope: JSONObject = {
+        scopeMetrics: [
+          {
+            metrics: [
+              {
+                name: "xcp_vm_status",
+                gauge: { dataPoints: [{ attributes, asDouble: 1 }] },
+              },
+            ],
+          },
+        ],
+      };
+      normalizeXcpNgEnvelope({
+        envelope,
+        poolIdentifier: PRODUCTION_POOL_ID,
+        ranRecentlyVmUuids: new Set(),
+      });
+
+      const [, running, stopped] = getDatapoints(envelope);
+      const first: Array<JSONObject> = running!.datapoint[
+        "attributes"
+      ] as Array<JSONObject>;
+      const second: Array<JSONObject> = stopped!.datapoint[
+        "attributes"
+      ] as Array<JSONObject>;
+      expect(first).toStrictEqual([
+        attributes[0],
+        extra,
+        nested,
+        attributes[4],
+        attributes[5],
+      ]);
+      expect(second).toStrictEqual(first);
+      for (let index: number = 0; index < first.length; index++) {
+        expect(first[index]).not.toBe(second[index]);
+        expect(first[index]!["value"]).not.toBe(second[index]!["value"]);
+      }
+      (first[0]!["value"] as JSONObject)["stringValue"] = "changed";
+      expect(uuid["stringValue"]).toBe(VM_WEB01);
+      expect(getAttributeOf(stopped!.datapoint, "uuid")).toBe(VM_WEB01);
+      expect(first[1]!["value"]).not.toBe(extra["value"]);
+      expect((first[2]!["value"] as JSONObject)["arrayValue"]).not.toBe(
+        (nested["value"] as JSONObject)["arrayValue"],
+      );
+    });
+
     test("the derived series are one scope of their own, appended once", () => {
       const envelope: JSONObject = poolEnvelope(1, PRODUCTION_POOL_ID);
       const result: XcpNgNormalizeResult = normalizeXcpNgEnvelope({

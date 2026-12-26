@@ -200,23 +200,47 @@ function stampIdentity(data: {
 }
 
 /*
+ * Xen Orchestra's labels and the identity stamps are normally just
+ * { key, value: { stringValue } }. Give each derived point its own copy
+ * without serializing every string twice. Keep the full JSON copy for
+ * other OTLP values, extra fields and nonstandard key order.
+ */
+function copyStatusLabel(attribute: JSONObject, key: string): JSONObject {
+  const value: JSONObject | undefined = attribute["value"] as
+    | JSONObject
+    | undefined;
+  if (typeof value?.["stringValue"] === "string") {
+    const keys: Array<string> = Object.keys(attribute);
+    const fields: Array<string> = Object.keys(value);
+    if (
+      keys.length === 2 &&
+      keys[0] === "key" &&
+      keys[1] === "value" &&
+      fields.length === 1 &&
+      fields[0] === "stringValue"
+    ) {
+      return stringAttribute(key, value["stringValue"]);
+    }
+  }
+  return JSON.parse(JSON.stringify(attribute)) as JSONObject;
+}
+
+/*
  * A derived datapoint: the status datapoint's labels minus its state ones,
  * the same time, and the 0/1 value.
  */
 function deriveDatapoint(source: JSONObject, value: number): JSONObject {
-  const attributes: JSONArray = (
-    (source["attributes"] as JSONArray) || []
-  ).filter((attribute: JSONValue) => {
-    const key: JSONValue | undefined = (attribute as JSONObject | null)?.[
-      "key"
-    ];
-    return typeof key === "string" && !STATE_LABELS.has(key);
-  });
+  const attributes: JSONArray = [];
+  for (const attribute of (source["attributes"] as JSONArray) || []) {
+    const label: JSONObject = attribute as JSONObject;
+    const key: JSONValue | undefined = label?.["key"];
+    if (typeof key === "string" && !STATE_LABELS.has(key)) {
+      attributes.push(copyStatusLabel(label, key));
+    }
+  }
 
   const derived: JSONObject = {
-    attributes: attributes.map((attribute: JSONValue) => {
-      return JSON.parse(JSON.stringify(attribute)) as JSONObject;
-    }),
+    attributes,
     asDouble: value,
   };
   if (source["timeUnixNano"] !== undefined) {
