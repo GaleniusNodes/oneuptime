@@ -3731,8 +3731,10 @@ export default class StatusPageAPI extends BaseAPI<
     return response;
   }
 
-  // Maintenance and announcements need the page's group membership only.
-  // Expanding a combined list of monitors here would discard it immediately.
+  /*
+   * Maintenance and announcements need the page's group membership only.
+   * Expanding a combined list of monitors here would discard it immediately.
+   */
   private static async getListedMonitorGroups(
     resources: Array<StatusPageResource>,
   ): Promise<Dictionary<Array<ObjectID>>> {
