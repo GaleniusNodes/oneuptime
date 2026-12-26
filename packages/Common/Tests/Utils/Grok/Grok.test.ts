@@ -2,10 +2,13 @@ import BadDataException from "../../../Types/Exception/BadDataException";
 import {
   CompiledGrokPattern,
   GrokValue,
+  MAX_CACHED_GROK_PATTERNS,
   MAX_GROK_INPUT_LENGTH,
   clearGrokCompileCache,
   compileGrokPattern,
   compileGrokPatternCached,
+  getCachedGrokPatternCount,
+  getCachedGrokSteps,
   matchGrokPattern,
   parseWithGrokPattern,
 } from "../../../Utils/Grok/Grok";
@@ -658,16 +661,26 @@ describe("Grok - compile cache", () => {
     }).toThrow(BadDataException);
   });
 
-  it("stays bounded", () => {
-    for (let i: number = 0; i < 600; i++) {
+  it("evicts in insertion order and counts steps only for retained patterns", () => {
+    const first: CompiledGrokPattern = compileGrokPatternCached("%{INT:n}");
+    const second: CompiledGrokPattern = compileGrokPatternCached("%{WORD:w}");
+
+    for (let i: number = 2; i < MAX_CACHED_GROK_PATTERNS; i++) {
       compileGrokPatternCached(`%{WORD:field_${i}}`);
     }
 
-    // The oldest entries were evicted, so this recompiles into a new object.
-    const recompiled: CompiledGrokPattern =
-      compileGrokPatternCached("%{WORD:field_0}");
+    const fullSteps: number = getCachedGrokSteps();
+    expect(compileGrokPatternCached("%{INT:n}")).toBe(first);
 
-    expect(recompiled).not.toBe(compileGrokPatternCached("%{WORD:field_599}"));
-    expect(recompiled.captures).toHaveLength(1);
+    // A cached failure takes one place but no matcher steps.
+    expect(() => {
+      compileGrokPatternCached("%{NOSUCHPATTERN}");
+    }).toThrow(BadDataException);
+    expect(getCachedGrokPatternCount()).toBe(MAX_CACHED_GROK_PATTERNS);
+    expect(getCachedGrokSteps()).toBe(fullSteps - first.regex.steps);
+    expect(compileGrokPatternCached("%{WORD:w}")).toBe(second);
+    expect(compileGrokPatternCached("%{INT:n}")).not.toBe(first);
+    expect(getCachedGrokSteps()).toBe(fullSteps - second.regex.steps);
+    expect(getCachedGrokPatternCount()).toBe(MAX_CACHED_GROK_PATTERNS);
   });
 });

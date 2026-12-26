@@ -508,11 +508,14 @@ export function compileGrokPatternCached(pattern: string): CompiledGrokPattern {
       err instanceof BadDataException ? err : new BadDataException(String(err));
   }
 
-  // Insertion-ordered: drop the oldest entries to bound the cache.
-  for (const oldestKey of Array.from(compileCache.keys())) {
+  // Walk only the oldest keys needed to make room. Deleting the current
+  // entry leaves the Map iterator on course for the next oldest one.
+  const steps: number = grokStepsOf(result);
+
+  for (const oldestKey of compileCache.keys()) {
     if (
       compileCache.size < MAX_CACHED_GROK_PATTERNS &&
-      cachedGrokSteps + grokStepsOf(result) <= MAX_CACHED_GROK_STEPS
+      cachedGrokSteps + steps <= MAX_CACHED_GROK_STEPS
     ) {
       break;
     }
@@ -522,7 +525,7 @@ export function compileGrokPatternCached(pattern: string): CompiledGrokPattern {
   }
 
   compileCache.set(pattern, result);
-  cachedGrokSteps += grokStepsOf(result);
+  cachedGrokSteps += steps;
 
   if (result instanceof BadDataException) {
     throw result;
