@@ -274,31 +274,41 @@ function readQuotedValue(input: {
   start: number;
   quote: string;
 }): { value: string; end: number } {
+  const quoteCode: number = input.quote.charCodeAt(0);
   let value: string = "";
+  let chunkStart: number = input.start;
   let index: number = input.start;
 
   while (index < input.text.length) {
-    const character: string = input.text.charAt(index);
+    const code: number = input.text.charCodeAt(index);
 
-    if (character === "\\" && index + 1 < input.text.length) {
+    if (code === quoteCode) {
+      break;
+    }
+
+    if (code === 92 /* backslash */ && index + 1 < input.text.length) {
       const next: string = input.text.charAt(index + 1);
 
       if (next === input.quote || next === "\\") {
+        if (chunkStart < index) {
+          value += input.text.slice(chunkStart, index);
+        }
+
         value += next;
         index += 2;
+        chunkStart = index;
         continue;
       }
     }
 
-    if (character === input.quote) {
-      return { value: value, end: index + 1 };
-    }
-
-    value += character;
     index++;
   }
 
-  return { value: value, end: index };
+  // With no escapes the entire value is a single slice.
+  return {
+    value: value + input.text.slice(chunkStart, index),
+    end: index < input.text.length ? index + 1 : index,
+  };
 }
 
 /*
