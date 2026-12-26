@@ -3281,8 +3281,10 @@ export class Service extends ProjectReferencesService<StatusPage> {
     const monitorIdsByGroupId: Dictionary<Array<ObjectID>> =
       await MonitorGroupService.getMonitorIdsInMonitorGroups(monitorGroupIds);
 
-    // Direct listings keep their order and multiplicity. Only monitors added
-    // through groups need to be checked against everything already listed.
+    /*
+     * Direct listings keep their order and multiplicity. Only monitors added
+     * through groups need to be checked against everything already listed.
+     */
     const seen: Set<string> = new Set<string>();
     if (monitorGroupIds.length > 0) {
       for (const monitorId of monitorsOnStatusPage) {
