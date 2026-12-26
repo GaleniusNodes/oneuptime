@@ -18,7 +18,10 @@ import CloudCostViewSync, {
   isCloudCostTagViewDue,
 } from "../../../../Server/Utils/CloudCost/CloudCostViewSync";
 import logger from "../../../../Server/Utils/Logger";
-import { CloudCostViewGrouping } from "../../../../Types/Cloud/CloudCostAllocation";
+import {
+  CLOUD_COST_MAX_GROUPS_PER_VIEW,
+  CloudCostViewGrouping,
+} from "../../../../Types/Cloud/CloudCostAllocation";
 import { CloudCostRuleField } from "../../../../Types/Cloud/CloudCostRules";
 import ObjectID from "../../../../Types/ObjectID";
 import {
@@ -555,6 +558,45 @@ describe("the hourly job, between reads of the costs", () => {
     // Each read its own: no run shares them.
     expect(readsFor).toEqual([P1, P1]);
     expect(accountsQuery).not.toHaveBeenCalled();
+  });
+
+  test("automatic keys ignore case and spaces, but a failed creation leaves the key and slot available", async () => {
+    fixture.groups.set(TEAM_VIEW, [
+      groupFor(" Payments "),
+      ...Array.from(
+        { length: CLOUD_COST_MAX_GROUPS_PER_VIEW - 3 },
+        (_value: unknown, index: number) => {
+          return groupFor(`other-${index}`);
+        },
+      ),
+    ]);
+    fixture.tagValues.set(P1, [
+      "PAYMENTS",
+      "Search",
+      "SEARCH",
+      "search",
+      "Ops",
+      "beyond-limit",
+    ]);
+    const logged: SpyInstance<typeof logger.error> = jest
+      .spyOn(logger, "error")
+      .mockImplementation((() => {}) as never);
+    jest
+      .spyOn(CloudCostGroupService, "create")
+      .mockRejectedValueOnce(new Error("create failed") as never);
+
+    expect(
+      await CloudCostViewSync.makeGroupsForView(
+        new ObjectID(TEAM_VIEW),
+        RUN_AT,
+      ),
+    ).toBe(2);
+
+    expect(createdFor(TEAM_VIEW)).toEqual(["SEARCH", "Ops"]);
+    expect(String(logged.mock.calls[0]![0])).toContain(
+      `A group for Search could not be made in cost view ${TEAM_VIEW}: create failed`,
+    );
+    expect(madeAt).toEqual([{ viewId: TEAM_VIEW, at: RUN_AT }]);
   });
 
   test("a view with no room left reads nothing, as before", async () => {
