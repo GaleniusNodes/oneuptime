@@ -100,18 +100,18 @@ export default class StatusPageEpisodeIncidents {
   }): Promise<Map<string, Array<Incident>>> {
     const incidentsByEpisode: Map<string, Array<Incident>> = new Map();
 
-    const episodeIds: Array<string> = [];
-
     for (const episodeId of data.episodeIds) {
       const id: string | undefined = normalizeId(episodeId);
 
-      if (id && !episodeIds.includes(id)) {
-        episodeIds.push(id);
+      if (id && !incidentsByEpisode.has(id)) {
         incidentsByEpisode.set(id, []);
       }
     }
 
-    if (episodeIds.length === 0 || data.monitorsOnStatusPage.length === 0) {
+    if (
+      incidentsByEpisode.size === 0 ||
+      data.monitorsOnStatusPage.length === 0
+    ) {
       return incidentsByEpisode;
     }
 
@@ -127,7 +127,7 @@ export default class StatusPageEpisodeIncidents {
       : await IncidentEpisodeMemberService.findBy({
           query: {
             incidentEpisodeId: QueryHelper.any(
-              episodeIds.map((id: string): ObjectID => {
+              Array.from(incidentsByEpisode.keys(), (id: string): ObjectID => {
                 return new ObjectID(id);
               }),
             ),
@@ -144,17 +144,30 @@ export default class StatusPageEpisodeIncidents {
           },
         });
 
-    const memberIncidentIds: Array<string> = [];
-
+    // A member can appear in more than one episode, or repeatedly in the
+    // same one. Index the distinct links once, before the scoped read.
+    const episodeIdsByIncident: Map<string, Set<string>> = new Map();
     for (const member of members) {
       const incidentId: string | undefined = normalizeId(member.incidentId);
+      if (!incidentId) {
+        continue;
+      }
 
-      if (incidentId && !memberIncidentIds.includes(incidentId)) {
-        memberIncidentIds.push(incidentId);
+      let episodeIds: Set<string> | undefined =
+        episodeIdsByIncident.get(incidentId);
+      if (!episodeIds) {
+        episodeIds = new Set<string>();
+        episodeIdsByIncident.set(incidentId, episodeIds);
+      }
+      const episodeId: string | undefined = normalizeId(
+        member.incidentEpisodeId,
+      );
+      if (episodeId) {
+        episodeIds.add(episodeId);
       }
     }
 
-    if (memberIncidentIds.length === 0) {
+    if (episodeIdsByIncident.size === 0) {
       return incidentsByEpisode;
     }
 
@@ -163,7 +176,7 @@ export default class StatusPageEpisodeIncidents {
         statusPage: data.statusPage,
         query: {
           _id: QueryHelper.any(
-            memberIncidentIds.map((id: string): ObjectID => {
+            Array.from(episodeIdsByIncident.keys(), (id: string): ObjectID => {
               return new ObjectID(id);
             }),
           ),
@@ -198,38 +211,11 @@ export default class StatusPageEpisodeIncidents {
       }
     }
 
-    // Each episode's, in the order the incidents were read: newest first.
-    for (const incident of shownIncidents) {
-      const incidentId: string | undefined = normalizeId(
-        incident._id || incident.id,
-      );
-
-      if (!incidentId) {
-        continue;
-      }
-
-      for (const member of members) {
-        const episodeId: string | undefined = normalizeId(
-          member.incidentEpisodeId,
-        );
-
-        if (
-          !episodeId ||
-          normalizeId(member.incidentId) !== incidentId ||
-          !incidentsByEpisode.has(episodeId)
-        ) {
-          continue;
-        }
-
-        const listed: Array<Incident> = incidentsByEpisode.get(episodeId)!;
-
-        if (
-          !listed.some((existing: Incident): boolean => {
-            return normalizeId(existing._id || existing.id) === incidentId;
-          })
-        ) {
-          listed.push(shownById.get(incidentId)!);
-        }
+    // Map iteration keeps the scoped read's newest-first order, even when
+    // the same incident was returned twice. Never list unshown incidents.
+    for (const [incidentId, incident] of shownById) {
+      for (const episodeId of episodeIdsByIncident.get(incidentId) || []) {
+        incidentsByEpisode.get(episodeId)?.push(incident);
       }
     }
 
@@ -243,7 +229,7 @@ export default class StatusPageEpisodeIncidents {
   public static getMonitorIdsOfIncidents(
     incidents: Array<Incident>,
   ): Array<string> {
-    const monitorIds: Array<string> = [];
+    const monitorIds: Set<string> = new Set<string>();
 
     for (const incident of incidents) {
       for (const monitor of incident.monitors || []) {
@@ -251,13 +237,13 @@ export default class StatusPageEpisodeIncidents {
           monitor?._id || monitor?.id,
         );
 
-        if (monitorId && !monitorIds.includes(monitorId)) {
-          monitorIds.push(monitorId);
+        if (monitorId) {
+          monitorIds.add(monitorId);
         }
       }
     }
 
-    return monitorIds;
+    return Array.from(monitorIds);
   }
 
   /*
@@ -310,31 +296,30 @@ export default class StatusPageEpisodeIncidents {
         },
       });
 
-    const episodeIds: Array<ObjectID> = [];
+    const episodeIds: Set<string> = new Set<string>();
 
     for (const member of members) {
       const episodeId: string | undefined = normalizeId(
         member.incidentEpisodeId,
       );
 
-      if (
-        episodeId &&
-        !episodeIds.some((id: ObjectID): boolean => {
-          return id.toString() === episodeId;
-        })
-      ) {
-        episodeIds.push(new ObjectID(episodeId));
+      if (episodeId) {
+        episodeIds.add(episodeId);
       }
     }
 
-    if (episodeIds.length === 0) {
+    if (episodeIds.size === 0) {
       return [];
     }
 
     const episodes: Array<IncidentEpisode> =
       await IncidentEpisodeService.findBy({
         query: StatusPageVisibilityQuery.shownEpisodes({
-          _id: QueryHelper.any(episodeIds),
+          _id: QueryHelper.any(
+            Array.from(episodeIds, (id: string): ObjectID => {
+              return new ObjectID(id);
+            }),
+          ),
           projectId: data.projectId,
         }),
         select: {
