@@ -165,6 +165,37 @@ describe("what a function spends its time calling", () => {
     ).toEqual([["visit", 100]]);
   });
 
+  test("recursion keeps the outer call active, but a separate branch counts again", () => {
+    const tree: ProfileTreeNode = node("root", "app.ts", { total: 100 }, [
+      node("visit", "tree.ts", { total: 70 }, [
+        node("visit", "tree.ts", { total: 40 }, [
+          node("read", "io.ts", { total: 40 }),
+        ]),
+        node("next", "tree.ts", { total: 30 }, [
+          node("visit", "tree.ts", { total: 30 }),
+        ]),
+      ]),
+      node("other", "app.ts", { total: 30 }, [
+        node("visit", "tree.ts", { total: 20 }, [
+          node("read", "io.ts", { total: 20 }),
+        ]),
+        node("visit", "list.ts", { total: 10 }),
+      ]),
+    ]);
+
+    expect(
+      getTopCallees(tree).map((callee: ProfileCallee) => {
+        return [callee.functionName, callee.fileName, callee.value];
+      }),
+    ).toEqual([
+      ["visit", "tree.ts", 90],
+      ["read", "io.ts", 60],
+      ["next", "tree.ts", 30],
+      ["other", "app.ts", 30],
+      ["visit", "list.ts", 10],
+    ]);
+  });
+
   test("at most `limit` callees", () => {
     expect(getTopCallees(PARSE_ORDER_CALLEES, { limit: 2 })).toHaveLength(2);
   });
