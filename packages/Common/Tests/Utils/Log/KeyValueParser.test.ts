@@ -224,6 +224,22 @@ describe("parseKeyValuePairs - values", () => {
       d: "4",
     });
   });
+
+  it("recognizes all whitespace while keeping other controls in the value", () => {
+    expect(
+      parseKeyValuePairs(
+        "a=0\u0000x\vb=1\fc=2\u00a0d=3\u2028e=4\u3000f=5\ufeffg=6\u0085x",
+      ),
+    ).toEqual({
+      a: "0\u0000x",
+      b: "1",
+      c: "2",
+      d: "3",
+      e: "4",
+      f: "5",
+      g: "6\u0085x",
+    });
+  });
 });
 
 describe("parseKeyValuePairs - keys", () => {
@@ -451,6 +467,15 @@ describe("parseKeyValuePairs - configured delimiters", () => {
     ).toEqual({ a: "1", b: "2" });
   });
 
+  it("keeps partial separators and empty values with padded delimiters", () => {
+    expect(
+      parseKeyValuePairs("a=>one |two | b=> | c=>three |", {
+        pairDelimiter: " | ",
+        keyValueDelimiter: "=>",
+      }),
+    ).toEqual({ a: "one |two", b: "", c: "three |" });
+  });
+
   it("recovers a key behind free text when a pair delimiter is configured", () => {
     expect(
       parseKeyValuePairs("Jan 31 host app: a=1, b=2", { pairDelimiter: "," }),
@@ -568,6 +593,10 @@ describe("resolveKeyValueParserOptions", () => {
   });
 
   it("is what parseKeyValuePairs enforces too", () => {
+    expect(() => {
+      return parseKeyValuePairs("unstructured text", { keyValueDelimiter: "" });
+    }).toThrow("Key-value delimiter cannot be empty.");
+
     expect(() => {
       return parseKeyValuePairs("a=1", { pairDelimiter: "=" });
     }).toThrow(BadDataException);
