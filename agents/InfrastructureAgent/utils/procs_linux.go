@@ -73,13 +73,22 @@ func parseProcStat(content []byte) (procStat, error) {
 	if open < 0 || end < open || end+2 > len(content) {
 		return procStat{}, errors.New("malformed stat file: no command name")
 	}
-	// The fields after the name: proc(5) numbers them from 3, the state.
-	fields := strings.Fields(string(content[end+2:]))
-	if len(fields) < 24-2 {
-		return procStat{}, fmt.Errorf("malformed stat file: %d fields after the command name, want at least 22", len(fields))
+	// proc(5) numbers the fields after the name from 3 (state). Stop at
+	// 24 (rss) rather than copying and splitting the whole line for every PID.
+	var fields [24 - 2][]byte
+	n := 0
+	for value := range bytes.FieldsSeq(content[end+2:]) {
+		fields[n] = value
+		n++
+		if n == len(fields) {
+			break
+		}
+	}
+	if n < len(fields) {
+		return procStat{}, fmt.Errorf("malformed stat file: %d fields after the command name, want at least 22", n)
 	}
 	field := func(number int) string {
-		return fields[number-3]
+		return string(fields[number-3])
 	}
 
 	stat := procStat{comm: string(content[open+1 : end])}
