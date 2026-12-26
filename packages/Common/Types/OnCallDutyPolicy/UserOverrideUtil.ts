@@ -220,8 +220,10 @@ export default class UserOverrideUtil {
       return data.events;
     }
 
-    // Substitutions never chain. Only the original person's covers can
-    // split an event, in precedence order, without affecting its neighbours.
+    /*
+     * Substitutions never chain. Only the original person's covers can
+     * split an event, in precedence order, without affecting its neighbours.
+     */
     const result: Array<CalendarEvent> = [];
     for (const event of data.events) {
       const covers: Array<UserOverrideRecord> | undefined = coversByUser.get(
@@ -780,8 +782,10 @@ export default class UserOverrideUtil {
       return [event];
     }
 
-    // Disjoint Date ranges are also disjoint at second precision. Leave
-    // sub-second overlaps and serialized dates to the usual comparisons.
+    /*
+     * Disjoint Date ranges are also disjoint at second precision. Leave
+     * sub-second overlaps and serialized dates to the usual comparisons.
+     */
     if (
       override.startsAt instanceof Date &&
       override.endsAt instanceof Date &&
