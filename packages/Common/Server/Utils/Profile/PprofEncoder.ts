@@ -114,6 +114,9 @@ const PprofProfileMessage: protobuf.Type = PprofRoot.lookupType(
   "perftools.profiles.Profile",
 );
 
+// Bound the extra index even for profiles made entirely of distinct frames.
+const MAX_CACHED_FRAMES: number = 8192;
+
 export interface PprofSample {
   stacktrace: Array<string>;
   value: number;
@@ -187,6 +190,11 @@ export default class PprofEncoder {
     const functionIndex: Map<string, number> = new Map();
     const locations: Array<PprofLocation> = [];
     const locationIndex: Map<string, number> = new Map();
+    /*
+     * Samples often share most of their stack. A raw frame can reuse this
+     * export's location id without parsing the path or rebuilding its key.
+     */
+    const locationByFrame: Map<string, number> = new Map();
 
     const getOrCreateFunction: (name: string, fileName: string) => number = (
       name: string,
@@ -249,6 +257,12 @@ export default class PprofEncoder {
        * pprof consumers require.
        */
       for (const frame of sample.stacktrace) {
+        const cached: number | undefined = locationByFrame.get(frame);
+        if (cached !== undefined) {
+          locationIds.push(cached);
+          continue;
+        }
+
         const atIndex: number = frame.indexOf("@");
         let functionName: string = frame;
         let fileName: string = "";
@@ -266,9 +280,16 @@ export default class PprofEncoder {
           }
         }
 
-        locationIds.push(
-          getOrCreateLocation(functionName, fileName, lineNumber),
+        // Different spellings of a line can still name the same location.
+        const locationId: number = getOrCreateLocation(
+          functionName,
+          fileName,
+          lineNumber,
         );
+        if (locationByFrame.size < MAX_CACHED_FRAMES) {
+          locationByFrame.set(frame, locationId);
+        }
+        locationIds.push(locationId);
       }
 
       // Build labels
