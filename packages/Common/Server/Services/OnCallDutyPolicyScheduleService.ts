@@ -2696,8 +2696,10 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
     const scheduleUserIds: Array<ObjectID> = [];
     const seenUserIds: Set<string> = new Set<string>();
 
-    // The snapshot already has each layer's people in turn order, including
-    // repeated turns. Only the schedule-wide list of ids is deduplicated.
+    /*
+     * The snapshot already has each layer's people in turn order, including
+     * repeated turns. Only the schedule-wide list of ids is deduplicated.
+     */
     const usersByLayer: Map<string | undefined, Array<User>> = new Map();
     for (const row of data.layerUsers) {
       if (!row.user) {
