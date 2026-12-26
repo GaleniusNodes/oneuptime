@@ -1914,6 +1914,44 @@ describe("VMwareSnapshotScan - vCenter extras derive", () => {
     expect(extras(c)).toEqual({ datastoreCount: 1 });
   });
 
+  test("partial datastore readings count independently and keep zero totals", () => {
+    const b: Buffers = buffers();
+    feed(
+      b,
+      DATASTORE,
+      "vcenter.datastore.disk.usage",
+      datapoint({ value: 0, labels: { disk_state: "used" } }),
+    );
+    feed(
+      b,
+      { ...DC, "vcenter.datastore.name": "available-only" },
+      "vcenter.datastore.disk.usage",
+      datapoint({ value: 900, labels: { disk_state: "available" } }),
+    );
+    expect(extras(b)).toStrictEqual({
+      datastoreCount: 2,
+      datastoreUsedBytes: 0,
+    });
+
+    feed(
+      b,
+      DATASTORE,
+      "vcenter.datastore.disk.usage",
+      datapoint({ value: 0, labels: { disk_state: "available" } }),
+    );
+    feed(
+      b,
+      { ...DC, "vcenter.datastore.name": "used-only" },
+      "vcenter.datastore.disk.usage",
+      datapoint({ value: 37, labels: { disk_state: "used" } }),
+    );
+    expect(extras(b)).toStrictEqual({
+      datastoreCount: 3,
+      datastoreCapacityBytes: 0,
+      datastoreUsedBytes: 37,
+    });
+  });
+
   test("the extras shape is exactly the VMwareVCenter snapshot columns", () => {
     const b: Buffers = buffers();
     feedFullCollection(b);
