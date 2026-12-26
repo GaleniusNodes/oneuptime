@@ -193,6 +193,10 @@ const STEP_MS: number = 60 * 1000;
 
 const EXPRESSIONS: Array<string> = [
   "rate(requests_total[2m])",
+  "increase(requests_total[5m])",
+  "resets(requests_total[4m])",
+  "rate(requests_total[5m]) - rate(requests_total[2m] offset 1m)",
+  "resets(requests_total[3m:30s])",
   "sum by (job) (rate(requests_total[2m]))",
   "sum without (instance) (requests_total)",
   "avg by (zone) (memory_bytes)",
@@ -232,6 +236,83 @@ const sameValue: (a: number, b: number) => boolean = (
 };
 
 describe("a range query answers at every step what an instant query at that time answers", () => {
+  test("indexed counter windows include a drop only when both samples are inside", async () => {
+    const data: Array<TestSeries> = [
+      {
+        labels: { __name__: "counter" },
+        samples: [
+          [0, 100],
+          [1, 0],
+          [2, 1],
+          [3, 0],
+          [4, 8],
+          [5, NaN],
+          [6, 0],
+          [7, 2],
+          [8, 1],
+        ],
+      },
+    ];
+    const engine: PromQLEngine = new PromQLEngine(new MemorySource(data));
+    const query: string = "resets(counter[3s])";
+    const run: () => Promise<Array<number>> = async (): Promise<
+      Array<number>
+    > => {
+      const result: PromQLQueryResult = await engine.rangeQuery(
+        query,
+        2000,
+        8000,
+        1000,
+      );
+      return Array.from(byKey(result).get("")!.points.values());
+    };
+    expect(await run()).toEqual([1, 1, 1, 0, 0, 0, 1]);
+    // A second query with the same labels reads a new set of counter values.
+    data[0]!.samples[8] = [8, 3];
+    expect(await run()).toEqual([1, 1, 1, 0, 0, 0, 0]);
+  });
+
+  test("adds reset corrections in sample order including non-finite values", async () => {
+    const engine: PromQLEngine = new PromQLEngine(
+      new MemorySource([
+        {
+          labels: { __name__: "counter" },
+          samples: [
+            [0, 1e20],
+            [1, 0],
+            [2, 1],
+            [3, 0],
+            [4, 2],
+            [5, 0],
+            [6, 4],
+            [7, 1],
+            [8, Infinity],
+            [9, 0],
+            [10, NaN],
+          ],
+        },
+      ]),
+    );
+    for (const query of ["rate(counter[7s])", "increase(counter[7s])"]) {
+      const range: PromQLQueryResult = await engine.rangeQuery(
+        query,
+        4000,
+        10000,
+        1000,
+      );
+      for (const [timeMs, value] of byKey(range).get("")!.points) {
+        const instant: PromQLQueryResult = await engine.instantQuery(
+          query,
+          timeMs,
+        );
+        if (instant.resultType !== PromQLResultType.Vector) {
+          throw new Error("Expected an instant vector");
+        }
+        expect(value).toBe(instant.samples[0]!.value);
+      }
+    }
+  });
+
   test.each(EXPRESSIONS)("%s", async (expression: string) => {
     const engine: PromQLEngine = new PromQLEngine(new MemorySource(DATA));
     const range: Map<

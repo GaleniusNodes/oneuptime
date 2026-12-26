@@ -21,6 +21,7 @@ import {
   PromQLMatrixResultSeries,
   PromQLQueryResult,
   PromQLRangeSeries,
+  PromQLRangeSource,
   PromQLResultType,
   PromQLSample,
   PromQLSeries,
@@ -83,10 +84,9 @@ interface ResolvedEngineOptions {
   now: () => number;
 }
 
-interface LoadedSeries {
+interface LoadedSeries extends PromQLRangeSource {
   labels: PromQLLabels;
   timestampsMs: Float64Array;
-  values: Float64Array;
   // When it was marked stale (PromQLSeries.staleTimestampsMs), or null.
   staleTimestampsMs: Float64Array | null;
 }
@@ -305,6 +305,8 @@ class PromQLEvaluation {
               labels: loaded.labels,
               timestampsMs: loaded.timestampsMs.subarray(low, high),
               values: loaded.values.subarray(low, high),
+              source: loaded,
+              startIndex: low,
             });
           }
         }
@@ -1663,6 +1665,7 @@ export default class PromQLEngine {
           labels: series.labels,
           timestampsMs: toFloat64Array(series.timestampsMs),
           values: toFloat64Array(series.values),
+          counterSamplesScanned: 0,
           staleTimestampsMs:
             series.staleTimestampsMs && series.staleTimestampsMs.length > 0
               ? toFloat64Array(series.staleTimestampsMs)
