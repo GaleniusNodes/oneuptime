@@ -965,26 +965,47 @@ export function deriveProxmoxClusterSnapshotExtras(
    * A partial-by-design batch never counts itself — the flush recounts
    * from the stored inventory (proxmoxClusterCountsFromInventory).
    */
-  const countBatch: boolean = !snap?.countsFromInventory;
-  if (countBatch && snap?.sawNodeIdentity) {
-    extras.nodeCount = entries.filter((e: ProxmoxResourceBufferEntry) => {
-      return e.kind === "Node";
-    }).length;
-  }
-  if (countBatch && snap?.sawNodeUp) {
-    extras.onlineNodeCount = entries.filter((e: ProxmoxResourceBufferEntry) => {
-      return e.kind === "Node" && e.isUp === true;
-    }).length;
-  }
-  if (countBatch && snap?.sawGuestIdentity) {
-    extras.guestCount = entries.filter((e: ProxmoxResourceBufferEntry) => {
-      return e.kind === "Guest";
-    }).length;
-  }
-  if (countBatch && snap?.sawStorageIdentity) {
-    extras.storageCount = entries.filter((e: ProxmoxResourceBufferEntry) => {
-      return e.kind === "Storage";
-    }).length;
+  if (
+    snap &&
+    !snap.countsFromInventory &&
+    (snap.sawNodeIdentity ||
+      snap.sawNodeUp ||
+      snap.sawGuestIdentity ||
+      snap.sawStorageIdentity)
+  ) {
+    let nodes: number = 0;
+    let onlineNodes: number = 0;
+    let guests: number = 0;
+    let storage: number = 0;
+    for (const entry of entries) {
+      switch (entry.kind) {
+        case "Node":
+          nodes++;
+          if (entry.isUp === true) {
+            onlineNodes++;
+          }
+          break;
+        case "Guest":
+          guests++;
+          break;
+        case "Storage":
+          storage++;
+          break;
+      }
+    }
+
+    if (snap.sawNodeIdentity) {
+      extras.nodeCount = nodes;
+    }
+    if (snap.sawNodeUp) {
+      extras.onlineNodeCount = onlineNodes;
+    }
+    if (snap.sawGuestIdentity) {
+      extras.guestCount = guests;
+    }
+    if (snap.sawStorageIdentity) {
+      extras.storageCount = storage;
+    }
   }
   /*
    * WI-24: written only when the batch carried pve_not_backed_up_total
