@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: galenius-community-${{ github.ref }}
-  cancel-in-progress: true
+  # A manual retry must never interrupt a running release before ref validation.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   candidate:
