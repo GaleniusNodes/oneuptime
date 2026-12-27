@@ -7,7 +7,7 @@ import {
   ONEUPTIME_URL,
   SHIP_BATCH_SIZE,
 } from "./Config";
-import { buildShipment, Shipment } from "./Shipment";
+import { buildShipment, Shipment, ShipmentOptions } from "./Shipment";
 import { httpPostJson, HttpResult } from "./HttpClient";
 import Logger from "./Logger";
 import RetryAfter from "./RetryAfter";
@@ -106,13 +106,7 @@ export class Shipper {
   public async ship(
     rows: Array<KubernetesCostAllocationIngestRow>,
     costEngine?: KubernetesCostEngineInfo | undefined,
-    options?: {
-      /*
-       * A later reading of a window shipped before (#9969): the server
-       * brings what it holds in line with it rather than skip the window.
-       */
-      correction?: boolean | undefined;
-    },
+    options?: ShipmentOptions,
   ): Promise<void> {
     /*
      * Every chunk carries the same shipment id and its own index. The server
@@ -122,7 +116,10 @@ export class Shipper {
      * window holds exactly the rows it held the first time.
      */
     const correction: boolean = options?.correction === true;
-    const shipment: Shipment = buildShipment(rows, { correction });
+    const shipment: Shipment = buildShipment(rows, {
+      correction,
+      prepared: options?.prepared,
+    });
 
     for (let i: number = 0; i < shipment.rows.length; i += SHIP_BATCH_SIZE) {
       const chunk: Array<KubernetesCostAllocationIngestRow> =
