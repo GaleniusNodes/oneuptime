@@ -142,6 +142,7 @@ jobs:
           cargo clippy --locked "${packages[@]}" -p ou-db-pg --all-targets -- -D warnings
 
   images:
+    needs: [frontend, helm, rust]
     if: github.event_name == 'pull_request'
     runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 150
