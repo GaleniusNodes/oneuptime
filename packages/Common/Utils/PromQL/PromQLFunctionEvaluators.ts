@@ -11,6 +11,7 @@ import {
 import {
   PromQLEvalValue,
   PromQLRangeSeries,
+  PromQLRangeSource,
   PromQLSample,
 } from "./PromQLEngineTypes";
 import PromQLError, { PromQLErrorType } from "./PromQLError";
@@ -24,6 +25,7 @@ import {
   kahanResult,
   linearRegression,
   promQLQuantile,
+  upperBound,
 } from "./PromQLMath";
 import { sortPromQLByLabels } from "./PromQLLabelOrder";
 import { matchesEmptyValue } from "./PromQLParser";
@@ -196,6 +198,65 @@ const SIMPLE_FUNCTIONS: ReadonlyMap<string, MathFunction> = lookupTable({
 });
 
 /*
+ * Count resets, or add back the value before each reset for rate/increase.
+ * A single window can just scan its samples. Once overlapping windows cost
+ * more than scanning the loaded series, index the drops once. Store their
+ * positions so even floating-point additions happen in the original order.
+ */
+const counterResets: (series: PromQLRangeSeries, change?: number) => number = (
+  series: PromQLRangeSeries,
+  change?: number,
+): number => {
+  const source: PromQLRangeSource | undefined = series.source;
+  const count: number = series.values.length;
+  let result: number = change ?? 0;
+
+  if (source && !source.resetIndices) {
+    source.counterSamplesScanned += count;
+    if (source.counterSamplesScanned > source.values.length) {
+      const indices: Array<number> = [];
+      for (let index: number = 1; index < source.values.length; index++) {
+        if (source.values[index]! < source.values[index - 1]!) {
+          indices.push(index);
+        }
+      }
+      source.resetIndices = indices;
+    }
+  }
+
+  if (source?.resetIndices && series.startIndex !== undefined) {
+    const indices: Array<number> = source.resetIndices;
+    if (indices.length === 0) {
+      return result;
+    }
+
+    /*
+     * Both sides of a reset must be in the window. A drop onto the
+     * window's first sample does not count.
+     */
+    const first: number = upperBound(indices, series.startIndex);
+    const end: number = upperBound(indices, series.startIndex + count - 1);
+    if (change === undefined) {
+      return end - first;
+    }
+
+    for (let index: number = first; index < end; index++) {
+      result += source.values[indices[index]! - 1]!;
+    }
+    return result;
+  }
+
+  for (let index: number = 1; index < count; index++) {
+    const previous: number = series.values[index - 1]!;
+    if (series.values[index]! < previous) {
+      result += change === undefined ? 1 : previous;
+    }
+  }
+
+  return result;
+};
+
+/*
  * rate(), increase() and delta(): the change across the range, extrapolated
  * to the range's edges the way Prometheus extrapolates it, with counter
  * resets added back for the counter functions.
@@ -223,17 +284,7 @@ const extrapolatedRate: (
   let result: number = series.values[count - 1]! - firstValue;
 
   if (isCounter) {
-    let previous: number = firstValue;
-
-    for (let index: number = 1; index < count; index++) {
-      const current: number = series.values[index]!;
-
-      if (current < previous) {
-        result += previous;
-      }
-
-      previous = current;
-    }
+    result = counterResets(series, result);
   }
 
   let durationToStart: number = (firstTimestamp - range.rangeStartMs) / 1000;
@@ -425,15 +476,7 @@ const OVER_TIME: ReadonlyMap<string, OverTimeFunction> = lookupTable({
     return changes;
   },
   resets: (series: PromQLRangeSeries): number => {
-    let resets: number = 0;
-
-    for (let index: number = 1; index < series.values.length; index++) {
-      if (series.values[index]! < series.values[index - 1]!) {
-        resets++;
-      }
-    }
-
-    return resets;
+    return counterResets(series);
   },
   deriv: (series: PromQLRangeSeries): number | undefined => {
     if (series.values.length < 2) {

@@ -56,10 +56,20 @@ export interface PromQLSample {
   timestampMs: number;
 }
 
+// Shared by windows of one loaded series, only for this evaluation.
+export interface PromQLRangeSource {
+  values: Float64Array;
+  counterSamplesScanned: number;
+  resetIndices?: Array<number>;
+}
+
 export interface PromQLRangeSeries {
   labels: PromQLLabels;
   timestampsMs: ArrayLike<number>;
   values: ArrayLike<number>;
+  // Selectors are views into the loaded series. Subqueries own their samples.
+  source?: PromQLRangeSource;
+  startIndex?: number;
 }
 
 export type PromQLEvalValue =
