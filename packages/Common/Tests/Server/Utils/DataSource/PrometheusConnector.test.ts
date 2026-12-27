@@ -559,6 +559,26 @@ describe("parseInstantQueryResult", () => {
     expect(result.truncated).toBe(true);
   });
 
+  test("deduplicates label columns across samples and keeps their discovery order", () => {
+    const result: DataSourceTableResult = parseInstantQueryResult(
+      successBody("vector", [
+        { metric: { zone: "a", job: "one" }, value: [1767225600, "2"] },
+        { metric: { job: "two", host: "b" }, value: [1767225601, "4"] },
+        { metric: { ignored: "x" }, value: [1767225602, "5"] },
+      ]),
+      { maxRows: 2 },
+    );
+    expect(
+      result.columns.map((column: { key: string }): string => {
+        return column.key;
+      }),
+    ).toEqual(["zone", "job", "host", "value", "timestamp"]);
+    expect(result.rows[0]!["host"]).toBeNull();
+    expect(result.rows[1]!["zone"]).toBeNull();
+    expect(result.rows[1]!["job"]).toBe("two");
+    expect(result.truncated).toBe(true);
+  });
+
   test("returns an empty table for an empty vector", () => {
     const result: DataSourceTableResult = parseInstantQueryResult(
       successBody("vector", []),

@@ -383,7 +383,7 @@ export function parseInstantQueryResult(
     truncated = true;
   }
 
-  const labelColumnNames: Array<string> = [];
+  const labelKeys: Set<string> = new Set();
   const parsedRows: Array<InstantRow> = [];
 
   for (const rawEntry of entries) {
@@ -421,9 +421,7 @@ export function parseInstantQueryResult(
     if (metricRecord) {
       for (const key of Object.keys(metricRecord)) {
         labels[key] = String(metricRecord[key]);
-        if (!labelColumnNames.includes(key)) {
-          labelColumnNames.push(key);
-        }
+        labelKeys.add(key);
       }
     }
 
@@ -438,6 +436,7 @@ export function parseInstantQueryResult(
     return { columns: [], rows: [], truncated: truncated };
   }
 
+  const labelColumnNames: Array<string> = Array.from(labelKeys);
   const columns: Array<DataSourceTableColumn> = [
     ...labelColumnNames.map((name: string) => {
       return {
