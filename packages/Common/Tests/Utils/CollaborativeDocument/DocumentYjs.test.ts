@@ -357,6 +357,27 @@ describe("mergeMarkdownIntoYFragment", () => {
 });
 
 describe("getMentionedIds", () => {
+  test("a repeated mention with different case and spacing names one recipient", () => {
+    const id: string = "ab123456-1111-4111-be99-123456789012";
+    expect(
+      getMentionedIds(
+        createDocument([
+          {
+            type: DocumentNodeType.Paragraph,
+            content: [" " + id.toUpperCase() + " ", id, id].map(
+              (value: string): DocumentNode => {
+                return {
+                  type: DocumentNodeType.Mention,
+                  attrs: { id: value, label: "Team member" },
+                };
+              },
+            ),
+          },
+        ]),
+      ),
+    ).toEqual([id]);
+  });
+
   test("each person once, in order, ids that are no ids left out", () => {
     const alice: string = "6f1e8f8e-2f1a-4e43-9c55-8d2f7c3c0a11";
     const bob: string = "7a2e8f8e-2f1a-4e43-9c55-8d2f7c3c0a22";
