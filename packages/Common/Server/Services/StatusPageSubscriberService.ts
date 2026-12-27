@@ -1797,42 +1797,48 @@ export class Service extends ProjectReferencesService<Model> {
       },
     );
 
-    const statusPageIds: Array<string> = [];
+    const statusPageIds: Set<string> = new Set();
 
     for (const subscriber of subscribers) {
       const statusPageId: string | undefined =
         subscriber.statusPageId?.toString();
 
-      if (statusPageId && !statusPageIds.includes(statusPageId)) {
-        statusPageIds.push(statusPageId);
+      if (statusPageId) {
+        statusPageIds.add(statusPageId);
       }
     }
 
-    if (statusPageIds.length === 0) {
+    if (statusPageIds.size === 0) {
       return;
     }
 
     const statusPages: Array<StatusPage> = await StatusPageService.findBy({
       query: {
-        _id: QueryHelper.any(statusPageIds),
+        _id: QueryHelper.any(Array.from(statusPageIds)),
       },
       select: {
         _id: true,
         limitSubscribersToPrivateUsers: true,
         allowedSubscriberEmailDomains: true,
       },
-      limit: statusPageIds.length,
+      limit: statusPageIds.size,
       skip: 0,
       props: {
         isRoot: true,
       },
     });
 
+    const pagesById: Map<string | undefined, StatusPage> = new Map();
+    for (const page of statusPages) {
+      const id: string | undefined = page._id?.toString();
+      if (!pagesById.has(id)) {
+        pagesById.set(id, page);
+      }
+    }
+
     for (const subscriber of subscribers) {
-      const statusPage: StatusPage | undefined = statusPages.find(
-        (page: StatusPage): boolean => {
-          return page._id?.toString() === subscriber.statusPageId?.toString();
-        },
+      const statusPage: StatusPage | undefined = pagesById.get(
+        subscriber.statusPageId?.toString(),
       );
 
       if (!statusPage) {
