@@ -28,6 +28,7 @@ import {
 } from "../../../Server/Utils/Express";
 import Response from "../../../Server/Utils/Response";
 import { INCIDENT_SCOPE_COLUMNS } from "../../../Server/Utils/StatusPage/IncidentStatusPageScope";
+import StatusPageEpisodeIncidents from "../../../Server/Utils/StatusPage/StatusPageEpisodeIncidents";
 import SortOrder from "../../../Types/BaseDatabase/SortOrder";
 import Color from "../../../Types/Color";
 import Dictionary from "../../../Types/Dictionary";
@@ -1033,6 +1034,53 @@ describe("StatusPageAPI groups incidents by episode on the pages that ask for it
   afterEach(() => {
     jest.restoreAllMocks();
     StatusPageAPI.clearOverviewResponseCache();
+  });
+
+  it("indexes repeated and shared episode memberships in shown incident order", async () => {
+    const shared: IncidentEpisodeMember = new IncidentEpisodeMember();
+    shared.incidentId = new ObjectID(OUTAGE_DATABASE.toUpperCase());
+    shared.incidentEpisodeId = new ObjectID(EPISODE_MIXED.toUpperCase());
+
+    const byEpisode: Map<
+      string,
+      Array<Incident>
+    > = await StatusPageEpisodeIncidents.getShownIncidentsByEpisode({
+      statusPage: { _id: GROUPED_PAGE, onlyShowScopedIncidents: false },
+      projectId: PROJECT_ID,
+      episodeIds: [
+        EPISODE_MIXED,
+        EPISODE_OUTAGE,
+        EPISODE_MIXED.toUpperCase(),
+        EPISODE_HIDDEN_ONLY,
+      ],
+      monitorsOnStatusPage: PAGE_MONITORS.map((id: string) => {
+        return new ObjectID(id);
+      }),
+      preloadedMembers: [shared, ...members(), shared],
+    });
+
+    expect(IncidentEpisodeMemberService.findBy).not.toHaveBeenCalled();
+    expect(Array.from(byEpisode.keys())).toEqual([
+      EPISODE_MIXED,
+      EPISODE_OUTAGE,
+      EPISODE_HIDDEN_ONLY,
+    ]);
+    expect(idsOf(byEpisode.get(EPISODE_MIXED))).toEqual([
+      MIX_SHOWN,
+      OUTAGE_DATABASE,
+    ]);
+    expect(idsOf(byEpisode.get(EPISODE_OUTAGE))).toEqual([
+      OUTAGE_DATABASE,
+      OUTAGE_API,
+      OUTAGE_WEBSITE,
+    ]);
+    expect(byEpisode.get(EPISODE_HIDDEN_ONLY)).toEqual([]);
+    expect(
+      StatusPageEpisodeIncidents.getMonitorIdsOfIncidents([
+        ...byEpisode.get(EPISODE_MIXED)!,
+        ...byEpisode.get(EPISODE_OUTAGE)!,
+      ]),
+    ).toEqual([DATABASE_MONITOR, API_MONITOR, STOREFRONT_MONITOR]);
   });
 
   describe("each answer names the page's mode", () => {
