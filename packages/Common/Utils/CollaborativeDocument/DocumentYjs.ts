@@ -786,7 +786,7 @@ export const createYDocFromState: (
 export const getMentionedIds: (document: DocumentNode) => Array<string> = (
   document: DocumentNode,
 ): Array<string> => {
-  const ids: Array<string> = [];
+  const ids: Set<string> = new Set();
 
   walkDocument(document, (node: DocumentNode): void => {
     if (node.type !== DocumentNodeType.Mention) {
@@ -801,10 +801,8 @@ export const getMentionedIds: (document: DocumentNode) => Array<string> = (
 
     const normalized: string = id.trim().toLowerCase();
 
-    if (!ids.includes(normalized)) {
-      ids.push(normalized);
-    }
+    ids.add(normalized);
   });
 
-  return ids;
+  return Array.from(ids);
 };
