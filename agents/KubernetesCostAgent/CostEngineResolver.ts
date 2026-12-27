@@ -114,6 +114,27 @@ const MAX_COLLECTION_WAIT_MS: number = 3 * 60 * 60 * 1000;
 const COLLECTION_TOLERANCE_MS: number = 60 * 1000;
 
 /*
+ * Most containers report the same timestamps for the whole hour. Keep just
+ * the last value of each field during a scan, even on a cluster where every
+ * pod started at a different time.
+ */
+type ReadTime = (value: string | undefined) => number;
+
+function timeReader(): ReadTime {
+  let previous: string | undefined;
+  let time: number = NaN;
+
+  return (value: string | undefined): number => {
+    if (value !== previous) {
+      previous = value;
+      time = value ? Date.parse(value) : NaN;
+    }
+
+    return time;
+  };
+}
+
+/*
  * How far a window's allocations reach: the latest end any row has (each
  * row's own `end`, not the `window` it was asked for), or null when no row
  * says.
@@ -122,9 +143,10 @@ export const latestAllocationEnd: (
   allocations: Array<EngineAllocation>,
 ) => number | null = (allocations: Array<EngineAllocation>): number | null => {
   let latest: number | null = null;
+  const readEnd: ReadTime = timeReader();
 
   for (const allocation of allocations) {
-    const end: number = Date.parse(allocation.end || "");
+    const end: number = readEnd(allocation.end);
 
     if (Number.isFinite(end) && (latest === null || end > latest)) {
       latest = end;
@@ -168,28 +190,47 @@ export const readingCoversWindow: (data: {
     return "the engine has nothing for the window: it may no longer hold it by the hour";
   }
 
-  for (const allocation of data.allocations) {
-    for (const [from, to] of [
-      [allocation.window?.start, allocation.window?.end],
-      [allocation.start, allocation.end],
-    ]) {
-      const fromMs: number = Date.parse(from || "");
-      const toMs: number = Date.parse(to || "");
+  const readWindowStart: ReadTime = timeReader();
+  const readWindowEnd: ReadTime = timeReader();
+  const readStart: ReadTime = timeReader();
+  const readEnd: ReadTime = timeReader();
+  let collected: number | null = null;
 
-      if (
-        (Number.isFinite(fromMs) &&
-          fromMs < startMs - COLLECTION_TOLERANCE_MS) ||
-        (Number.isFinite(toMs) && toMs > endMs + COLLECTION_TOLERANCE_MS)
-      ) {
-        return `the engine answered for ${describeWindow(
-          Number.isFinite(fromMs) ? fromMs : startMs,
-          Number.isFinite(toMs) ? toMs : endMs,
-        )}, wider than the window`;
-      }
+  function widerWindow(fromMs: number, toMs: number): string | null {
+    if (
+      fromMs < startMs - COLLECTION_TOLERANCE_MS ||
+      toMs > endMs + COLLECTION_TOLERANCE_MS
+    ) {
+      return `the engine answered for ${describeWindow(
+        Number.isFinite(fromMs) ? fromMs : startMs,
+        Number.isFinite(toMs) ? toMs : endMs,
+      )}, wider than the window`;
     }
+
+    return null;
   }
 
-  const collected: number | null = latestAllocationEnd(data.allocations);
+  for (const allocation of data.allocations) {
+    const windowProblem: string | null = widerWindow(
+      readWindowStart(allocation.window?.start),
+      readWindowEnd(allocation.window?.end),
+    );
+    if (windowProblem) {
+      return windowProblem;
+    }
+
+    const start: number = readStart(allocation.start);
+    const end: number = readEnd(allocation.end);
+    const rowProblem: string | null = widerWindow(start, end);
+    if (rowProblem) {
+      return rowProblem;
+    }
+
+    // Only the allocation's own end says how far collection reached.
+    if (Number.isFinite(end) && (collected === null || end > collected)) {
+      collected = end;
+    }
+  }
 
   if (collected !== null && collected < endMs - COLLECTION_TOLERANCE_MS) {
     return `the engine's rows stop at ${new Date(collected).toISOString()}, before the window's end`;

@@ -795,6 +795,18 @@ const rowsEndingAt: (end: string) => Array<EngineAllocation> = (
   ];
 };
 
+test("the latest end ignores repeated, missing and invalid times without losing a later pod", (): void => {
+  const early: EngineAllocation = { end: "2026-11-18T11:10:00Z" };
+  const late: EngineAllocation = { end: "2026-11-18T14:00:00+02:00" };
+  const invalid: EngineAllocation = { end: "unknown" };
+
+  assert.strictEqual(latestAllocationEnd([{}, invalid, invalid]), null);
+  assert.strictEqual(
+    latestAllocationEnd([early, early, {}, invalid, late, late, early]),
+    COLLECTED.windowEnd.getTime(),
+  );
+});
+
 test("a Kubecost's hour waits until its rows reach the hour's end", async (): Promise<void> => {
   const world: World = new World();
   world.services = [KUBECOST];
@@ -1168,6 +1180,43 @@ test("a later reading is whole when it holds the window, it alone, for this clus
       clusterId: "",
     }),
     null,
+  );
+});
+
+test("repeated full windows do not hide short collection or a later outlier", (): void => {
+  const short: EngineAllocation = { ...HOUR_ROW, end: "2026-11-18T10:20:00Z" };
+  const rows: Array<EngineAllocation> = [
+    short,
+    short,
+    { ...short, end: "unknown" },
+    { window: HOUR_ROW.window },
+  ];
+  const reading: Parameters<typeof readingCoversWindow>[0] = {
+    ...WINDOW,
+    allocations: rows,
+    clusterId: "prod-eu",
+  };
+
+  assert.strictEqual(
+    readingCoversWindow(reading),
+    "the engine's rows stop at 2026-11-18T10:20:00.000Z, before the window's end",
+  );
+
+  // The minute of tolerance applies to both the window and the row itself.
+  rows.push({
+    window: { start: "2026-11-18T09:59:00Z", end: "2026-11-18T11:01:00Z" },
+    end: "2026-11-18T10:59:00Z",
+  });
+  assert.strictEqual(readingCoversWindow(reading), null);
+
+  // Report the first bad window even if the row also runs long.
+  rows.push({
+    window: { start: "2026-11-18T09:58:59Z", end: "unknown" },
+    end: "2026-11-18T11:01:01Z",
+  });
+  assert.strictEqual(
+    readingCoversWindow(reading),
+    "the engine answered for 2026-11-18T09:58:59.000Z to 2026-11-18T11:00:00.000Z, wider than the window",
   );
 });
 
