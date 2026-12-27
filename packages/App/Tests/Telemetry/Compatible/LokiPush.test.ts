@@ -120,6 +120,65 @@ describe("LokiPush - JSON", () => {
     });
   });
 
+  test("overrides keep label order and stay local to each entry", () => {
+    const streams: Array<LokiStream> = [
+      {
+        labels: [
+          ["level", "info"],
+          ["app", "first"],
+          ["trace_id", "abc"],
+          ["app", "shop"],
+          ["", "ignored"],
+        ],
+        entries: [
+          {
+            timeUnixNano: "",
+            line: "first",
+            structuredMetadata: [
+              ["user", "old"],
+              ["app", ""],
+              ["level", "warn"],
+              ["user", "new"],
+              ["", "ignored"],
+              ["span_id", "1234"],
+            ],
+          },
+          { timeUnixNano: "", line: "second", structuredMetadata: [] },
+          { timeUnixNano: "", line: "third", structuredMetadata: [] },
+        ],
+      },
+    ];
+    const records: Array<FlatRecord> = recordsOf(LokiPush.toOtlp(streams));
+    expect(records[0]!.record["attributes"]).toEqual([
+      { key: "level", value: { stringValue: "warn" } },
+      { key: "app", value: { stringValue: "" } },
+      { key: "trace_id", value: { stringValue: "abc" } },
+      { key: "user", value: { stringValue: "new" } },
+      { key: "span_id", value: { stringValue: "1234" } },
+    ]);
+    expect(records[0]!.record).toMatchObject({
+      severityNumber: 13,
+      spanId: "0000000000001234",
+    });
+    expect(records[0]!.record).not.toHaveProperty("traceId");
+    expect(records[1]!.attributes).toEqual({
+      level: "info",
+      app: "shop",
+      trace_id: "abc",
+    });
+    expect(records[1]!.record["severityNumber"]).toBe(9);
+    expect(records[1]!.record).not.toHaveProperty("spanId");
+    expect(records[1]!.record).not.toHaveProperty("traceId");
+    const second: Array<JSONObject> = records[1]!.record[
+      "attributes"
+    ] as Array<JSONObject>;
+    const third: Array<JSONObject> = records[2]!.record[
+      "attributes"
+    ] as Array<JSONObject>;
+    expect(second).toEqual(third);
+    expect(second[0]!["value"]).not.toBe(third[0]!["value"]);
+  });
+
   test("structured metadata becomes attributes, and its trace_id and span_id the trace context", () => {
     const records: Array<FlatRecord> = recordsOf(
       translateJson({
