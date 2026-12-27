@@ -128,6 +128,21 @@ describe("StatusPageSubscriberService.shouldSendNotification - own page only", (
     ).toBe(false);
   });
 
+  test("repeated picks and event resources still require a match on the subscriber's own page", () => {
+    const own: StatusPageResource = resource(OWN_RESOURCE, PAGE_ID);
+    const other: StatusPageResource = resource(
+      OTHER_PAGE_RESOURCE,
+      OTHER_PAGE_ID,
+    );
+    const picks: StatusPageSubscriber = subscriberPicking([other, own, own]);
+    expect(isTold({ subscriber: picks, eventResources: [other, other] })).toBe(
+      false,
+    );
+    expect(
+      isTold({ subscriber: picks, eventResources: [other, own, own] }),
+    ).toBe(true);
+  });
+
   test("a subscription that also names its own page's resource is told through that one", () => {
     expect(
       isTold({
