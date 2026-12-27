@@ -10,6 +10,8 @@ import {
   parseOpenMetricsText,
 } from "../../../Utils/XcpNg/OpenMetricsText";
 import {
+  FormattedMetric,
+  XapiPoolSnapshot,
   buildXapiFormattedMetrics,
   toOpenMetricsSamples,
 } from "../../../Utils/XcpNg/XapiOpenMetrics";
@@ -17,7 +19,7 @@ import XcpNgOtlpBuilder, {
   XcpNgOtlpBuildResult,
 } from "../../../Utils/XcpNg/XcpNgOtlpBuilder";
 import { JSONArray, JSONObject } from "Common/Types/JSON";
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 
 /*
  * THE PARITY #10999 ASKS FOR: "sends the same series and inventory #10995
@@ -98,6 +100,63 @@ function xapiSamples(lab: XapiLab): Array<OpenMetricsSample> {
 }
 
 describe("XCP-ng through XAPI: the same series Xen Orchestra serves", () => {
+  it("serializes RRD labels at most once per sample and keeps ties in input order", () => {
+    const snapshot: XapiPoolSnapshot = toSnapshot(
+      buildXapiLab({
+        pool: "production",
+        scrape: 1,
+        nowSeconds: SCRAPE_SECONDS[1],
+      }),
+    );
+    const ids: Array<string> = ["z", "a", "m", "b", "a", "c", "m", "d"];
+    snapshot.rrds = [
+      {
+        hostUuid: snapshot.rrds[0]!.hostUuid,
+        text: JSON.stringify({
+          meta: {
+            legend: ids.map((id: string) => {
+              return `AVERAGE:host:${id}:loadavg`;
+            }),
+          },
+          data: [
+            {
+              t: 1,
+              values: ids.map((_id: string, index: number) => {
+                return index;
+              }),
+            },
+          ],
+        }),
+      },
+    ];
+
+    const stringify: ReturnType<typeof jest.spyOn> = jest.spyOn(
+      JSON,
+      "stringify",
+    );
+    try {
+      const loads: Array<FormattedMetric> = buildXapiFormattedMetrics(
+        snapshot,
+      ).filter((metric: FormattedMetric) => {
+        return metric.name === "xcp_host_load_average";
+      });
+      expect(
+        loads.map((metric: FormattedMetric) => {
+          return metric.value;
+        }),
+      ).toEqual([1, 4, 3, 5, 7, 2, 6, 0]);
+      for (const load of loads) {
+        expect(
+          stringify.mock.calls.filter(([value]: Array<unknown>) => {
+            return value === load.labels;
+          }).length,
+        ).toBeLessThanOrEqual(1);
+      }
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
   for (const scrape of [1, 2] as const) {
     it(`scrape ${scrape}: the Production pool read through XAPI equals what Xen Orchestra served for it`, () => {
       const lab: XapiLab = buildXapiLab({
