@@ -125,6 +125,11 @@ export interface ProfileCallee {
   value: number;
 }
 
+interface CalleeEntry {
+  callee: ProfileCallee;
+  onPath: boolean;
+}
+
 /*
  * What a function spends its time calling, heaviest first, read from its
  * callees tree: every function below it, each counted once with all the
@@ -135,44 +140,48 @@ export function getTopCallees(
   options?: { limit?: number | undefined },
 ): Array<ProfileCallee> {
   const limit: number = options?.limit ?? 8;
-  const byFunction: Map<string, ProfileCallee> = new Map();
+  const byFunction: Map<string, CalleeEntry> = new Map();
+  const calleesByFirstVisit: Array<ProfileCallee> = [];
 
-  const walk: (node: ProfileTreeNode, onPath: Set<string>) => void = (
+  const walk: (node: ProfileTreeNode) => void = (
     node: ProfileTreeNode,
-    onPath: Set<string>,
   ): void => {
     for (const child of node.children) {
       const key: string = `${child.functionName}\u0000${child.fileName}`;
-      /*
-       * A function met again lower in the same chain (recursion) is
-       * already counted with the time below its first occurrence.
-       */
-      const isRepeat: boolean = onPath.has(key);
+      let entry: CalleeEntry | undefined = byFunction.get(key);
 
-      if (!isRepeat) {
-        const existing: ProfileCallee | undefined = byFunction.get(key);
-
-        if (existing) {
-          existing.value += child.totalValue;
-        } else {
-          byFunction.set(key, {
-            functionName: child.functionName,
-            fileName: child.fileName,
-            frameType: child.frameType || "",
-            value: child.totalValue,
-          });
-        }
+      if (!entry) {
+        const callee: ProfileCallee = {
+          functionName: child.functionName,
+          fileName: child.fileName,
+          frameType: child.frameType || "",
+          value: child.totalValue,
+        };
+        entry = { callee, onPath: false };
+        byFunction.set(key, entry);
+        calleesByFirstVisit.push(callee);
+      } else if (entry.onPath) {
+        /*
+         * Recursion is already counted under the outer call. Visit the
+         * descendants without clearing the outer call's mark on return.
+         */
+        walk(child);
+        continue;
+      } else {
+        entry.callee.value += child.totalValue;
       }
 
-      const nextPath: Set<string> = new Set(onPath);
-      nextPath.add(key);
-      walk(child, nextPath);
+      if (child.children.length > 0) {
+        entry.onPath = true;
+        walk(child);
+        entry.onPath = false;
+      }
     }
   };
 
-  walk(callees, new Set<string>());
+  walk(callees);
 
-  return Array.from(byFunction.values())
+  return calleesByFirstVisit
     .sort((a: ProfileCallee, b: ProfileCallee): number => {
       return b.value - a.value;
     })
