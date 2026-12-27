@@ -1268,11 +1268,11 @@ class AlertIncidentRuleEngineServiceClass {
 
     // Alert labels: any one of the rule's is enough.
     if (rule.alertLabels && rule.alertLabels.length > 0) {
-      const alertLabelIds: Array<string> = this.getIdsOf(alert.labels);
+      const alertLabelIds: Set<string> = new Set(this.getIdsOf(alert.labels));
 
       const hasMatch: boolean = this.getIdsOf(rule.alertLabels).some(
         (id: string): boolean => {
-          return alertLabelIds.includes(id);
+          return alertLabelIds.has(id);
         },
       );
 
@@ -1303,11 +1303,13 @@ class AlertIncidentRuleEngineServiceClass {
       }
 
       if (rule.monitorLabels && rule.monitorLabels.length > 0) {
-        const monitorLabelIds: Array<string> = this.getIdsOf(monitor.labels);
+        const monitorLabelIds: Set<string> = new Set(
+          this.getIdsOf(monitor.labels),
+        );
 
         const hasMatch: boolean = this.getIdsOf(rule.monitorLabels).some(
           (id: string): boolean => {
-            return monitorLabelIds.includes(id);
+            return monitorLabelIds.has(id);
           },
         );
 
@@ -1381,7 +1383,7 @@ class AlertIncidentRuleEngineServiceClass {
       return [];
     }
 
-    const ids: Array<string> = [];
+    const ids: Set<string> = new Set();
 
     for (const item of value) {
       const record: { _id?: unknown; id?: unknown } | null =
@@ -1391,12 +1393,12 @@ class AlertIncidentRuleEngineServiceClass {
 
       const id: string = (record?._id || record?.id || "").toString();
 
-      if (id && !ids.includes(id)) {
-        ids.push(id);
+      if (id) {
+        ids.add(id);
       }
     }
 
-    return ids;
+    return Array.from(ids);
   }
 
   private toIdOnly<T extends BaseModel>(
