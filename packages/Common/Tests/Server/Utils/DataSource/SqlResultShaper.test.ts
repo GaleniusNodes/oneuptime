@@ -413,6 +413,26 @@ describe("SqlResultShaper.rowsToTable", () => {
     expect(typesByKey["empty"]).toBe(DataSourceTableColumnType.Text);
   });
 
+  test("discovers sparse columns once in first-seen order within the row limit", () => {
+    const result: DataSourceTableResult = SqlResultShaper.rowsToTable(
+      [
+        { z: null, b: 1 },
+        { b: 2, a: "x" },
+        { z: 4, a: "y" },
+        { outside: true },
+      ],
+      { maxRows: 3 },
+    );
+    expect(
+      result.columns.map((column: { key: string }): string => {
+        return column.key;
+      }),
+    ).toEqual(["z", "b", "a"]);
+    expect(result.columns[0]!.type).toBe(DataSourceTableColumnType.Number);
+    expect(result.rows[0]).toEqual({ z: null, b: 1, a: null });
+    expect(result.truncated).toBe(true);
+  });
+
   test("types bigint columns as Number", () => {
     const result: DataSourceTableResult = SqlResultShaper.rowsToTable(
       [{ big: BigInt(9) }],
