@@ -929,13 +929,20 @@ export default class CloudCostWriter {
     const summaries: Map<string, CloudAccountCostSummary> = new Map();
     const thirtyDaysBack: string = toCloudCostDay(addUtcDays(data.now, -29));
 
+    /*
+     * Seed in request order, including accounts with no costs. Append in
+     * storage order so each basis still adds up in the same order.
+     */
+    const byAccount: Map<string, Array<CloudCostSeriesPoint>> = new Map();
     for (const cloudAccountId of data.cloudAccountIds) {
-      const points: Array<CloudCostSeriesPoint> = data.points.filter(
-        (point: CloudCostSeriesPoint): boolean => {
-          return point.cloudAccountId === cloudAccountId;
-        },
-      );
+      byAccount.set(cloudAccountId, []);
+    }
 
+    for (const point of data.points) {
+      byAccount.get(point.cloudAccountId)?.push(point);
+    }
+
+    for (const [cloudAccountId, points] of byAccount) {
       // The currency most of its cost is in: an account is billed in one.
       const byCurrency: Map<string, number> = new Map();
 

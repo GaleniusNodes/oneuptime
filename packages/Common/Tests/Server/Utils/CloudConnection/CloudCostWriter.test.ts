@@ -359,6 +359,63 @@ describe("a write", () => {
 });
 
 describe("an account's summary from what is stored", () => {
+  test("interleaved accounts retain request order, empty accounts and independent currencies and bases", () => {
+    const first: string = ACCOUNT_ROW.toString();
+    const other: string = OTHER_ROW.toString();
+    const euro: CloudCostSeriesPoint = point({
+      cloudAccountId: other,
+      currency: "EUR",
+      amount: 8,
+      amortizedAmount: 6,
+      netAmount: 4,
+      amountInUsd: 10,
+      amortizedAmountInUsd: 7.5,
+      netAmountInUsd: 5,
+      tags: { team: "green" },
+    });
+    const usd: CloudCostSeriesPoint = point({
+      cloudAccountId: other,
+      currency: "USD",
+      amount: 2,
+    });
+    const credit: CloudCostSeriesPoint = point({
+      amount: -5,
+      tags: { env: "dev" },
+    });
+    const charge: CloudCostSeriesPoint = point({ amount: 5, currency: "CAD" });
+    const points: Array<CloudCostSeriesPoint> = [
+      charge,
+      euro,
+      point({ cloudAccountId: "unrequested", amount: 999 }),
+      credit,
+      usd,
+    ];
+    const summaries: Map<string, CloudAccountCostSummary> =
+      CloudCostWriter.summarizePoints({
+        points,
+        cloudAccountIds: [other, "empty", first, other],
+        now: NOW,
+      });
+
+    expect(Array.from(summaries.keys())).toEqual([other, "empty", first]);
+    expect(summaries.get(first)?.currency).toBe("CAD");
+    expect(summaries.get(other)?.currency).toBe("EUR");
+    expect(summaries.get(other)?.inUsd?.monthToDate).toBe(12);
+    for (const [account, rows] of new Map<string, Array<CloudCostSeriesPoint>>([
+      [first, [charge, credit]],
+      [other, [euro, usd]],
+      ["empty", []],
+    ])) {
+      expect(summaries.get(account)).toEqual(
+        CloudCostWriter.summarizePoints({
+          points: rows,
+          cloudAccountIds: [account],
+          now: NOW,
+        }).get(account),
+      );
+    }
+  });
+
   test("its daily totals and this month's services, in the currency most of its cost is in", () => {
     const summaries: Map<string, CloudAccountCostSummary> =
       CloudCostWriter.summarizePoints({
