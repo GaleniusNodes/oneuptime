@@ -179,7 +179,7 @@ export async function listEksClusters(
     return parseJson(answer.text);
   };
 
-  const names: Array<string> = [];
+  const names: Set<string> = new Set();
   let token: string = "";
   let complete: boolean = false;
 
@@ -193,9 +193,12 @@ export async function listEksClusters(
     );
 
     for (const name of texts(answer["clusters"])) {
-      if (!names.includes(name)) {
-        names.push(name);
-      }
+      names.add(name);
+    }
+
+    // The first extra distinct name proves the capped listing is incomplete.
+    if (names.size > AWS_EKS_MAX_CLUSTERS_PER_REGION) {
+      break;
     }
 
     const next: string = text(answer["nextToken"]);
@@ -208,13 +211,12 @@ export async function listEksClusters(
     token = next;
   }
 
-  if (names.length > AWS_EKS_MAX_CLUSTERS_PER_REGION) {
-    complete = false;
-  }
-
   const resources: Array<AwsListedResource> = [];
 
-  for (const name of names.slice(0, AWS_EKS_MAX_CLUSTERS_PER_REGION)) {
+  for (const name of Array.from(names).slice(
+    0,
+    AWS_EKS_MAX_CLUSTERS_PER_REGION,
+  )) {
     const answer: JSONObject = await send(
       `/clusters/${name}`,
       {},
