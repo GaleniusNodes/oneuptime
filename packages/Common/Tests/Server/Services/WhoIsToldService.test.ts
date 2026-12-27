@@ -1779,6 +1779,18 @@ describe("WhoIsToldService", () => {
     });
   });
 
+  test("repeated owner IDs preserve the first occurrence of each displayed name", async () => {
+    world.monitorSteps = opensIncidents(
+      incidentTemplate({
+        ownerUserIds: ids([BEN, ANA, BEN, ANA]),
+        ownerTeamIds: ids([PLATFORM_TEAM, PLATFORM_TEAM]),
+      }),
+    );
+    const event: WhoIsToldEvent = firstEvent(await resolve());
+    expect(event.owners.userNames).toEqual(["Ben Ito", "Ana Lopez"]);
+    expect(event.owners.teamNames).toEqual(["Platform"]);
+  });
+
   test("owners the criteria names are emailed instead of the project's, in the order it names them", async () => {
     world.monitorSteps = opensIncidents(
       incidentTemplate({
