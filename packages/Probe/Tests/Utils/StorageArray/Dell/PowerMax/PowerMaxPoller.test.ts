@@ -988,6 +988,36 @@ describe("PowerMaxPoller: a collection", () => {
     );
   });
 
+  test("counts a repeated alert ID once across severity lists", async () => {
+    const v4: FakeArray = v4Array();
+    v4.alerts = [
+      alert({
+        alertId: "repeated",
+        symmetrixId: ARRAY_V4,
+        severity: "CRITICAL",
+      }),
+      alert({
+        alertId: "repeated",
+        symmetrixId: ARRAY_V4,
+        severity: "WARNING",
+      }),
+      alert({
+        alertId: "distinct",
+        symmetrixId: ARRAY_V4,
+        severity: "WARNING",
+      }),
+    ];
+    const unisphere: FakeUnisphere = makeUnisphere({ arrays: [v4] });
+    const report: StorageArrayCollectionReport =
+      await poller(unisphere).poller.collect(collectionJob());
+    expect(pointsOf(resourceOf(report, ARRAY_V4), M.alertOpen)).toHaveLength(2);
+    expect(
+      unisphere.requests.filter((request: RecordedRequest): boolean => {
+        return ALERT_DETAIL_PATH.test(request.path);
+      }),
+    ).toHaveLength(2);
+  });
+
   test("an alert is read once: a later collection reads only the alerts raised since", async () => {
     const unisphere: FakeUnisphere = makeUnisphere();
     const reader: PowerMaxPoller = poller(unisphere).poller;
