@@ -1311,16 +1311,14 @@ ${code}
 
   // The text without the blank lines at its ends.
   private static trimBlankLines(text: string): string {
-    const lines: Array<string> = text.split("\n");
-
-    while (lines.length > 0 && !lines[0]!.trim()) {
-      lines.shift();
+    const first: number = text.search(/\S/);
+    if (first === -1) {
+      return "";
     }
 
-    while (lines.length > 0 && !lines[lines.length - 1]!.trim()) {
-      lines.pop();
-    }
-
-    return lines.join("\n");
+    // Only remove entire blank lines. Keep spaces on both boundary lines.
+    const start: number = text.lastIndexOf("\n", first) + 1;
+    const end: number = text.indexOf("\n", text.trimEnd().length);
+    return text.slice(start, end === -1 ? text.length : end);
   }
 }

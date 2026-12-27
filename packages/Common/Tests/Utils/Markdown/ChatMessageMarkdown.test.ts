@@ -389,6 +389,15 @@ describe("ChatMessageMarkdown.toMarkdown: a message as it read in the chat", () 
     expect(hrefsOf(html)).toEqual(["https://x.example/a%5C%60b%5C%60"]);
   });
 
+  test("trims long blank margins while preserving indentation and internal empty lines", () => {
+    const margin: string = " \t\n".repeat(20000);
+    const code: string = "  if (ok) {\n\n    run();\n  }";
+    expect(
+      markdownOf({ type: "code", text: margin + code + "\n" + margin }),
+    ).toBe(markdownOf({ type: "code", text: code }));
+    expect(markdownOf({ type: "code", text: margin })).toBe("");
+  });
+
   test("a code block is fenced, with no language, longer than any fence inside it", () => {
     const markdown: string = markdownOf({
       type: "code",
