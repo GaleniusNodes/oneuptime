@@ -265,6 +265,23 @@ describe("the owners of a file", () => {
     expect(getCodeOwnersOfPath(file, "app/main.ts")).toEqual([]);
   });
 
+  test("shared owners across sections keep their position after a rule is superseded", () => {
+    const file: CodeOwnersFile = parseCodeOwners(
+      [
+        "[First]",
+        "*.ts @retired",
+        "*.ts @core @api",
+        "[Second]",
+        "*.ts @api @cli @core",
+      ].join("\n"),
+    );
+    expect(getCodeOwnersOfPath(file, "app/index.ts")).toEqual([
+      "@core",
+      "@api",
+      "@cli",
+    ]);
+  });
+
   test("each owner once", () => {
     const file: CodeOwnersFile = parseCodeOwners(
       "/infra/ @acme/infra @acme/infra alice@acme.com",

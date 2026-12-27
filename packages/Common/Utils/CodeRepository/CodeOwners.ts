@@ -366,15 +366,13 @@ export function getCodeOwnersOfPath(
     }
   }
 
-  const owners: Array<string> = [];
+  const owners: Set<string> = new Set();
 
   for (const rule of lastBySection.values()) {
     for (const owner of rule.owners) {
-      if (!owners.includes(owner)) {
-        owners.push(owner);
-      }
+      owners.add(owner);
     }
   }
 
-  return owners;
+  return Array.from(owners);
 }
