@@ -80,6 +80,29 @@ afterEach(() => {
 });
 
 describe("IncidentService: status page names in the scope feed items", () => {
+  test("keeps the first page name and leaves deleted pages in their original positions", async () => {
+    mockDashboardLinks();
+    jest
+      .spyOn(StatusPageService, "findBy")
+      .mockResolvedValue([
+        page(PAGE_B.toUpperCase(), "First"),
+        page(PAGE_B, "Duplicate"),
+      ] as never);
+    const markdown: string = await service.getStatusPageScopeFeedMarkdown({
+      projectId,
+      incidentId,
+      change: {
+        addedStatusPageIds: [PAGE_A, PAGE_B],
+        removedStatusPageIds: [],
+        isScoped: true,
+        notificationQueued: false,
+        notificationAlreadyQueued: false,
+      },
+    });
+    expect(markdown).toContain("A deleted status page\n- [First]");
+    expect(markdown).not.toContain("Duplicate");
+  });
+
   test("the pages added and removed are listed with their names escaped", async () => {
     mockDashboardLinks();
     jest

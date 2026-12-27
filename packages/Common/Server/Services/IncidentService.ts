@@ -8233,6 +8233,14 @@ ${incidentSeverity.name}
         },
       });
 
+      const pagesById: Map<string, StatusPage> = new Map();
+      for (const page of statusPages) {
+        const id: string | undefined = page.id?.toString().toLowerCase();
+        if (id !== undefined && !pagesById.has(id)) {
+          pagesById.set(id, page);
+        }
+      }
+
       const statusPageLines: (
         ids: Array<string>,
       ) => Promise<MarkdownText> = async (
@@ -8241,11 +8249,7 @@ ${incidentSeverity.name}
         const lines: Array<MarkdownText> = [];
 
         for (const id of ids) {
-          const statusPage: StatusPage | undefined = statusPages.find(
-            (page: StatusPage) => {
-              return page.id?.toString().toLowerCase() === id;
-            },
-          );
+          const statusPage: StatusPage | undefined = pagesById.get(id);
 
           if (!statusPage) {
             // Deleted since: its name is gone with it.
