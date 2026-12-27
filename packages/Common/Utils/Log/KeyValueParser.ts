@@ -47,8 +47,8 @@ import { writeOwnValue } from "../LookupTable";
  * bounded: inputs over MAX_KEY_VALUE_INPUT_LENGTH are not parsed at all
  * (the same ceiling as grok), at most MAX_KEY_VALUE_PAIRS keys are
  * returned, a key over MAX_KEY_VALUE_KEY_LENGTH is skipped and a value
- * over MAX_KEY_VALUE_VALUE_LENGTH is truncated. The walk is a single
- * linear pass - there is no regex to backtrack.
+ * over MAX_KEY_VALUE_VALUE_LENGTH is truncated. After a quick check for
+ * the first key-value delimiter the walk is a single linear pass.
  */
 
 export const DEFAULT_KEY_VALUE_DELIMITER: string = "=";
@@ -113,8 +113,18 @@ export interface ResolvedKeyValueParserOptions {
   keyValueDelimiter: string;
 }
 
-function isWhitespace(character: string): boolean {
-  return character.length > 0 && WHITESPACE_REGEX.test(character);
+function isWhitespace(text: string, at: number): boolean {
+  /*
+   * The key and unquoted value scans ask this at every character. Only
+   * non-ASCII text needs the full JavaScript whitespace rule.
+   */
+  const code: number = text.charCodeAt(at);
+
+  return (
+    code === 32 ||
+    (code >= 9 && code <= 13) ||
+    (code > 127 && WHITESPACE_REGEX.test(text.charAt(at)))
+  );
 }
 
 function readDelimiter(input: { value: unknown; name: string }): string | null {
@@ -319,7 +329,8 @@ export function parseKeyValuePairs(
   if (
     typeof input !== "string" ||
     input.length === 0 ||
-    input.length > MAX_KEY_VALUE_INPUT_LENGTH
+    input.length > MAX_KEY_VALUE_INPUT_LENGTH ||
+    !input.includes(resolved.keyValueDelimiter)
   ) {
     return result;
   }
@@ -333,7 +344,7 @@ export function parseKeyValuePairs(
     at: number,
   ): number => {
     if (pairDelimiter === null) {
-      return isWhitespace(input.charAt(at)) ? 1 : 0;
+      return isWhitespace(input, at) ? 1 : 0;
     }
 
     return input.startsWith(pairDelimiter, at) ? pairDelimiter.length : 0;
@@ -355,7 +366,7 @@ export function parseKeyValuePairs(
         continue;
       }
 
-      if (pairDelimiter !== null && isWhitespace(input.charAt(index))) {
+      if (pairDelimiter !== null && isWhitespace(input, index)) {
         index++;
         continue;
       }
@@ -400,7 +411,7 @@ export function parseKeyValuePairs(
       while (
         index < length &&
         pairDelimiterLengthAt(index) === 0 &&
-        isWhitespace(input.charAt(index))
+        isWhitespace(input, index)
       ) {
         index++;
       }
@@ -426,8 +437,13 @@ export function parseKeyValuePairs(
     } else {
       const valueStart: number = index;
 
-      while (index < length && pairDelimiterLengthAt(index) === 0) {
-        index++;
+      if (pairDelimiter === null) {
+        while (index < length && !isWhitespace(input, index)) {
+          index++;
+        }
+      } else {
+        const next: number = input.indexOf(pairDelimiter, index);
+        index = next === -1 ? length : next;
       }
 
       value = input.slice(valueStart, index);
