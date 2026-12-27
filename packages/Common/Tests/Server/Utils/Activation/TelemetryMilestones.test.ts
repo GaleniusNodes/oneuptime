@@ -177,6 +177,27 @@ describe("TelemetryMilestones", () => {
       });
     });
 
+    test("interleaved projects keep their first position in each milestone", () => {
+      const ids: Array<string> = Array.from(
+        { length: 200 },
+        (_: unknown, index: number): string => {
+          return String(index);
+        },
+      );
+      const rows: Array<JSONObject> = [...ids, ...ids.slice().reverse()].map(
+        (projectId: string): JSONObject => {
+          return { projectId, isLlmSpan: true };
+        },
+      );
+      expect(
+        TelemetryMilestones.collect(AnalyticsTableName.Span, rows)?.projectIds,
+      ).toEqual(ids);
+      expect(
+        TelemetryMilestones.collectLlmCalls(AnalyticsTableName.Span, rows)
+          ?.projectIds,
+      ).toEqual(ids);
+    });
+
     test("leaves out a project known to have the kind, and is null when every project is known", () => {
       known.add(`${PROJECT_A}:${ActivationMilestone.FirstTracesReceived}`);
 

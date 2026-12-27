@@ -77,7 +77,7 @@ export default class TelemetryMilestones {
       }
 
       let lastProjectId: string | null = null;
-      let projectIds: Array<string> | null = null;
+      let projectIds: Set<string> | null = null;
 
       for (const row of rows) {
         const projectId: JSONValue | undefined = row?.["projectId"];
@@ -92,14 +92,13 @@ export default class TelemetryMilestones {
           continue;
         }
 
-        if (!projectIds) {
-          projectIds = [projectId];
-        } else if (!projectIds.includes(projectId)) {
-          projectIds.push(projectId);
-        }
+        projectIds ??= new Set<string>();
+        projectIds.add(projectId);
       }
 
-      return projectIds ? { milestone, projectIds } : null;
+      return projectIds
+        ? { milestone, projectIds: Array.from(projectIds) }
+        : null;
     } catch {
       return null;
     }
@@ -124,7 +123,7 @@ export default class TelemetryMilestones {
 
       const milestone: ActivationMilestone =
         ActivationMilestone.FirstLlmCallsReceived;
-      let projectIds: Array<string> | null = null;
+      let projectIds: Set<string> | null = null;
 
       for (const row of rows) {
         if (row?.["isLlmSpan"] !== true) {
@@ -135,20 +134,19 @@ export default class TelemetryMilestones {
 
         if (
           typeof projectId !== "string" ||
-          projectIds?.includes(projectId) ||
+          projectIds?.has(projectId) ||
           ProjectMilestoneService.isKnownReached(projectId, milestone)
         ) {
           continue;
         }
 
-        if (!projectIds) {
-          projectIds = [projectId];
-        } else {
-          projectIds.push(projectId);
-        }
+        projectIds ??= new Set<string>();
+        projectIds.add(projectId);
       }
 
-      return projectIds ? { milestone, projectIds } : null;
+      return projectIds
+        ? { milestone, projectIds: Array.from(projectIds) }
+        : null;
     } catch {
       return null;
     }
