@@ -1,8 +1,14 @@
+import { CaretBelowPageHeader } from "./CaretBelowPageHeader";
+import { isCaretInSight } from "./InSight";
+import { ImageUploads, ImageUploadsOptions } from "./ImageUploads";
+import { KeepCaretInPlace } from "./KeepCaretInPlace";
+import { OpenLinks } from "./OpenLinks";
+import { SizedImage } from "./SizedImage";
 import SuggestionMenuStore, {
   SuggestionCaretRect,
+  SuggestionMenuState,
 } from "./SuggestionMenuStore";
 import { COLLABORATIVE_DOCUMENT_FIELD } from "../../../Utils/CollaborativeDocument/DocumentJson";
-import { parseMarkdownImageSize } from "../../../Utils/Markdown/MarkdownImageSize";
 import IconProp from "../../../Types/Icon/IconProp";
 import {
   AnyExtension,
@@ -14,7 +20,6 @@ import {
 } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
-import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
 import { TableKit } from "@tiptap/extension-table";
@@ -22,6 +27,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Suggestion, {
+  exitSuggestion,
   SuggestionKeyDownProps,
   SuggestionOptions,
   SuggestionProps,
@@ -50,11 +56,18 @@ export type {
  *     undoes only this person's edits) in place of its history, and no
  *     trailing paragraph added by each editor on its own;
  *   - checklists, tables, inline images (a width kept in the address, as
- *     every OneUptime Markdown image keeps it);
+ *     every OneUptime Markdown image keeps it: SizedImage), pasted or
+ *     dropped in from the computer (ImageUploads);
+ *   - links, followed from the postmortem in a tab of their own with
+ *     Ctrl+click (Cmd+click on a Mac), a middle click or Alt+Enter
+ *     (OpenLinks), or from the card under the link the caret is in;
  *   - a mention of a person ("@"), and the "/" menu of blocks;
  *   - a comment's highlight (CommentMark), which marks the words a thread
  *     was left on, moves with them, and is never published;
- *   - everyone else's cursor and selection, in their colour, with their name.
+ *   - everyone else's cursor and selection, in their colour, with their name;
+ *   - the writer's own line kept where it is on the screen while others
+ *     write above it (KeepCaretInPlace), and brought into view below the
+ *     page's sticky header, not under it (CaretBelowPageHeader).
  */
 
 export interface MentionCandidate {
@@ -128,24 +141,6 @@ export const CommentMark: Mark = Mark.create({
   },
 });
 
-// An image as OneUptime's Markdown keeps it: its width in its address.
-export const SizedImage: AnyExtension = Image.extend({
-  renderHTML({ HTMLAttributes }: { HTMLAttributes: Record<string, unknown> }) {
-    const src: string = String(HTMLAttributes["src"] || "");
-    const size: { url: string; width: number | null } =
-      parseMarkdownImageSize(src);
-
-    return [
-      "img",
-      mergeAttributes(HTMLAttributes, {
-        src: size.url,
-        ...(size.width ? { width: String(size.width) } : {}),
-        loading: "lazy",
-      }),
-    ];
-  },
-}).configure({ inline: true, allowBase64: false });
-
 // Where the caret is, for the menu that opens at it.
 const caretOf: (props: SuggestionProps) => SuggestionCaretRect | null = (
   props: SuggestionProps,
@@ -159,25 +154,52 @@ const caretOf: (props: SuggestionProps) => SuggestionCaretRect | null = (
   return { left: rect.left, top: rect.top, height: rect.height };
 };
 
+// The keys of the "/" and "@" menus, by which the page puts either away.
+export const SLASH_COMMANDS_PLUGIN_KEY: PluginKey = new PluginKey(
+  "slashCommands",
+);
+export const MENTION_PLUGIN_KEY: PluginKey = new PluginKey("mention");
+
 /*
  * What TipTap's Suggestion tells as a menu opens, changes and closes, kept
- * in a store the React menu draws (SuggestionMenu).
+ * in a store the React menu draws (SuggestionMenu): the items - and that
+ * new ones are on their way, so the menu keeps those it shows (#13584) -
+ * where the caret is now, read again as the page scrolls, the editor the
+ * menu belongs to, and how to put the menu away as Escape does (#13598).
+ *
+ * A menu is drawn only while its "/" or "@" can be seen (#13602). An arrow
+ * moving through one scrolled out of sight brings them back into view, as
+ * typing does, so the pick it moves is seen as it moves.
  */
 export const createSuggestionRenderer: <T>(
   store: SuggestionMenuStore<T>,
+  pluginKey: PluginKey,
 ) => NonNullable<SuggestionOptions<T>["render"]> = <T>(
   store: SuggestionMenuStore<T>,
+  pluginKey: PluginKey,
 ): NonNullable<SuggestionOptions<T>["render"]> => {
   return () => {
     const show: (props: SuggestionProps<T>) => void = (
       props: SuggestionProps<T>,
     ): void => {
+      const editor: Editor = props.editor;
+
       store.show({
         items: props.items,
         query: props.query,
+        isLoading: Boolean(props.loading),
         caret: caretOf(props as unknown as SuggestionProps),
+        getCaret: (): SuggestionCaretRect | null => {
+          return caretOf(props as unknown as SuggestionProps);
+        },
+        owner: editor.isDestroyed ? null : editor.view.dom,
         pick: (item: T): void => {
           props.command(item);
+        },
+        dismiss: (): void => {
+          if (!editor.isDestroyed) {
+            exitSuggestion(editor.view, pluginKey);
+          }
         },
       });
     };
@@ -186,7 +208,20 @@ export const createSuggestionRenderer: <T>(
       onStart: show,
       onUpdate: show,
       onKeyDown: (props: SuggestionKeyDownProps): boolean => {
-        return store.handleKey(props.event.key);
+        const isAnswered: boolean = store.handleKey(props.event.key);
+        const key: string = props.event.key;
+
+        if (isAnswered && (key === "ArrowDown" || key === "ArrowUp")) {
+          const shown: SuggestionMenuState<T> = store.getState();
+          const caret: SuggestionCaretRect | null =
+            shown.getCaret?.() || shown.caret;
+
+          if (caret && shown.owner && !isCaretInSight(caret, shown.owner)) {
+            props.view.dispatch(props.view.state.tr.scrollIntoView());
+          }
+        }
+
+        return isAnswered;
       },
       onExit: (): void => {
         store.close();
@@ -251,7 +286,7 @@ export const SlashCommands: Extension<SlashCommandsOptions> =
         Suggestion<SlashCommandItem, SlashCommandItem>({
           editor: this.editor,
           char: "/",
-          pluginKey: new PluginKey("slashCommands"),
+          pluginKey: SLASH_COMMANDS_PLUGIN_KEY,
           allowSpaces: false,
           items: ({ query }: { query: string }): Array<SlashCommandItem> => {
             return filterSlashCommands(options.getItems(), query);
@@ -268,7 +303,10 @@ export const SlashCommands: Extension<SlashCommandsOptions> =
             editor.chain().focus().deleteRange(range).run();
             props.run(editor);
           },
-          render: createSuggestionRenderer<SlashCommandItem>(options.store),
+          render: createSuggestionRenderer<SlashCommandItem>(
+            options.store,
+            SLASH_COMMANDS_PLUGIN_KEY,
+          ),
         }),
       ];
     },
@@ -289,6 +327,8 @@ interface PageEscapeOptions {
  * those lists, which take an Escape while they are open, and true only when
  * the page used it - one Escape never does two things. The menu over
  * selected words takes its Escape before the editor hears it (SelectionMenu).
+ * A list or that menu whose words are out of sight takes none (#13602): a
+ * hidden list is put away as the Escape passes on to here (SuggestionMenu).
  */
 export const PageEscape: Extension<PageEscapeOptions> =
   Extension.create<PageEscapeOptions>({
@@ -336,6 +376,8 @@ export interface CollaborativeEditorExtensionOptions {
     | undefined;
   slashStore?: SuggestionMenuStore<SlashCommandItem> | undefined;
   getSlashItems?: (() => Array<SlashCommandItem>) | undefined;
+  // Pictures pasted or dropped in are uploaded, and what is left out is told.
+  imageUploads?: ImageUploadsOptions | undefined;
   // An Escape no part of the editor used, for the page: true when the page used it.
   onEscape?: ((event: KeyboardEvent) => boolean) | undefined;
 }
@@ -380,7 +422,7 @@ export const buildCollaborativeEditorExtensions: (
       },
       suggestion: {
         char: "@",
-        pluginKey: new PluginKey("mention"),
+        pluginKey: MENTION_PLUGIN_KEY,
         items: async ({
           query,
         }: {
@@ -420,6 +462,7 @@ export const buildCollaborativeEditorExtensions: (
           ? {
               render: createSuggestionRenderer<MentionCandidate>(
                 options.mentionStore,
+                MENTION_PLUGIN_KEY,
               ),
             }
           : {}),
@@ -453,9 +496,17 @@ export const buildCollaborativeEditorExtensions: (
     );
   }
 
+  if (options.imageUploads) {
+    extensions.push(ImageUploads.configure(options.imageUploads));
+  }
+
   if (options.onEscape) {
     extensions.push(PageEscape.configure({ onEscape: options.onEscape }));
   }
+
+  extensions.push(OpenLinks);
+  extensions.push(KeepCaretInPlace);
+  extensions.push(CaretBelowPageHeader);
 
   return extensions;
 };

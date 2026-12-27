@@ -47,6 +47,7 @@ describe("change event wire values", () => {
       "cloud",
       "cloud-health",
       "openstack",
+      "github",
     ]);
     expect(Object.values(ChangeEventStatus)).toEqual([
       "succeeded",
@@ -96,8 +97,18 @@ describe("change event wire values", () => {
       ChangeEventAttribute.CloudEventId,
       ChangeEventAttribute.CloudGrantsAccess,
       ChangeEventAttribute.CloudChangesPosture,
+      ChangeEventAttribute.CloudRemovesProtection,
       ChangeEventAttribute.CloudAccountRecordId,
       ChangeEventAttribute.MadeBy,
+      ChangeEventAttribute.IsRollback,
+      ChangeEventAttribute.PreviousCommitSha,
+      ChangeEventAttribute.ReleaseTag,
+      ChangeEventAttribute.ReleaseUrl,
+      ChangeEventAttribute.CommitCount,
+      ChangeEventAttribute.GitHubDeploymentId,
+      ChangeEventAttribute.GitHubDeploymentState,
+      ChangeEventAttribute.GitHubReleaseId,
+      ChangeEventAttribute.GitHubDeliveryId,
     ];
 
     for (const key of ownKeys) {
@@ -439,6 +450,9 @@ describe("describeChangeEventSource", () => {
     );
     expect(describeChangeEventSource(ChangeEventSource.Runbook)).toBe(
       "a runbook OneUptime ran",
+    );
+    expect(describeChangeEventSource(ChangeEventSource.GitHub)).toBe(
+      "a GitHub webhook",
     );
   });
 

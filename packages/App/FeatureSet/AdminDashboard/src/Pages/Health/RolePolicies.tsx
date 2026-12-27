@@ -108,10 +108,15 @@ const RolePoliciesConsole: FunctionComponent = (): ReactElement => {
         description={CommunityGovernanceCopy.rolesCardDescription}
       >
         <div className="space-y-4">
-          <Alert
-            type={AlertType.INFO}
-            title={CommunityGovernanceCopy.rolesExplanation}
-          />
+          {/*
+           * What applying does, said every time: a line of the card, not an
+           * info banner over it (NoAlwaysOnInfoBannersGuard).
+           */}
+          <p className="text-sm text-gray-600">
+            {translator.translateText(
+              CommunityGovernanceCopy.rolesExplanation,
+            ) || CommunityGovernanceCopy.rolesExplanation}
+          </p>
           <div className="flex flex-col gap-4 md:flex-row md:items-end">
             <GovernanceField
               title={CommunityGovernanceCopy.projectIdLabel}

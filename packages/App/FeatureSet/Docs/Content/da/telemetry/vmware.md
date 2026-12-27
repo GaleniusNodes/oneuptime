@@ -117,7 +117,7 @@ Hent collectoren, konfigurationen og enheden, og installér dem i `/opt/oneuptim
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz
@@ -447,7 +447,7 @@ Kør installationskommandoerne igen: De henter den udgivelse, denne OneUptime fa
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz
@@ -485,7 +485,7 @@ Fjern derefter brugeren `oneuptime`s tilladelse i vCenter, hvis du ikke længere
 
 ## AI-agent
 
-Agentens `docker-compose.yml` kører også **VMware-AI-agenten**, `oneuptime-vmware-ai-agent` (image `oneuptime/resource-ai-agent:release`). Mens OneUptime AI undersøger en hændelse eller advarsel på dette vCenter, kører den skrivebeskyttede `govc`-kommandoer gennem den — `govc vm.info web-01`, `govc events -n 50 /DC/vm/web-01`, `govc metric.sample -n 12 /DC/vm/web-01 cpu.usage.average` — og anvender, kun hvis du tillader det, rettelser som at tænde en VM igen. Den registrerer sig som vCenter med navnet `VMWARE_VCENTER_NAME`, ligesom collectoren, og vises på vCenters side **AI → AI-agent** i OneUptime.
+Agentens `docker-compose.yml` kører også **VMware-AI-agenten**, `oneuptime-vmware-ai-agent` (image `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`). Mens OneUptime AI undersøger en hændelse eller advarsel på dette vCenter, kører den skrivebeskyttede `govc`-kommandoer gennem den — `govc vm.info web-01`, `govc events -n 50 /DC/vm/web-01`, `govc metric.sample -n 12 /DC/vm/web-01 cpu.usage.average` — og anvender, kun hvis du tillader det, rettelser som at tænde en VM igen. Den registrerer sig som vCenter med navnet `VMWARE_VCENTER_NAME`, ligesom collectoren, og vises på vCenters side **AI → AI-agent** i OneUptime.
 
 - **AI-undersøgelser er slået til som standard.** Så snart agenten forbinder, undersøger OneUptime AI hændelser og advarsler på dette vCenter med den, og vCenters side **Oversigt** viser agentens status. For at stoppe skal du sætte `ONEUPTIME_AI_INVESTIGATION=false`, hvor agenten kører (**Skift** under **Hvad AI må gøre** på AI-agentens side viser hvordan), eller udelade agenten.
 - **vSphere-rollen er den hårde grænse.** Undersøgelser logger ind som collectorens bruger **Read-Only** (`VCENTER_USERNAME` / `VCENTER_PASSWORD`), der kan læse og intet andet. Rettelser kræver en bruger til AI-agenten selv, hvis rolle må tænde, slukke og nulstille VM'er (`VirtualMachine.Interact.PowerOn`, `PowerOff` og `Reset`), kun tildelt på de mapper, AI må rette, og angivet som `ONEUPTIME_AI_VCENTER_USERNAME` / `ONEUPTIME_AI_VCENTER_PASSWORD`.
@@ -531,7 +531,7 @@ Loggen læses som containerens, så punkterne nedenfor gælder. En tjeneste, der
 :::
 
 :::details vCenter vises som afbrudt
-Et vCenter bliver afbrudt, når OneUptime ikke har modtaget noget fra det i 15 minutter; OneUptime tjekker hvert 5. minut, og tid, hvor OneUptime selv ikke modtog data, tæller ikke med. Kontrollér, at collectoren kører, at dens logs ikke viser eksportfejl, og at en indsamling bliver færdig inden for `VCENTER_COLLECTION_INTERVAL` (se punktet om store inventarer nedenfor). vCenter bliver forbundet igen med sine næste data.
+Et vCenter bliver afbrudt, når OneUptime ikke har modtaget noget fra det i 15 minutter; OneUptime tjekker hvert 5. minut, og tid, hvor OneUptime selv ikke modtog data, tæller ikke med. Kontrollér, at collectoren kører, at dens logs ikke viser eksportfejl, og at en indsamling bliver færdig inden for `VCENTER_COLLECTION_INTERVAL` (se punktet om store inventarer nedenfor). vCenter bliver forbundet igen med sine næste data. Et vCenter, som en [sonde indsamler](/docs/telemetry/vmware-agentless) sjældnere end hvert 5. minut, bliver først afbrudt, når to indsamlinger i træk mangler.
 :::
 
 :::details x509- eller TLS-fejl

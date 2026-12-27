@@ -44,7 +44,7 @@ Press 1 to acknowledge, or 2 to escalate.
 You did not press a key, so this incident is not acknowledged. Good bye.
 ```
 
-Si pulsas una tecla que la llamada no ofrecía, como 3, # o *, la llamada dice «That key does nothing.» y vuelve a pedirte una tecla. Lo hace como mucho dos veces, tantas veces como dice las teclas cuando no pulsas ninguna; después, una tecla equivocada termina la llamada y el aviso queda sin reconocer. Las teclas 1 y 2 funcionan como siempre.
+Si pulsas una tecla que la llamada no ofrecía, como 3, # o *, la llamada dice «That key does nothing.» y vuelve a pedirte una tecla. Lo hace como mucho dos veces, tantas veces como dice las teclas cuando no pulsas ninguna; después, una tecla equivocada termina la llamada y el aviso queda sin reconocer. Las teclas 1 y 2 funcionan como siempre. Una llamada a través de tu propio [SIP Voice Gateway](/docs/self-hosted/air-gapped-sms-and-calls) también ofrece el 3, que resuelve aquello de lo que trata el aviso.
 
 La llamada nombra tu proyecto. Una llamada que no es de un proyecto, como un código de verificación, nombra OneUptime o el nombre que usa tu instalación autoalojada. Un título de más de unos 100 caracteres se corta tras una palabra completa, y OneUptime guarda el título entero. Las letras de un número como `INC-42` se dicen una a una, para que la voz nunca las lea como una palabra.
 
@@ -72,7 +72,7 @@ Haz clic en el momento de un paso, por ejemplo **De inmediato**, y elige otro, h
 Haz clic en **Guardar cambios**, que aparece en cuanto algo ha cambiado. Escribe las mismas reglas en cada tarjeta de cada pestaña: las reglas que añadirías a mano a cada tarjeta.
 :::
 
-**Prueba tus avisos**, al pie de la página, te envía un aviso de prueba a través de ellas.
+**Prueba tus avisos**, al pie de la página, te envía un aviso de prueba a través de ellas. En **Gravedad**, elige cuáles probar: las de los incidentes, los episodios de incidente, las alertas o los episodios de alerta de una gravedad.
 
 Cuando tu servidor no puede enviar ahora mismo correos, SMS ni llamadas telefónicas, un paso de ese tipo aparece marcado con **No se envía ahora mismo**, y la página dice una sola vez quién puede configurarlo.
 
@@ -97,7 +97,7 @@ Una gravedad que su proyecto archivó aparece después de las demás, marcada co
 
 ## Las reglas con las que empiezas
 
-Cada método que verificas recibe una regla en cada tarjeta de cada pestaña, enviada en cuanto te avisan. Tu correo de inicio de sesión las tiene desde el día en que te uniste, para que un aviso siempre te llegue. Verifica un número de teléfono para SMS, y cada aviso también te envía un SMS. Cuando tu proyecto tiene una secuencia predeterminada, cada método que verificas la sigue en su lugar: consulta [La secuencia predeterminada](#la-secuencia-predeterminada).
+Cada método que verificas recibe una regla en cada tarjeta de cada pestaña, enviada en cuanto te avisan. Tu correo de inicio de sesión las tiene desde el día en que te uniste, para que un aviso siempre te llegue. Verifica un número de teléfono para SMS, y cada aviso también te envía un SMS. Una gravedad que desactivaste a propósito sigue desactivada. Cuando tu proyecto tiene una secuencia predeterminada, cada método que verificas la sigue en su lugar: consulta [La secuencia predeterminada](#la-secuencia-predeterminada).
 
 Es un comienzo seguro, y normalmente demasiado. Recórtalo a lo que merece cada gravedad:
 
@@ -167,7 +167,7 @@ Una gravedad que tu proyecto añade más tarde recibe reglas en pocos minutos, h
 Un aviso que aun así no encuentra regla se envía igualmente a tus métodos verificados, y recibes un correo al respecto; consulta [Cuando ninguna regla coincide](/docs/notifications/index#cuando-ninguna-regla-coincide).
 
 :::details Desactivar una gravedad a propósito
-La API puede guardar una regla de exclusión, con `isOptOut` activado y sin método: entonces no te avisan para ese tipo de aviso y esa gravedad, y nada la sustituye. La fila muestra **Silenciado: notificaciones desactivadas para esta regla**, y eliminarla vuelve a activar los avisos. Una gravedad añadida más tarde también queda silenciada cuando todas las reglas que tienes en esa pestaña son exclusiones.
+La API puede guardar una regla de exclusión, con `isOptOut` activado y sin método: entonces no te avisan para ese tipo de aviso y esa gravedad, y nada la sustituye. La fila muestra **Silenciado: notificaciones desactivadas para esta regla**, y eliminarla vuelve a activar los avisos. Hasta que la elimines, un método que verifiques más tarde no recibe ninguna regla ahí. Una gravedad añadida más tarde también queda silenciada cuando todas las reglas que tienes en esa pestaña son exclusiones.
 :::
 
 :::details Desactivar la alternativa para todo un proyecto

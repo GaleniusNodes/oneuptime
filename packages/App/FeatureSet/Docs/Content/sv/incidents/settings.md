@@ -29,7 +29,7 @@ Fäll ut **Regler**, så får du nio sidor till: **Grupperingsregler**, **Jourre
 
 ## Incidentmallar
 
-En incidentmall är ett sparat skelett av en incident. I stället för att skriva samma titel, samma lista över monitorer och samma jourpolicy igen varje gång betalningsklustret vacklar sparar du den en gång och deklarerar från den.
+En incidentmall är ett sparat skelett av en incident. I stället för att skriva samma titel, samma lista över monitorer och samma jourpolicy igen varje gång betalningsklustret vacklar sparar du den en gång och deklarerar från den. På OneUptime Cloud kräver incidentmallar planen **Growth** eller högre.
 
 :::steps
 1. Gå till **Incidenter → Inställningar → Incidentmallar** (`/dashboard/{projectId}/incidents/settings/templates`). Kortet heter **Incidentmallar**.
@@ -118,7 +118,7 @@ Ett fält som inte finns i listan följer sina egna inställningar, som med `Def
 
 ## Anteckningsmallar
 
-Anteckningsmallar ger de som ingriper färdig text till uppdateringar om incidenten, så att en uppdatering på statussidan klockan tre på natten inte skrivs från grunden av någon som är halvsovande.
+Anteckningsmallar ger de som ingriper färdig text till uppdateringar om incidenten, så att en uppdatering på statussidan klockan tre på natten inte skrivs från grunden av någon som är halvsovande. På OneUptime Cloud kräver anteckningsmallar planen **Growth** eller högre.
 
 :::steps
 1. Gå till **Incidenter → Inställningar → Anteckningsmallar** (`/dashboard/{projectId}/incidents/settings/note-templates`). Kortet heter **Mallar för offentliga eller privata anteckningar för incidenter** — ett enda bibliotek tjänar båda sorternas anteckningar.
@@ -186,7 +186,7 @@ Incidentformulären i Slack och Microsoft Teams frågar också: deras ruta börj
 
 ## Mallar för efteranalys
 
-En mall för efteranalys är skelettet till rapporten som du tar fram efter en incident — dina rubriker, dina uppmaningar, dina återkommande frågor — så att varje genomgång i projektet följer samma form.
+En mall för efteranalys är skelettet till rapporten som du tar fram efter en incident — dina rubriker, dina uppmaningar, dina återkommande frågor — så att varje genomgång i projektet följer samma form. På OneUptime Cloud kräver mallar för efteranalys planen **Growth** eller högre.
 
 :::steps
 1. Gå till **Incidenter → Inställningar → Postmortem-mallar** (`/dashboard/{projectId}/incidents/settings/postmortem-templates`). Kortet heter **Postmortem-mallar**.
@@ -198,13 +198,13 @@ Du tillämpar en från incidenten, inte från inställningarna. Öppna en incide
 
 ## Efteranalysstatusar
 
-Varje incidents efteranalys har en av projektets efteranalysstatusar, så att **Incidenter → Efteranalyser** kan visa vilka efteranalyser som fortfarande saknas. Redigera dem under **Incidenter → Inställningar → Efteranalysstatusar** (`/dashboard/{projectId}/incidents/settings/postmortem-statuses`): ett nytt projekt har **Inte påbörjad**, **Utkast**, **Slutförd** och **Behövs inte**, och du lägger till egna, till exempel **Under granskning**, med **Skapa Efteranalysstatus**.
+Varje incidents efteranalys har en av projektets efteranalysstatusar, så att **Incidenter → Efteranalyser** kan visa vilka efteranalyser som fortfarande saknas. Redigera dem under **Incidenter → Inställningar → Efteranalysstatusar** (`/dashboard/{projectId}/incidents/settings/postmortem-statuses`): ett nytt projekt har **Inte påbörjad**, **Utkast**, **Slutförd** och **Behövs inte**, och du lägger till egna, till exempel **Under granskning**, med **Skapa Efteranalysstatus**. På OneUptime Cloud krävs planen **Growth** eller högre för att lägga till eller ändra en status.
 
 **Inte påbörjad**, **Utkast** och **Slutförd** är inbyggda: OneUptime flyttar efteranalyser till dem allteftersom de skrivs och publiceras, så de kan byta namn men inte tas bort eller arkiveras. Var en status står avgör om en efteranalys i den fortfarande saknas, vilket visas under **Räknas som**. Se [Efteranalyser](/docs/incidents/postmortems#följ-hur-långt-varje-efteranalys-har-kommit).
 
 ## Anpassade fält
 
-Med anpassade fält bär du dina egna metadata på varje incident — namnet på en intern tjänst, en referens till ett ändringsärende, en kundnivå — och ställer samma frågor varje gång en incident deklareras, som dess påverkan och när den väntas vara löst.
+Med anpassade fält bär du dina egna metadata på varje incident — namnet på en intern tjänst, en referens till ett ändringsärende, en kundnivå — och ställer samma frågor varje gång en incident deklareras, som dess påverkan och när den väntas vara löst. På OneUptime Cloud kräver anpassade fält planen **Growth** eller högre.
 
 :::steps
 1. Gå till **Incidenter → Inställningar → Anpassade fält** (`/dashboard/{projectId}/incidents/settings/custom-fields`). Sidan heter **Anpassade incidentfält** och listar fälten i deras **Ordning**, vart och ett bara med sitt **Fältnamn** och sin **Fälttyp**.
@@ -301,6 +301,8 @@ På `POST /api/incident` och vid uppdateringar av en incident är `customFields`
 }
 ```
 
+En uppdatering ersätter värdena i alla incidentens anpassade fält: varje fält som den utelämnar förlorar sitt värde, och en fil som bara det fältet hade raderas med det. Om du vill ändra ett fält och behålla de andra läser du incidentens `customFields`, ändrar ditt fält i dem och skickar alla.
+
 När en användare eller en API-nyckel skapar eller uppdaterar en incident måste varje värde som begäran sätter eller ändrar passa sitt fält, annars avvisas begäran med ett fel `400` som nämner fältet och värdet som det fick:
 
 | Fälttyp                                                            | Accepterar                                                     |
@@ -328,7 +330,7 @@ En incident som ett formulär eller ett arbetsflödes steg **Skapa Incident (en 
 
 ### Byt namn på ett fält
 
-Värden lagras under fältets namn, så ett namnbyte på ett fält måste flytta dem. När du sparar ett nytt **Fältnamn** flyttar OneUptime fältets värde till det nya namnet på varje incident och varje incidentmall i projektet, och uppdaterar de sparade vyerna av listan över incidenter som visar fältet eller filtrerar på det. Flytten startar inget arbetsflöde **Vid uppdatering: Incident**, och den ändrar inte någon incidents tid för senaste uppdatering. Fältets **Mallvariabel** förblir som den var, så anteckningsmallar, anpassade mallar för aviseringar till prenumeranter och webhook-integrationer som använder den fortsätter att fungera.
+Värden lagras under fältets namn, så ett namnbyte på ett fält måste flytta dem. När du sparar ett nytt **Fältnamn** flyttar OneUptime fältets värde till det nya namnet på varje incident och varje incidentmall i projektet, och uppdaterar de sparade vyerna av listan över incidenter som visar fältet eller filtrerar på det. Flytten startar inget arbetsflöde **Vid uppdatering: Incident**, och den ändrar inte någon incidents tid för senaste uppdatering. Fältets **Mallvariabel** förblir som den var, så anteckningsmallar, anpassade mallar för aviseringar till prenumeranter och webhook-integrationer som använder den fortsätter att fungera. De anpassade fälten på alla andra resurser byter namn på samma sätt, och ett fält som kopierar ett monitorfält fortsätter att kopiera det under det nya namnet.
 
 Två namnbyten avvisas: ett till ett namn som ett annat anpassat incidentfält redan har (jämfört utan hänsyn till versaler och gemener), och en API-begäran som skulle byta namn på flera fält på en gång. Arbetsflöden och API-klienter som läser eller skriver ett värde efter fältets gamla namn måste ändras till det nya.
 
@@ -349,7 +351,7 @@ Alternativen i ett fält **Rullgardinsmeny (enkelval)** eller **Rullgardinsmeny 
 
 När formuläret öppnas räknar det hur många incidenter som har varje värde. **Inte längre alternativ** listar varje alternativ som du tar bort och som en incident fortfarande har, och varje värde som incidenter har och som aldrig var ett alternativ (ett som skrivits via API:t, till exempel), vart och ett med hur många incidenter som har det. För vart och ett kan du behålla det som det är eller välja alternativet som de incidenterna ska ha i stället. **Ångra** lägger tillbaka ett alternativ som du tog bort av misstag.
 
-När du sparar flyttas ett alternativ med nytt namn och ett värde som du väljer ett alternativ för: på varje incident och incidentmall i projektet, i de sparade vyerna av listan över incidenter som filtrerar på dem, och i svaren som [formulärmallar](/docs/forms/building) ger för fältet. Liksom för ett fält med nytt namn startar flytten inget arbetsflöde **Vid uppdatering: Incident** och ändrar inte någon incidents tid för senaste uppdatering; misslyckas den flyttas ingenting och fältet behåller sina gamla alternativ. Arbetsflöden, API-klienter och Terraform-konfigurationer som skriver ett alternativ efter dess gamla text behöver den nya texten.
+När du sparar flyttas ett alternativ med nytt namn och ett värde som du väljer ett alternativ för: på varje incident och incidentmall i projektet, i de sparade vyerna av listan över incidenter som filtrerar på dem, och i svaren som [formulärmallar](/docs/forms/building) ger för fältet. En fråga i ett formulär som bara visas för det alternativet visas även i fortsättningen för det. Liksom för ett fält med nytt namn startar flytten inget arbetsflöde **Vid uppdatering: Incident** och ändrar inte någon incidents tid för senaste uppdatering; misslyckas den flyttas ingenting och fältet behåller sina gamla alternativ. Arbetsflöden, API-klienter och Terraform-konfigurationer som skriver ett alternativ efter dess gamla text behöver den nya texten.
 
 En incident vars värde dess fält inte längre erbjuder visar värdet, markerat som _inte längre ett alternativ_, på sin sida **Anpassade fält** och i listan över incidenter. Att redigera dess andra fält behåller det; välj ett annat alternativ för att ändra det.
 
@@ -437,7 +439,7 @@ Några alternativ som de flesta mätningar aldrig ändrar är hopfällda under *
 - **Diagramsammanfattning** är hur **Visa diagram** sammanfattar många incidenter: **Genomsnitt** som standard, eller **Median**, 90:e, 95:e eller 99:e percentilen, **Längsta** eller **Kortaste**.
 - **Visa på incidentsidor** lägger mätningen på kortet **Mätningar** på varje incidents sida (se nedan). Den är påslagen som standard; stäng av den för en mätning som du bara vill ha i ett diagram. Larm och schemalagt underhåll kallar den **Visa på larmsidor** och **Visa på sidor för underhållshändelser**.
 
-Att redigera en mätning lägger till ett reglage **Aktiverad**: stäng av det för att sluta mäta incidenter. Talen som redan har registrerats behålls.
+Att redigera en mätning lägger till ett reglage **Aktiverad**: stäng av det för att sluta mäta incidenter. Dess tal försvinner från diagrammen och från incidenternas sidor, även tidigare incidenters, tills du slår på det igen.
 
 ### Vad en mätning rapporterar
 
@@ -488,7 +490,7 @@ En incident som ingen larmades om har inget värde: **Inte startad än** medan d
 
 Varje mätning räknas ut från grunden igen varje gång datan under den ändras — en post i tillståndstidslinjen som skapas, redigeras eller tas bort, `Impact Started At`, `Declared At` eller `Postmortem Posted At` som rättas på incidenten, eller dess första utlarmning som går ut. Inget lappas stegvis, så det finns inget inaktuellt värde att laga.
 
-Fältet **Börjar den** på en post i tillståndstidslinjen kan redigeras. Bekräftades en incident klockan 09:12 men posten säger 09:29, rätta posten, så flyttar sig varje mätning som är härledd från den.
+Fältet **Börjar den** på en post i tillståndstidslinjen kan redigeras. Bekräftades en incident klockan 09:12 men posten säger 09:29, rätta posten, så flyttar sig varje mätning som är härledd från den. Posten före slutar då vid den nya tiden, som måste ligga mellan början på posten före och början på posten efter.
 
 ### Diagram, API och Terraform
 
@@ -522,7 +524,7 @@ Incidentroller är de namngivna uppgifterna som du tilldelar personer under en i
 
 Ett nytt projekt börjar med en roll, **Incidentansvarig**, personen som leder insatsen. OneUptime fyller i den åt dig: deklarerar du en incident från instrumentpanelen utan att välja någon till rollen blir du dess Incidentansvarig, och en incident som fortfarande saknar en får den första personen som ändrar dess tillstånd, om inte den personen redan har en annan roll på den. Incidentansvarig kan byta namn men inte tas bort, och innehas alltid av en person. Dess **Ta bort** är låst och säger varför.
 
-Lägg till de andra rollerna som ditt team använder, som Responder, Communications Lead eller Scribe, med **Skapa Incidentroll**. Formuläret är en sida: ett namn och en beskrivning, och sedan **Fler fält**, hopfällt, med **Tillåt flera användare**, rollens ikon och dess färg. En ny rolls färg är redan vald, en som rollerna i listan inte använder än, och ikonen är valfri, så du öppnar bara **Fler fält** för att ändra dem. En roll innehas av en person per incident om du inte slår på **Tillåt flera användare**. Projekt som skapades av tidigare versioner av OneUptime började också med Responder, Communications Lead och Observer. De behåller dem tills du tar bort dem.
+Lägg till de andra rollerna som ditt team använder, som Responder, Communications Lead eller Scribe, med **Skapa Incidentroll**. Formuläret är en sida: ett namn och en beskrivning, och sedan **Fler fält**, hopfällt, med **Tillåt flera användare**, rollens ikon och dess färg. En ny rolls färg är redan vald, en som rollerna i listan inte använder än, och ikonen är valfri, så du öppnar bara **Fler fält** för att ändra dem. En roll innehas av en person per incident om du inte slår på **Tillåt flera användare**. Så länge någon har den nekas en person till, även via API:et och i ett arbetsflöde, med namnet på den som har den: lämna i stället över den med **Tilldela på nytt**. Projekt som skapades av tidigare versioner av OneUptime började också med Responder, Communications Lead och Observer. De behåller dem tills du tar bort dem. På OneUptime Cloud krävs planen **Growth** eller högre för att lägga till eller ändra en roll.
 
 Roller är bara definitioner. Du tilldelar personer till dem per incident — deklarationsguiden frågar i sitt steg **Jour och roller**, med ett fält **Tilldela incidentroller**, och varje incident har en sida **Roller** i sin sidomeny. En monitors kriterier och en grupperingsregel för incidenter kan välja personer till dem i förväg. Vart och ett av de formulären frågar med samma kort, ett per roll: en roll med märket **Primär** är Incidentansvarig eller en annan primär roll, och en roll för en person tar bort sin väljare när den har en. På en incidents kort **Roller** erbjuder en roll för flera personer **Add More**. **Tilldela på nytt** lämnar över en roll från den som har den till någon annan i ett steg och kräver behörighet att ändra incidentens roller (**Edit Incident Member** i en anpassad roll); **Ta bort** tar bort någon från en roll och kräver **Delete Incident Member**. På en incident som din behörighet inte når, eftersom den är begränsad till vissa etiketter eller till de incidenter du äger, är de låsta och säger varför.
 
@@ -584,12 +586,13 @@ Larm och underhållshändelser har samma kort på sina sidor **Numrering**: **N�
 
 ## Reglage för länkade larm
 
-Att länka larm till en incident ändrar aldrig i sig deras tillstånd. Två projektreglage, på kortet **Länkade larm** under **Incidenter → Inställningar → Länkade larm** (`/dashboard/{projectId}/incidents/settings/linked-alerts`), låter incidenten ta med sig sina länkade larm:
+Att länka larm till en incident ändrar aldrig i sig deras tillstånd. Tre projektreglage, på kortet **Länkade larm** under **Incidenter → Inställningar → Länkade larm** (`/dashboard/{projectId}/incidents/settings/linked-alerts`), håller incidenten och dess länkade larm i takt: de två första låter incidenten ta med sig sina länkade larm, och det tredje låter larmen lösa incidenten:
 
 - **Bekräfta länkade larm när incidenten bekräftas** — att bekräfta incidenten bekräftar varje länkat larm som inte har bekräftats än, vilket stoppar jourens eskaleringar för de larmen.
 - **Lös länkade larm när incidenten löses** — att lösa incidenten löser varje länkat larm som inte har lösts än, förutom ett larm som fortfarande är länkat till en annan incident som inte är löst.
+- **Lös incidenten när alla länkade larm har lösts** — att lösa det sista olösta larmet som är länkat till en öppen incident löser också incidenten. Ett larm som är länkat till flera incidenter löser var och en av dem vars övriga länkade larm redan är lösta.
 
-Båda är påslagna i nya projekt; ett projekt som skapades innan de var påslagna som standard behåller inställningen som det hade. Vart och ett är ett reglage som sparas så snart du slår om det. Bara Projektägare och Projektadministratörer kan ändra dem; för alla andra är reglagen låsta och säger vilken behörighet de kräver. Tillstånd jämförs efter sin ordning, så egna tillstånd räknas; larm går aldrig bakåt, att öppna en incident igen öppnar inte dess larm igen, och ett larm som länkas till en incident som redan är bekräftad eller löst bringas i takt medan det länkas. Att slå på ett reglage överlåter de länkade larmens tillstånd till incidenten: den som kan ändra en incidents tillstånd, eller länka ett larm till en incident som redan är bekräftad eller löst, flyttar också larmen, utan att behöva behörighet att redigera larm. [Länkade larm](/docs/incidents/linked-alerts) har de fullständiga reglerna, även varför det att lösa ett larm vars monitor fortfarande fallerar får monitorn att öppna ett nytt.
+De två första är påslagna i nya projekt; ett projekt som skapades innan de var påslagna som standard behåller inställningen som det hade. Det tredje är avstängt tills du slår på det, eftersom att lösa en incident kan uppdatera dess statussidor och meddela deras prenumeranter. Vart och ett är ett reglage som sparas så snart du slår om det. Bara Projektägare och Projektadministratörer kan ändra dem; för alla andra är reglagen låsta och säger vilken behörighet de kräver. Tillstånd jämförs efter sin ordning, så egna tillstånd räknas; larm går aldrig bakåt, att öppna en incident igen öppnar inte dess larm igen, och ett larm som länkas till en incident som redan är bekräftad eller löst bringas i takt medan det länkas. Att slå på ett av de två första överlåter de länkade larmens tillstånd till incidenten: den som kan ändra en incidents tillstånd, eller länka ett larm till en incident som redan är bekräftad eller löst, flyttar också larmen, utan att behöva behörighet att redigera larm. Att slå på det tredje överlåter lösningen av incidenten till dess larm: den som löser det sista av dem löser incidenten, utan att behöva behörighet att ändra den. [Länkade larm](/docs/incidents/linked-alerts) har de fullständiga reglerna, även varför det att lösa ett larm vars monitor fortfarande fallerar får monitorn att öppna ett nytt.
 
 ## Medlemskap i episoder
 
@@ -679,24 +682,26 @@ En regel som en borttagning tömde innan OneUptime stängde av sådana regler l�
 
 **Incidenter → Regler → Grupperingsregler** (`/dashboard/{projectId}/incidents/settings/grouping-rules`) samlar relaterade incidenter i en episod. När en databas går ner och 20 monitorer öppnar incidenter inom fem minuter kan en regel lägga alla 20 i en episod som ditt team bekräftar och löser tillsammans. **Larm → Regler → Grupperingsregler** gör samma sak för larm.
 
-**Börja från en mall.** Ett projekt utan grupperingsregler ser fem färdiga regler i stället för den tomma listan; när det finns regler öppnar **Skapa från mall** på kortet samma fem. **Lägg till regel** sparar en med ett enda klick — aktiverad, sist i listan och gällande för varje ny incident. Redigera den sedan som vilken annan regel som helst.
+**Börja från en mall.** Ett projekt utan grupperingsregler ser sju färdiga regler i stället för den tomma listan; när det finns regler öppnar **Skapa från mall** på kortet samma sju. **Lägg till regel** sparar en med ett enda klick — aktiverad, sist i listan och gällande för varje ny incident. Redigera den sedan som vilken annan regel som helst.
 
 | Mall                                                 | Grupperar                                                  | Tidsfönster |
 | ---------------------------------------------------- | ---------------------------------------------------------- | ----------- |
 | **Gruppera incidenter från samma monitor**        | En episod per monitor                                      | 30 minuter  |
+| **Gruppera incidenter på samma påverkade resurs** | En episod per påverkad resurs, även från olika monitorer | 30 minuter  |
 | **Gruppera incidenter som sker samtidigt**           | En gemensam episod, oavsett monitor                        | 10 minuter  |
 | **Gruppera incidenter i anslutna tjänster** | En episod för tjänster som anropar varandra på tjänstekartan | 30 minuter  |
 | **Gruppera incidenter efter allvarlighetsgrad**      | En episod per allvarlighetsgrad                            | 30 minuter  |
 | **Gruppera upprepningar av samma incident**          | En episod per incidenttitel, siffror och versaler ignoreras | 1 timme    |
+| **Samla fladdrande incidenter** | En episod per monitor med 10 minuters lösningsfördröjning och 30 minuters återöppningsfönster | 30 minuter |
 
 **Eller svara på två frågor.** **Skapa anpassad regel**, eller kortets skapandeknapp, öppnar ett formulär som redan börjar som en fungerande regel:
 
-- **Gruppering** — **Gruppera incidenter efter**: **Monitor**, **Allt tillsammans**, **Anslutna tjänster**, **Allvarlighetsgrad**, **Titel** eller **Anpassad**. Anpassad lägger till ett steg **Gruppera efter** med de sex reglagen bakom svaren (monitor, allvarlighetsgrad, incidenttitel, incidentetiketter, monitoretiketter och anslutna tjänster; etiketter grupperar efter sin exakta uppsättning). **Gruppera bara incidenter som kommer tätt efter varandra** är påslaget som standard: en incident går bara in i en episod om den kommer inom tidsfönstret från episodens föregående incident. Avstängt fortsätter matchande incidenter att gå in i den öppna episoden tills den är löst. **Namn** följer svaret tills du skriver ditt eget, och **Aktiverad** är påslaget.
+- **Gruppering** — **Gruppera incidenter efter**: **Monitor**, **Berörd resurs**, **Allt tillsammans**, **Anslutna tjänster**, **Allvarlighetsgrad**, **Titel** eller **Anpassad**. Anpassad lägger till ett steg **Gruppera efter** med de sju reglagen bakom svaren: **Gruppera efter övervakning**, **Gruppera efter incidentallvarlighetsgrad**, **Gruppera efter incidenttitel**, **Gruppera efter incidentetiketter**, **Gruppera efter övervakningsetiketter**, **Gruppera efter anslutna tjänster** och **Gruppera efter påverkad resurs**. Etiketter grupperar efter sin exakta uppsättning. **Gruppera bara incidenter som kommer tätt efter varandra** är påslaget som standard: en incident går bara in i en episod om den kommer inom tidsfönstret från episodens föregående incident. Avstängt fortsätter matchande incidenter att gå in i den öppna episoden tills den är löst. **Namn** följer svaret tills du skriver ditt eget, och **Aktiverad** är påslaget.
 - **Vilka incidenter** — **Alla incidenter**, som en ny regel börjar på, grupperar varje ny incident. **Endast incidenter som uppfyller villkoren** öppnar villkoren som snävar in regeln.
 
 Allt annat som en regel kan göra är hopfällt under **Fler fält**, i slutet av steget **Gruppering**, i tre grupper: **Jour och ägarskap** (jourpolicyerna som ska köras när regeln öppnar en episod, **Episodägare** och episodens rolltilldelningar), **Episodens livscykel** (vänta på fler incidenter innan en episod öppnas — ett reglage med ett antal — sedan öppna nyligen lösta episoder igen, vänta innan en episod löses, och lös tysta episoder — vart och ett ett reglage med sina minuter) och **Detaljer** (regelns beskrivning, mallarna för episodens titel och beskrivning, visning av episoder på statussidor och episodens etiketter). Hopfällt nämner rubriken vad det innehåller, och varje inställning som en regel använder säger vad den är satt till — "Jourpolicyer: 2", "Återöppna nyligen lösta episoder: 30 minuter" — så att redigera en regel aldrig döljer vad den gör. Att öppna det lägger inte till något steg: **Skapa grupperingsregel för incidenter** finns på **Vilka incidenter**, det sista steget. Formuläret för larm har inga inställningar för statussidor eller episodroller.
 
-Att öppna nyligen lösta episoder igen är det enda sättet för en episod att flytta sig tillbaka uppåt i sin lista över tillstånd. När en matchande incident kommer inom det antal minuter som inställningen anger, flyttar OneUptime tillbaka den lösta episoden till ditt skapandetillstånd och lägger till incidenten i den. Ingen annan kan det: En tillståndsändring för en episod är bunden av ordningen på dina incidenttillstånd precis som en incidents är, oavsett om den kommer från instrumentpanelen, Slack, Microsoft Teams, API:et eller Terraform (se [Ordningen är en verklig begränsning](/docs/incidents/states-and-severities#ordningen-är-en-verklig-begränsning-inte-en-visningspreferens)). Återöppnandet flyttar inte heller tillbaka episodens incidenter: De som redan är lösta förblir lösta. Grupperingsregler för larm öppnar larmepisoder igen på samma sätt.
+Att öppna nyligen lösta episoder igen är det enda sättet för en episod att flytta sig tillbaka uppåt i sin lista över tillstånd. När en matchande incident kommer inom det antal minuter som inställningen anger, flyttar OneUptime tillbaka den lösta episoden till ditt skapandetillstånd och lägger till incidenten i den. Ingen annan kan det: En tillståndsändring för en episod är bunden av ordningen på dina incidenttillstånd precis som en incidents är, oavsett om den kommer från instrumentpanelen, Slack, Microsoft Teams, API:et eller Terraform (se [Ordningen är en verklig begränsning](/docs/incidents/states-and-severities#ordningen-är-en-verklig-begränsning-inte-en-visningspreferens)). Återöppnandet flyttar inte heller tillbaka episodens incidenter: De som redan är lösta förblir lösta. Grupperingsregler för larm öppnar larmepisoder igen på samma sätt. En episod som öppnas igen kör sina jourpolicyer på nytt, precis som en ny.
 
 **Incidenter som en regel lägger till meddelas tillsammans.** De incidenter som en grupperingsregel lägger till i en episod inom 10 sekunder efter att en har tillkommit nämns i en post i episodens flöde, daterad till när den första av dem tillkom, och den posten publiceras en gång i episodens Slack- eller Microsoft Teams-kanal. En storm av tusen incidenter är ett meddelande, inte tusen. Incidenter som du lägger till själv, eller via API:t eller ett arbetsflöde, publiceras allteftersom du lägger till dem. Grupperingsregler för larm meddelar larmen de lägger till på samma sätt.
 

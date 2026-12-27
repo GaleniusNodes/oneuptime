@@ -14,6 +14,7 @@ import ErrorMessage from "Common/UI/Components/ErrorMessage/ErrorMessage";
 import FormFieldSchemaType from "Common/UI/Components/Forms/Types/FormFieldSchemaType";
 import CardModelDetail from "Common/UI/Components/ModelDetail/CardModelDetail";
 import Pill from "Common/UI/Components/Pill/Pill";
+import { PillTone } from "Common/UI/Components/Pill/PillTone";
 import {
   isRecordNameAsWritten,
   recordNameInSentence,
@@ -58,7 +59,10 @@ import EventWhatHappenedCard from "../../../Components/EventView/EventWhatHappen
 import useEventOwners, {
   EventOwnersState,
 } from "../../../Components/EventView/useEventOwners";
-import { EventStatusFact } from "../../../Components/EventView/EventStatusPanel";
+import {
+  EventPanelAction,
+  EventStatusFact,
+} from "../../../Components/EventView/EventStatusPanel";
 import { getEventStartedByText } from "../../../Utils/EventOverview";
 import EventStartTileValue from "../../../Components/EventView/EventStartTileValue";
 import { getOwnersFact } from "../../../Components/EventView/EventPeopleFacts";
@@ -93,6 +97,7 @@ import usePassOnPage, {
 import useHeroPostUpdate, {
   HeroPostUpdateControls,
 } from "../../../Components/EventNotes/useHeroPostUpdate";
+import { getDeclareIncidentFromAlertEpisodeAction } from "../../../Components/AlertEpisode/DeclareIncidentFromAlertEpisode";
 import { getAlertEpisodePrivateNoteKind } from "../../../Components/EventNotes/NoteKinds/AlertEpisodeNoteKinds";
 import { OnCallPageRecordType } from "Common/Types/OnCallDutyPolicy/OnCallPagePassOn";
 import RecordChannelMembersCard from "../../../Components/Workspace/RecordChannelMembersCard";
@@ -266,6 +271,10 @@ const AlertEpisodeView: FunctionComponent<
             createdAt: true,
             resolvedAt: true,
             alertCount: true,
+            isFlapping: true,
+            flappingDetectedAt: true,
+            flappingResolvedAt: true,
+            reopenCount: true,
             // The What happened card, and who opened it under Created.
             description: true,
             rootCause: true,
@@ -442,6 +451,16 @@ const AlertEpisodeView: FunctionComponent<
 
   const alertCount: number | undefined =
     typeof episode?.alertCount === "number" ? episode.alertCount : undefined;
+  const reopenCount: number =
+    typeof episode?.reopenCount === "number" ? episode.reopenCount : 0;
+  const reopenDescription: string | undefined =
+    reopenCount === 1
+      ? translator.translateText("Reopened once")
+      : reopenCount > 1
+        ? translator.translateTemplate("Reopened {{count}} times", {
+            count: reopenCount.toString(),
+          })
+        : undefined;
 
   /*
    * Who owns the episode, teams first, first in its header. Add owners - the
@@ -476,12 +495,16 @@ const AlertEpisodeView: FunctionComponent<
     peopleFacts.push(ownersFact);
   }
 
+  const declareIncidentAction: EventPanelAction | null =
+    getDeclareIncidentFromAlertEpisodeAction(modelId);
+
   return (
     <div className="space-y-5">
       <ChangeEpisodeState
         episodeId={modelId}
         peopleFacts={peopleFacts}
         secondaryActions={[
+          ...(declareIncidentAction ? [declareIncidentAction] : []),
           ...passOn.actions,
           ...heroPostUpdate.actions,
           ...getOpenInChatActions(channelLinks),
@@ -528,6 +551,21 @@ const AlertEpisodeView: FunctionComponent<
           >
             {translator.translateText("Try again")}
           </button>
+        </div>
+      )}
+
+      {episode?.isFlapping === true && (
+        <div
+          role="status"
+          data-testid="episode-flapping-banner"
+          className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 ring-1 ring-inset ring-amber-200"
+        >
+          <Pill isMinimal={true} tone={PillTone.Warning} text="Flapping" />
+          <span>
+            {translator.translateText(
+              "Alerts in this episode are repeating rapidly. Auto-resolve is held open for the rule's cooldown and extra reopen notifications are dampened until alerts stabilize.",
+            )}
+          </span>
         </div>
       )}
 
@@ -585,6 +623,7 @@ const AlertEpisodeView: FunctionComponent<
           label="Alerts"
           icon={IconProp.Alert}
           value={alertCount === undefined ? undefined : alertCount.toString()}
+          description={reopenDescription}
         />
       </EventStatBar>
 

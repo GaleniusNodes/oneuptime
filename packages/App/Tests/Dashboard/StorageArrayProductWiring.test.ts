@@ -1,6 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import fs from "fs";
 import path from "path";
+import { readRustModuleSource } from "Common/Tests/Helpers/RustSource";
 import {
   RouteAttributes,
   pageRoutesIn,
@@ -700,36 +701,26 @@ describe("the side menus reach the whole product", () => {
     expect(dense(viewSideMenu)).toContain("counts[item.countKey]");
   });
 
-  test("the inventory summary fields the layout reads are the ones the API sends", () => {
-    const api: string = fs.readFileSync(
+  test("the Rust server mounts POST /storage-array-resource/inventory-summary/{storageArrayId}", () => {
+    const api: string = readRustModuleSource(
       path.join(
         __dirname,
         "..",
         "..",
         "..",
-        "Common",
-        "Server",
-        "API",
-        "StorageArrayResourceAPI.ts",
+        "..",
+        "rust",
+        "crates",
+        "ou-domain-core",
+        "src",
+        "network_inventory",
       ),
-      "utf8",
     );
-    for (const summaryKey of [
-      "volumeCount",
-      "hostCount",
-      "podCount",
-      "directoryCount",
-      "fileSystemCount",
-      "bucketCount",
-      "hardwareCount",
-      "driveCount",
-      "controllerCount",
-      "networkInterfaceCount",
-      "unhealthyHardwareCount",
-    ]) {
-      expect(api).toContain(`${summaryKey}:`);
-    }
-    expect(api).toContain("/inventory-summary/:storageArrayId");
+    expect(api).toContain(
+      '"/storage-array-resource/inventory-summary/{storageArrayId}"',
+    );
+    expect(api).toContain("post(storage_array_summary)");
+    expect(api).toContain("async fn storage_array_summary(");
   });
 
   test("the array side menu scopes activity counts by the storageArrays relation", () => {

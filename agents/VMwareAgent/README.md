@@ -97,7 +97,7 @@ Download the collector, the config and the unit, and install them to `/opt/oneup
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz
@@ -306,6 +306,7 @@ docker exec oneuptime-vmware-ai-agent wget -qO- http://127.0.0.1:3877/status
 | `... which the VMware AI agent protects` | The VM is named after `VCENTER_ENDPOINT`'s host or is in `ONEUPTIME_AI_PROTECTED_TARGETS`; leave that change to a person. |
 | `This vCenter has more than one datacenter` | Set `GOVC_DATACENTER`, or OneUptime AI names objects by their full path. |
 | `Killed (timeout ...): govc produced no output at all` | vCenter is unreachable from the agent: check `VCENTER_ENDPOINT` and the network to it on TCP 443. |
+| `Killed (timeout ...). The change may already have reached vCenter` | vCenter may still finish what the agent asked for: look at the task and at the VM or host in vCenter before anybody makes the change again. |
 
 ## Monitoring several vCenters
 
@@ -357,7 +358,7 @@ Installed it without Docker? Run the install commands again — they download th
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz

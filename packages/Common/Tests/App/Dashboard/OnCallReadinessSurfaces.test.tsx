@@ -1449,6 +1449,51 @@ describe("ResponderReadinessCard", () => {
       ]);
     });
 
+    // Not under "No rule for": the person has rules, on a channel that is off (#18293).
+    test("severities whose rules cannot page are listed apart from those with no rule", async () => {
+      const cell: (name: string, isUnusable: boolean) => JSONObject = (
+        name: string,
+        isUnusable: boolean,
+      ): JSONObject => {
+        return {
+          ...coverageJson({
+            ruleType: NotificationRuleType.ON_CALL_EXECUTED_INCIDENT,
+            severityId: name,
+            severityName: name,
+            hasRule: false,
+          }),
+          ...(isUnusable
+            ? { hasUnusableRule: true, channelsOff: ["SMS"] }
+            : {}),
+        };
+      };
+
+      respondWith(
+        summaryJson([
+          {
+            ...PARTIAL_USER,
+            coverage: [cell("Unruled", false), cell("Switched off", true)],
+          },
+        ]),
+      );
+
+      await renderPolicyCard();
+
+      await screen.findByText("Jane Partial");
+
+      const row: HTMLElement = cardRowFor("Jane Partial");
+      const listedUnder: (label: string) => string = (
+        label: string,
+      ): string => {
+        return within(row).getByText(label).parentElement!.textContent || "";
+      };
+
+      expect(listedUnder("No rule for")).toContain("Unruled");
+      expect(listedUnder("No rule for")).not.toContain("Switched off");
+      expect(listedUnder("No rule that works for")).toContain("Switched off");
+      expect(listedUnder("No rule that works for")).not.toContain("Unruled");
+    });
+
     test("the amber row states that its pages still arrive", async () => {
       respondWith(summaryJson([PARTIAL_USER]));
 
@@ -1658,7 +1703,7 @@ describe("ResponderReadinessCard", () => {
           ?.getAttribute("href") || "",
       );
 
-      expect(href).toContain("no notification rule on your account");
+      expect(href).toContain("no working notification rule on your account");
       expect(href).toContain("fallback switched off");
       expect(href).not.toContain("still reach you");
     });
@@ -1748,7 +1793,7 @@ describe("ResponderReadinessCard", () => {
 
       expect(decodeURIComponent(href)).toContain("Hi Jane,");
       expect(decodeURIComponent(href)).toContain(
-        "no notification rule on your account",
+        "no working notification rule on your account",
       );
     });
 
@@ -2014,6 +2059,43 @@ describe("On-call readiness page", () => {
           name: "Muted - notifications intentionally turned off",
         }).length,
       ).toBeGreaterThan(0);
+    });
+
+    // Rules through a channel that is off cover nothing, and "No rule" would be untrue (#18293).
+    test("a severity whose rules cannot page is a gap that says so", async () => {
+      respondWith(
+        summaryJson([
+          {
+            ...PARTIAL_USER,
+            coverage: [
+              {
+                ...(PARTIAL_COVERAGE[0] as JSONObject),
+                hasRule: false,
+                isOptOut: false,
+                hasUnusableRule: true,
+                channelsOff: ["SMS"],
+              },
+            ],
+          },
+        ]),
+      );
+
+      await renderProjectPage();
+
+      await screen.findByText("Jane Partial");
+
+      openCoverage("Jane Partial");
+
+      expect(
+        screen.getAllByRole("img", {
+          name: "No rule that works - pages here fall back to a verified method",
+        }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.queryByRole("img", {
+          name: "No rule - pages here fall back to a verified method",
+        }),
+      ).toBeNull();
     });
 
     /*
@@ -4528,5 +4610,101 @@ describe("a number an admin added, paged before it is verified", () => {
     expect(
       within(row).queryByTestId("readiness-method-paged-unverified"),
     ).toBeNull();
+  });
+});
+
+describe("a method whose last pages were not delivered (#12946)", () => {
+  const NOT_DELIVERED_USER_ID: string = "99999999-9999-4999-8999-999999999999";
+
+  const NOT_DELIVERED_REASON: string = `The last 3 SMS to ${MASKED_PHONE} were not delivered (Twilio error 30003: The phone is off or out of reach).`;
+
+  // Her email still reaches her, and she has a rule for every severity.
+  const NOT_DELIVERED_USER: JSONObject = {
+    userId: NOT_DELIVERED_USER_ID,
+    userName: "Nora Notdelivered",
+    userEmail: "nora.notdelivered@example.com",
+    status: "PartiallyReady",
+    methods: [
+      VERIFIED_EMAIL_METHOD,
+      { ...VERIFIED_SMS_METHOD, isUndelivered: true },
+    ],
+    coverage: fullCoverage(true),
+    reasons: [NOT_DELIVERED_REASON],
+    reachedVia: ["Direct"],
+    teams: [],
+  };
+
+  test("the table's Status says Not delivered, and the coverage modal marks the number, with why", async () => {
+    respondWith(summaryJson([NOT_DELIVERED_USER]));
+
+    await renderProjectPage();
+    await screen.findByText("Nora Notdelivered");
+
+    expect(
+      within(tableRowFor("Nora Notdelivered")).getByText("Not delivered"),
+    ).toBeInTheDocument();
+
+    openCoverage("Nora Notdelivered");
+
+    const mark: HTMLElement = await screen.findByTestId(
+      "readiness-method-not-delivered",
+    );
+    const line: string = mark.closest("li")?.textContent || "";
+
+    expect(line).toContain(MASKED_PHONE);
+    expect(line).toContain("Not delivered");
+    expect(line).not.toContain("Verified");
+    expect(screen.getByText(NOT_DELIVERED_REASON)).toBeInTheDocument();
+    // Her email is verified, as before.
+    expect(
+      (await screen.findByText(MASKED_EMAIL)).closest("li")?.textContent,
+    ).toContain("Verified");
+  });
+
+  test("the policy's card does not list it among the methods that reach her, and her own row sends her to her methods", async () => {
+    localStorage.setItem("user_id", SIGNED_IN_USER_ID);
+
+    respondWith(
+      summaryJson([{ ...NOT_DELIVERED_USER, userId: SIGNED_IN_USER_ID }]),
+    );
+
+    await renderPolicyCard();
+    await screen.findByText("Nora Notdelivered");
+
+    const row: HTMLElement = cardRowFor("Nora Notdelivered");
+
+    expect(
+      within(row)
+        .getAllByTestId("readiness-method-identifier")
+        .map((identifier: HTMLElement): string | null => {
+          return identifier.textContent;
+        }),
+    ).toEqual([MASKED_EMAIL]);
+    expect(row.textContent).toContain(NOT_DELIVERED_REASON);
+    expect(
+      screen.getByRole("button", { name: "Check your methods" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add the missing rules" }),
+    ).toBeNull();
+  });
+
+  test("another person's mail draft says what became of their pages, and links their methods", async () => {
+    respondWith(summaryJson([NOT_DELIVERED_USER]));
+
+    await renderPolicyCard();
+    await screen.findByText("Nora Notdelivered");
+
+    const href: string = decodeURIComponent(
+      cardRowFor("Nora Notdelivered")
+        .querySelector('a[href^="mailto:"]')
+        ?.getAttribute("href") || "",
+    );
+
+    expect(href).toContain(
+      "the last pages sent to you on SMS were not delivered. Pages still reach you on email.",
+    );
+    expect(href).toContain("/user-settings/notification-methods");
+    expect(href).not.toContain("on-call-rules");
   });
 });

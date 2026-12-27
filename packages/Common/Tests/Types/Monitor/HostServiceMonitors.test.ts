@@ -1,5 +1,8 @@
 import { describe, expect, test } from "@jest/globals";
+import Monitor from "../../../Models/DatabaseModels/Monitor";
+import NotWildcard from "../../../Types/BaseDatabase/NotWildcard";
 import BadDataException from "../../../Types/Exception/BadDataException";
+import MetricsAggregationType from "../../../Types/Metrics/MetricsAggregationType";
 import {
   HOST_SERVICE_MONITORS_PATH,
   HOST_SERVICE_MONITOR_TYPES,
@@ -12,7 +15,10 @@ import {
   readHostServiceMonitorsAnswer,
   readHostServiceMonitorsRequest,
 } from "../../../Types/Monitor/HostServiceMonitors";
+import MonitorSteps from "../../../Types/Monitor/MonitorSteps";
 import MonitorType from "../../../Types/Monitor/MonitorType";
+import RollingTime from "../../../Types/RollingTime/RollingTime";
+import { findMonitorsWatchingHostService } from "../../../Utils/Monitor/HostServiceMonitorMatch";
 
 /*
  * WHICH MONITORS WATCH A SERVICE ON A HOST: THE QUESTION AND ITS ANSWER
@@ -152,4 +158,63 @@ describe("what an answer is read as", () => {
       },
     ]);
   });
+});
+
+describe("which services a monitor's exclusion glob leaves out", () => {
+  test.each([
+    ["NGINX*.service", "nginx.service", true],
+    ["**nginx**.service**", "xnginx-main.service", true],
+    ["nginx.service", "xnginx.service", false],
+    ["nginx.service", "nginx.service\n", false],
+    ["\u03c3*", "\u03c2.service", true],
+    ["s*", "\u017f.service", false],
+    ["k*", "\u212a.service", false],
+    ["a\\*\\?b", "A*?B", true],
+    ["a\\*\\?b", "axyb", false],
+    ["a\\", "a\\", true],
+    ["a\\\\b", "a\\b", true],
+    ["a?b", "a\u2028b", true],
+    ["a*b", "a\r\n\u2029b", true],
+    ["a?b", "a😀b", false],
+    ["a??b", "a😀b", true],
+    ["", "nginx.service", false],
+    [`${"*a".repeat(24)}b`, `${"a".repeat(96)}c`, false],
+  ])(
+    "glob %p against %p excludes it: %s",
+    (glob: string, serviceName: string, isExcluded: boolean) => {
+      const monitor: Monitor = new Monitor();
+      const steps: MonitorSteps = new MonitorSteps();
+
+      monitor.monitorType = MonitorType.Metrics;
+      monitor.monitorSteps = steps;
+      steps.data!.monitorStepsInstanceArray[0]!.setMetricMonitor({
+        rollingTime: RollingTime.Past5Minutes,
+        metricViewConfig: {
+          queryConfigs: [
+            {
+              metricQueryData: {
+                filterData: {
+                  metricName: HOST_SERVICE_STATES[SUBJECT.kind].metricName,
+                  attributes: {
+                    [HOST_SERVICE_STATES[SUBJECT.kind].nameAttribute]:
+                      new NotWildcard(glob),
+                  },
+                  aggegationType: MetricsAggregationType.Max,
+                  aggregateBy: {},
+                },
+              },
+            },
+          ],
+          formulaConfigs: [],
+        },
+      });
+
+      expect(
+        findMonitorsWatchingHostService({
+          monitors: [monitor],
+          subject: { ...SUBJECT, serviceName },
+        }),
+      ).toEqual(isExcluded ? [] : [{ monitor, isForThisService: false }]);
+    },
+  );
 });

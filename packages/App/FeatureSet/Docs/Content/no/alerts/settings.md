@@ -38,7 +38,7 @@ flowchart TB
     end
     subgraph more["Hva det får med seg"]
         direction LR
-        label["Etikettregler"] --> oncall["Vaktregler"]
+        label["Etikettregler"] --> oncall["Vaktregler"] --> grouping["Grupperingsregler"]
     end
     subgraph page["Hva det starter"]
         direction LR
@@ -46,7 +46,7 @@ flowchart TB
     end
     subgraph follow["Etterpå"]
         direction LR
-        grouping["Grupperingsregler"] --> reminder["Påminnelsesregler"]
+        reminder["Påminnelsesregler"]
     end
     shape --> more
     more --> page
@@ -60,7 +60,7 @@ Reglene skiller seg i hvordan flere samsvar avgjøres:
 
 **Vaktregler**, **Eierregler**, **Etikettregler** og **Personvernregler** har to faner: **Varselsregler** for varsler og **Episoderegler**, som virker på samme måte på hver ny varselepisode. En ny regel starter aktivert; slå av **Aktivert** i redigeringsskjemaet for å sette den på pause, og listen viser en grønn **Aktivert** eller en grå **Deaktivert** for hver regel.
 
-De fleste regler virker på varsler og episoder som opprettes etter at du har lagret dem. For å bruke en eier-, etikett- eller personvernregel på dem du allerede har, bruker du **Kjør nå**: se [Kjøre regler på eksisterende ressurser](/docs/configuration/run-rules-now). Påminnelsesregler er unntaket: Når du lagrer en, samsvares hvert åpent varsel på nytt.
+De fleste regler virker på varsler og episoder som opprettes etter at du har lagret dem. For å bruke en eier-, etikett- eller personvernregel på dem du allerede har, bruker du **Kjør nå**: se [Kjøre regler på eksisterende ressurser](/docs/configuration/run-rules-now). Påminnelsesregler er unntaket: Når du lagrer en, samsvares hvert åpent varsel på nytt. Endrer du bare navnet eller beskrivelsen, blir de neste påminnelsene som de er.
 
 ### Betingelser
 

@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "keys": 68861,
-    "untranslated": 7373
+    "keys": 70201,
+    "untranslated": 7388
   },
   "sameAsEnglish": [
     "\"GET\"",
@@ -291,6 +291,7 @@
     "Prompt",
     "Push",
     "Qtree",
+    "RAM: {{value}}",
     "RTT",
     "RX",
     "RabbitMQ",
@@ -317,6 +318,8 @@
     "SLI %",
     "SLO {{name}}",
     "SLOs",
+    "SNMPv2c (Community String)",
+    "SNMPv2c Community String",
     "SQL Server",
     "SSH",
     "SVM",
@@ -476,7 +479,6 @@
     "p95 {{latency}}",
     "p99 (ms)",
     "payments, search, platform-*",
-    "per GB",
     "persistent volume",
     "persistent volume claim",
     "pod",

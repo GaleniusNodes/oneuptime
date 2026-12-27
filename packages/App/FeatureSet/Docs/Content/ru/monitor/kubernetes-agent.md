@@ -64,7 +64,7 @@ helm repo update
 Замените URL на ваш URL OneUptime, а два заполнителя — на ваш ключ приёма и имя кластера:
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
@@ -108,7 +108,7 @@ GKE Autopilot и EKS Fargate также отклоняют привилегир�
 :::tabs
 @tab Standard
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -116,7 +116,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab GKE Autopilot
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -125,7 +125,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab EKS Fargate
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -134,7 +134,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab OpenShift
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -150,7 +150,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 Метки, которые вы передаёте при установке, прикрепляются к кластеру, а также к сервисам и хостам, о которых сообщает этот агент. `--set oneuptime.labels.<key>=<value>` становится меткой проекта с именем `<key>:<value>`:
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
@@ -175,7 +175,7 @@ clusterName: prod
 ```
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   -f values.yaml
 ```
@@ -201,14 +201,14 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 Чтобы собирать и логи подов на узлах Windows, включите гибридный режим:
 
 ```bash
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --reset-then-reuse-values \
   --set logs.windowsPods.enabled=true
 ```
 
 Тогда считыватель логов работает рядом со сборщиками узлов, только для подов на узлах Windows. Поды Linux по-прежнему используют более дешёвое чтение файлов, а два компонента делят поды по ОС узла, поэтому ни одна строка лога не отправляется дважды.
 
-- **Версия образа считывателя.** Разделение только для Windows встроено в образ `kubernetes-log-tailer`. Старый образ его игнорирует и читает *каждый* под, отправляя логи каждого пода Linux дважды. Не закрепляйте `logs.api.image.tag` на версии старше релиза чарта, а если на узле может быть закеширован старый образ `release`, добавьте к обновлению `--set logs.api.image.pullPolicy=Always`.
+- **Версия образа считывателя.** Разделение только для Windows встроено в считыватель логов, который работает из образа `oneuptime/agent`. Чарт отклоняет значения, в которых всё ещё указан образ `kubernetes-log-tailer`, который он заменил: укажите в `logs.api.image.repository` `oneuptime/agent` или своё зеркало этого образа. Не закрепляйте `logs.api.image.tag` на версии старше релиза чарта, а если на узле может быть закеширован старый образ `release`, добавьте к обновлению `--set logs.api.image.pullPolicy=Always`.
 - **Фильтрация по важности.** Если задан `filters.logs.minSeverity`, строка без распознаваемой важности отбрасывается на пути сборщика узла, но сохраняется на пути считывателя логов — см. [Фильтрация по важности логов](/docs/telemetry/kubernetes-agent#фильтрация-по-важности-логов). Тогда поды Windows могут отправлять больше строк без уровня, чем поды Linux.
 
 ## Трассировки приложений с eBPF
@@ -259,7 +259,7 @@ OBI также переносит трассировку через вызов: 
 - **Любая другая строка лога** собирается без изменений, без связи, если только вы дополнительно не задали `ebpf.logEnricher.plainText=true`. Тогда OBI дописывает к ней ` trace_id=… span_id=…`, а сборщик узла переносит идентификаторы в запись лога и убирает их из строки, поэтому OneUptime показывает её так, как её записало ваше приложение. Строка в файле лога контейнера, которую выводит `kubectl logs`, сохраняет эту аннотацию.
 
 ```bash
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --reset-then-reuse-values \
   --set ebpf.logToTraceCorrelation=true
 ```
@@ -269,6 +269,9 @@ helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
 | `ebpf.logToTraceCorrelation` | `false` | Включает обогатитель логов OBI и перенос `trace_id` в сборщике узла. |
 | `ebpf.logEnricher.services` | `[{service: [{exe_path: "*"}]}]` | Какие процессы затрагивает обогатитель. Каждая запись — это селектор OBI [GlobAttributes](https://opentelemetry.io/docs/zero-code/obi/configure/options/#service-discovery) с полями вроде `exe_path`, `languages`, `k8s_pod_labels`, `k8s_pod_annotations`, `open_ports` и `cmd_args`. |
 | `ebpf.logEnricher.plainText` | `false` | Также связывает строки лога в виде простого текста (не JSON). Меняет строку, которую сохраняет файл лога контейнера. |
+
+> [!NOTE]
+> Каждая строка, которую пишет выбранный процесс, тогда попадает в файл лога контейнера на узле дважды, один раз в виде нулевых байтов: OBI не может остановить запись, поэтому затирает строку и сам пишет её заново, будь то JSON или нет и есть ли трассировка для связи или нет. Сборщик узла отбрасывает нулевые байты. Файл всё равно заполняется и ротируется примерно вдвое быстрее, `grep` принимает его за двоичный, а другому сборщику логов на узле тоже нужно отбрасывать строки, подходящие под `^[\x00\s]*$`. Ни в одном выпуске OBI до 1.0.1 включительно нет настройки против этого, поэтому укажите в `ebpf.logEnricher.services` только те сервисы, логи которых вы связываете.
 
 #### APM-агенты, которые с этим падают
 
@@ -339,7 +342,7 @@ kubectl logs -n oneuptime-agent -l component=ebpf-instrument --tail=200
 
 **Профилирование по умолчанию выключено:** оно требует больше CPU и памяти на узел, чем eBPF-инструментирование. Включите его с помощью `--set profiling.enabled=true`.
 
-Если eBPF-инструментирование тоже включено (по умолчанию), каждая выборка несёт трассировку, к которой относится, поэтому у спана есть собственный flame-граф. Для этого чарт просит OBI держать текущий контекст трассировки доступным (`OTEL_EBPF_BPF_POPULATE_TRACE_CONTEXT=true`), что немного стоит инструментированным приложениям при каждом асинхронном переключении контекста. Задайте `profiling.obiProcessContext=false`, чтобы получать flame-графы без связи со спанами.
+Если eBPF-инструментирование тоже включено (по умолчанию оно выключено), каждая выборка несёт трассировку, к которой относится, поэтому у спана есть собственный flame-граф. Для этого чарт просит OBI держать текущий контекст трассировки доступным (`OTEL_EBPF_BPF_POPULATE_TRACE_CONTEXT=true`), что немного стоит инструментированным приложениям при каждом асинхронном переключении контекста. Задайте `profiling.obiProcessContext=false`, чтобы получать flame-графы без связи со спанами.
 
 Профилированию нужен **Linux 5.10** или новее и привилегированный под с идентификаторами процессов узла: оно не может работать в GKE Autopilot или EKS Fargate, и их пресеты оставляют его выключенным. На узлах, которые сами являются контейнерами, например в kind или k3d, оно не может различать процессы, и почти ни одна выборка не связывается со спаном.
 
@@ -390,13 +393,13 @@ kubectl logs -n oneuptime-agent -l component=ebpf-instrument --tail=200
 | `kubeStateMetrics.enabled` | `false` | Состояние кластера из kube-state-metrics. |
 | `aiAgent.enabled` | `false` | ИИ-агент Kubernetes. Что ему разрешено делать, см. в [ИИ-агент Kubernetes](/docs/telemetry/kubernetes-agent#ии-агент-kubernetes). |
 
-[`values.yaml`](https://github.com/OneUptime/oneuptime/blob/main/HelmChart/Public/kubernetes-agent/values.yaml) чарта перечисляет и объясняет каждый параметр, а [Агент Kubernetes](/docs/telemetry/kubernetes-agent) рассказывает о фильтрации, сэмплировании и о том, как сократить объём данных.
+[`values.yaml`](https://github.com/OneUptime/oneuptime/blob/{{RELEASE_GIT_REF}}/HelmChart/Public/kubernetes-agent/values.yaml) чарта перечисляет и объясняет каждый параметр, а [Агент Kubernetes](/docs/telemetry/kubernetes-agent) рассказывает о фильтрации, сэмплировании и о том, как сократить объём данных.
 
 ## Обновление
 
 ```bash
 helm repo update
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --reset-then-reuse-values
 ```
@@ -406,7 +409,7 @@ helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
 ```bash
 helm repo update
 helm get values kubernetes-agent --namespace oneuptime-agent -o yaml > values.yaml && \
-  helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+  helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent -f values.yaml
 ```
 
@@ -442,7 +445,7 @@ curl -fsSL https://oneuptime.com/install/kubernetes-agent/troubleshoot.sh \
 
 ```bash
 helm repo update
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --reset-then-reuse-values \
   --set preset=gke-autopilot
@@ -487,16 +490,15 @@ kubectl logs -n oneuptime-agent -l component=ebpf-instrument --tail=200
 :::
 
 :::details Одного считывателя логов недостаточно для кластера (режим api)
-Разделите пространства имён между несколькими релизами, каждый из которых установлен со своими правилами пространств имён:
+Увеличьте число считывателей логов. Они делят поды между собой, поэтому логи каждого пода читает и отправляет только один из них:
 
 ```bash
-helm install kubernetes-agent-ns-a oneuptime/kubernetes-agent \
-  --set preset=gke-autopilot \
-  --set-json 'namespaceFilters.rules=[{"action":"include","namespaces":["app-a","app-b"],"scopes":["podLogs"]}]' \
-  ...
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
+  --namespace oneuptime-agent --reset-then-reuse-values \
+  --set logs.api.replicas=2
 ```
 
-Увеличение `logs.api.replicas` добавляет считыватели, но каждый из них читает все разрешённые пространства имён, поэтому всё равно нужно разделять пространства имён, чтобы избежать дубликатов.
+Один считыватель логов читает несколько тысяч контейнеров. Меняйте их число этой настройкой, а не через `kubectl scale`: каждый считыватель — отдельный Deployment, и все поды одного Deployment читают одно и то же.
 :::
 
 ## Дальнейшие шаги

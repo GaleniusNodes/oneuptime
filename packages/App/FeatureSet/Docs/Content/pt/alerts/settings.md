@@ -38,7 +38,7 @@ flowchart TB
     end
     subgraph more["O que ele recebe"]
         direction LR
-        label["Regras de<br/>rótulos"] --> oncall["Regras de<br/>plantão"]
+        label["Regras de<br/>rótulos"] --> oncall["Regras de<br/>plantão"] --> grouping["Regras de<br/>agrupamento"]
     end
     subgraph page["O que ele inicia"]
         direction LR
@@ -46,7 +46,7 @@ flowchart TB
     end
     subgraph follow["Depois"]
         direction LR
-        grouping["Regras de<br/>agrupamento"] --> reminder["Regras de<br/>lembrete"]
+        reminder["Regras de<br/>lembrete"]
     end
     shape --> more
     more --> page
@@ -60,7 +60,7 @@ As regras diferem na forma como várias correspondências são resolvidas:
 
 **Regras de plantão**, **Regras de proprietário**, **Regras de Rótulos** e **Regras de privacidade** têm duas abas: **Regras de alertas**, para alertas, e **Regras de episódios**, que atuam da mesma forma sobre cada novo episódio de alerta. Uma regra nova começa habilitada; desative **Habilitado** no formulário de edição para pausá-la, e a lista mostra um **Habilitado** verde ou um **Desabilitado** cinza para cada regra.
 
-A maioria das regras atua sobre alertas e episódios criados depois que você as salva. Para aplicar uma regra de proprietário, de rótulos ou de privacidade aos que você já tem, use **Executar agora**: veja [Executar regras em recursos existentes](/docs/configuration/run-rules-now). As regras de lembrete são a exceção: salvar uma faz todos os alertas abertos corresponderem novamente.
+A maioria das regras atua sobre alertas e episódios criados depois que você as salva. Para aplicar uma regra de proprietário, de rótulos ou de privacidade aos que você já tem, use **Executar agora**: veja [Executar regras em recursos existentes](/docs/configuration/run-rules-now). As regras de lembrete são a exceção: salvar uma faz todos os alertas abertos corresponderem novamente. Alterar apenas o nome ou a descrição deixa os próximos lembretes como estão.
 
 ### Condições
 

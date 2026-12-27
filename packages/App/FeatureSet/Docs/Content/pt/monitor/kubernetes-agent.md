@@ -64,7 +64,7 @@ helm repo update
 Substitua a URL pela sua URL do OneUptime, e os dois marcadores pela sua chave de ingestão e pelo nome do cluster:
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
@@ -108,7 +108,7 @@ No OpenShift, a restrição de contexto de segurança (SCC) padrão, `restricted
 :::tabs
 @tab Standard
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -116,7 +116,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab GKE Autopilot
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -125,7 +125,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab EKS Fargate
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -134,7 +134,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab OpenShift
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -150,7 +150,7 @@ Quando um administrador não quiser adicionar uma SCC, instale com `--set preset
 Os rótulos que você passa na instalação são associados ao cluster, e aos serviços e hosts que este agente informa. `--set oneuptime.labels.<key>=<value>` vira um rótulo de projeto chamado `<key>:<value>`:
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
@@ -175,7 +175,7 @@ clusterName: prod
 ```
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   -f values.yaml
 ```
@@ -201,14 +201,14 @@ Nós Windows nunca executam um pod do agente. Os dados de nível de cluster sobr
 Para coletar também os logs dos pods em nós Windows, ative o modo híbrido:
 
 ```bash
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --reset-then-reuse-values \
   --set logs.windowsPods.enabled=true
 ```
 
 O leitor de logs passa então a rodar ao lado dos coletores de nó, só para os pods em nós Windows. Os pods Linux mantêm a leitura de arquivos, mais barata, e os dois dividem os pods pelo sistema operacional do nó, então nenhuma linha de log é enviada duas vezes.
 
-- **Versão da imagem do leitor.** A divisão só para Windows está embutida na imagem `kubernetes-log-tailer`. Uma imagem mais antiga a ignora e acompanha *todos* os pods, enviando duas vezes os logs de cada pod Linux. Não fixe `logs.api.image.tag` em uma versão mais antiga que o lançamento do chart e, se um nó puder ter em cache uma imagem `release` antiga, adicione `--set logs.api.image.pullPolicy=Always` à atualização.
+- **Versão da imagem do leitor.** A divisão só para Windows está embutida no leitor de logs, que roda a partir da imagem `oneuptime/agent`. O chart recusa valores que ainda nomeiam a imagem `kubernetes-log-tailer`, que ela substituiu: defina `logs.api.image.repository` como `oneuptime/agent` ou como o seu espelho dela. Não fixe `logs.api.image.tag` em uma versão mais antiga que o lançamento do chart e, se um nó puder ter em cache uma imagem `release` antiga, adicione `--set logs.api.image.pullPolicy=Always` à atualização.
 - **Filtragem por severidade.** Com `filters.logs.minSeverity` definido, uma linha sem severidade reconhecível é descartada no caminho do coletor de nó, mas mantida no do leitor de logs - veja [Filtragem por severidade de log](/docs/telemetry/kubernetes-agent#filtragem-por-severidade-de-log). Os pods Windows podem então enviar mais linhas sem nível do que os pods Linux.
 
 ## Traces de aplicações com eBPF
@@ -259,7 +259,7 @@ O OBI também leva o trace através de uma chamada: quando o pod A chama o pod B
 - **Qualquer outra linha de log** é coletada sem alterações, sem a ligação, a menos que você também defina `ebpf.logEnricher.plainText=true`. O OBI então acrescenta ` trace_id=… span_id=…` a ela, e o coletor de nó move os ids para o registro de log e os remove da linha, então o OneUptime a mostra como a sua aplicação a escreveu. A linha no arquivo de log do contêiner, que o `kubectl logs` imprime, mantém a anotação.
 
 ```bash
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --reset-then-reuse-values \
   --set ebpf.logToTraceCorrelation=true
 ```
@@ -269,6 +269,9 @@ helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
 | `ebpf.logToTraceCorrelation` | `false` | Ativa o enriquecedor de logs do OBI e o deslocamento do `trace_id` no coletor de nó. |
 | `ebpf.logEnricher.services` | `[{service: [{exe_path: "*"}]}]` | Quais processos o enriquecedor toca. Cada entrada é um seletor [GlobAttributes](https://opentelemetry.io/docs/zero-code/obi/configure/options/#service-discovery) do OBI, com campos como `exe_path`, `languages`, `k8s_pod_labels`, `k8s_pod_annotations`, `open_ports` e `cmd_args`. |
 | `ebpf.logEnricher.plainText` | `false` | Liga também as linhas de log em texto simples (não JSON). Altera a linha que o arquivo de log do contêiner mantém. |
+
+> [!NOTE]
+> Cada linha que um processo selecionado escreve aparece então duas vezes no arquivo de log do contêiner no nó, uma delas como bytes nulos: o OBI não consegue impedir uma escrita, então sobrescreve a linha e a escreve de novo ele mesmo, seja JSON ou não e haja ou não um trace para ligar. O coletor de nó descarta os bytes nulos. Ainda assim, o arquivo enche e rotaciona cerca de duas vezes mais rápido, o `grep` o toma por um arquivo binário, e outro coletor de logs no nó também precisa descartar as linhas que correspondem a `^[\x00\s]*$`. Nenhuma versão do OBI até a 1.0.1 tem uma opção contra isso, então aponte `ebpf.logEnricher.services` para os serviços cujos logs você liga.
 
 #### Agentes APM que travam com ele
 
@@ -339,7 +342,7 @@ O [OpenTelemetry eBPF Profiler](https://github.com/open-telemetry/opentelemetry-
 
 **O profiling vem desativado por padrão:** ele custa mais CPU e memória por nó do que a instrumentação eBPF. Ative com `--set profiling.enabled=true`.
 
-Com a instrumentação eBPF também ativada (o padrão), cada amostra carrega o trace ao qual pertence, então um span tem o seu próprio flame graph. Para isso, o chart pede ao OBI que mantenha disponível o contexto de trace em curso (`OTEL_EBPF_BPF_POPULATE_TRACE_CONTEXT=true`), o que custa um pouco às aplicações instrumentadas a cada troca de contexto assíncrona. Defina `profiling.obiProcessContext=false` para ter flame graphs sem a ligação com os spans.
+Com a instrumentação eBPF também ativada (desativada por padrão), cada amostra carrega o trace ao qual pertence, então um span tem o seu próprio flame graph. Para isso, o chart pede ao OBI que mantenha disponível o contexto de trace em curso (`OTEL_EBPF_BPF_POPULATE_TRACE_CONTEXT=true`), o que custa um pouco às aplicações instrumentadas a cada troca de contexto assíncrona. Defina `profiling.obiProcessContext=false` para ter flame graphs sem a ligação com os spans.
 
 O profiling precisa do **Linux 5.10** ou posterior, e de um pod privilegiado com os IDs de processo do nó: ele não pode rodar no GKE Autopilot nem no EKS Fargate, e os presets deles o deixam desativado. Em nós que são eles próprios contêineres, como kind ou k3d, ele não consegue distinguir os processos, e quase nenhuma amostra se liga a um span.
 
@@ -390,13 +393,13 @@ O profiling precisa do **Linux 5.10** ou posterior, e de um pod privilegiado com
 | `kubeStateMetrics.enabled` | `false` | O estado do cluster a partir do kube-state-metrics. |
 | `aiAgent.enabled` | `false` | O agente de IA do Kubernetes. Veja [Agente de IA do Kubernetes](/docs/telemetry/kubernetes-agent#agente-de-ia-do-kubernetes) para o que ele pode fazer. |
 
-O [`values.yaml`](https://github.com/OneUptime/oneuptime/blob/main/HelmChart/Public/kubernetes-agent/values.yaml) do chart lista e explica cada opção, e [Agente Kubernetes](/docs/telemetry/kubernetes-agent) trata de filtragem, amostragem e de como manter baixo o volume de dados.
+O [`values.yaml`](https://github.com/OneUptime/oneuptime/blob/{{RELEASE_GIT_REF}}/HelmChart/Public/kubernetes-agent/values.yaml) do chart lista e explica cada opção, e [Agente Kubernetes](/docs/telemetry/kubernetes-agent) trata de filtragem, amostragem e de como manter baixo o volume de dados.
 
 ## Atualização
 
 ```bash
 helm repo update
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --reset-then-reuse-values
 ```
@@ -406,7 +409,7 @@ helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
 ```bash
 helm repo update
 helm get values kubernetes-agent --namespace oneuptime-agent -o yaml > values.yaml && \
-  helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+  helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent -f values.yaml
 ```
 
@@ -442,7 +445,7 @@ O cluster bloqueia `hostPath`. Mude para um preset que lê os logs pela API do K
 
 ```bash
 helm repo update
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --reset-then-reuse-values \
   --set preset=gke-autopilot
@@ -487,16 +490,15 @@ Um agente APM carregado via `LD_PRELOAD` está nos mesmos pods: veja [Agentes AP
 :::
 
 :::details Um único leitor de logs não basta para o cluster (modo api)
-Divida os namespaces entre vários releases, cada um instalado com as suas próprias regras de namespace:
+Aumente o número de leitores de logs. Eles dividem os pods entre si, então os logs de cada pod são lidos, e enviados, por um só deles:
 
 ```bash
-helm install kubernetes-agent-ns-a oneuptime/kubernetes-agent \
-  --set preset=gke-autopilot \
-  --set-json 'namespaceFilters.rules=[{"action":"include","namespaces":["app-a","app-b"],"scopes":["podLogs"]}]' \
-  ...
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
+  --namespace oneuptime-agent --reset-then-reuse-values \
+  --set logs.api.replicas=2
 ```
 
-Aumentar `logs.api.replicas` adiciona leitores, mas cada um lê todos os namespaces permitidos, então você ainda precisa dividir os namespaces para evitar duplicatas.
+Um leitor de logs lê alguns milhares de contêineres. Altere o número com esta configuração, não com `kubectl scale`: cada leitor é um Deployment próprio, e todos os pods de um mesmo Deployment leem a mesma coisa.
 :::
 
 ## Próximos passos

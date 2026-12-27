@@ -5,8 +5,8 @@ import IconProp from "Common/Types/Icon/IconProp";
 import OneUptimeDate from "Common/Types/Date";
 import Route from "Common/Types/API/Route";
 import API from "Common/UI/Utils/API/API";
-import ModelAPI, { ListResult } from "Common/UI/Utils/ModelAPI/ModelAPI";
-import Includes from "Common/Types/BaseDatabase/Includes";
+import ModelAPI from "Common/UI/Utils/ModelAPI/ModelAPI";
+import ProjectUtil from "Common/UI/Utils/Project";
 import HTTPErrorResponse from "Common/Types/API/HTTPErrorResponse";
 import HTTPResponse from "Common/Types/API/HTTPResponse";
 import Button, {
@@ -51,6 +51,7 @@ import AlertElement from "../../../Components/Alert/Alert";
 import UserElement from "../../../Components/User/User";
 import AppLink from "../../../Components/AppLink/AppLink";
 import PageMap from "../../../Utils/PageMap";
+import ProjectUser from "../../../Utils/ProjectUser";
 import RouteMap, { RouteUtil } from "../../../Utils/RouteMap";
 import { JSONObject } from "Common/Types/JSON";
 import { useAsyncEffect } from "use-async-effect";
@@ -183,6 +184,8 @@ const STEP_TYPE_ICON: Record<RunbookStepType, IconProp> = {
   [RunbookStepType.Kubectl]: IconProp.Cube,
   // Same: one command for an infrastructure resource's AI agent.
   [RunbookStepType.ResourceCommand]: IconProp.Server,
+  // Same: one external MCP call proxied through a project Runner.
+  [RunbookStepType.McpProxy]: IconProp.PuzzlePiece,
 };
 
 const STEP_TYPE_LABEL: Record<RunbookStepType, string> = {
@@ -196,6 +199,7 @@ const STEP_TYPE_LABEL: Record<RunbookStepType, string> = {
   [RunbookStepType.AI]: "AI",
   [RunbookStepType.Kubectl]: "kubectl",
   [RunbookStepType.ResourceCommand]: "AI agent command",
+  [RunbookStepType.McpProxy]: "MCP proxy",
 };
 
 function isTerminal(status?: RunbookExecutionStatus): boolean {
@@ -339,56 +343,74 @@ const ExecutionView: FunctionComponent<
   const [actionInFlight, setActionInFlight] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
+  // The people who approved and completed steps, by their ids, lower-cased.
   const [stepUsers, setStepUsers] = useState<Map<string, User>>(new Map());
+  // The ids already looked up, found or not: each is asked for once.
+  const askedStepUserIds: React.MutableRefObject<Set<string>> = useRef<
+    Set<string>
+  >(new Set<string>());
   const isRefreshingRef: React.MutableRefObject<boolean> =
     useRef<boolean>(false);
 
+  const getStepUser: (userId: string) => User | undefined = (
+    userId: string,
+  ): User | undefined => {
+    return stepUsers.get(userId.toLowerCase());
+  };
+
+  /*
+   * Who approved and who completed each step, named through their
+   * memberships of the project (ProjectUser.readProjectUsersByIds, #13790).
+   * Read from the User model, they were refused for all but a master admin
+   * - a User is readable only by that user - and every step showed the
+   * start of an id in place of the person. Someone no longer in the
+   * project is named by nobody, and keeps the id.
+   */
   const loadStepUsers: (
     steps: RunbookStepExecutionState[],
   ) => Promise<void> = async (
     steps: RunbookStepExecutionState[],
   ): Promise<void> => {
+    const projectId: ObjectID | null = ProjectUtil.getCurrentProjectId();
+
+    if (!projectId) {
+      return;
+    }
+
     const userIdsToFetch: Set<string> = new Set();
     for (const s of steps) {
       if (s.completedByUserId) {
-        userIdsToFetch.add(s.completedByUserId);
+        userIdsToFetch.add(s.completedByUserId.toLowerCase());
       }
       if (s.approvedByUserId) {
-        userIdsToFetch.add(s.approvedByUserId);
+        userIdsToFetch.add(s.approvedByUserId.toLowerCase());
       }
-    }
-    if (userIdsToFetch.size === 0) {
-      return;
     }
     const idsToFetch: string[] = Array.from(userIdsToFetch).filter(
       (id: string) => {
-        return !stepUsers.has(id);
+        return !askedStepUserIds.current.has(id);
       },
     );
     if (idsToFetch.length === 0) {
       return;
     }
     try {
-      const result: ListResult<User> = await ModelAPI.getList<User>({
-        modelType: User,
-        query: {
-          _id: new Includes(idsToFetch) as unknown as string,
-        },
-        limit: idsToFetch.length,
-        skip: 0,
-        select: {
-          _id: true,
-          name: true,
-          email: true,
-          profilePictureId: true,
-        },
-        sort: {},
+      const users: Array<User> = await ProjectUser.readProjectUsersByIds({
+        projectId: projectId,
+        userIds: idsToFetch,
       });
+
+      for (const id of idsToFetch) {
+        askedStepUserIds.current.add(id);
+      }
+
       setStepUsers((prev: Map<string, User>) => {
         const next: Map<string, User> = new Map(prev);
-        for (const u of result.data) {
-          if (u._id) {
-            next.set(u._id as unknown as string, u);
+        for (const u of users) {
+          const id: string = u._id?.toString().toLowerCase() || "";
+
+          if (id) {
+            next.set(id, u);
           }
         }
         return next;
@@ -416,6 +438,8 @@ const ExecutionView: FunctionComponent<
               startedAt: true,
               completedAt: true,
               failureReason: true,
+              requeueCount: true,
+              lastRequeuedAt: true,
               createdAt: true,
               incident: { _id: true, title: true },
               alert: { _id: true, title: true },
@@ -883,6 +907,43 @@ const ExecutionView: FunctionComponent<
             ) : null;
           })()}
 
+          {/*
+           * Its job in the queue was lost before a worker took it, and
+           * OneUptime queued it again (#12934): why it started late.
+           */}
+          {execution.requeueCount && execution.lastRequeuedAt ? (
+            <div
+              className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3 mb-6 flex items-start gap-3"
+              data-testid="runbook-execution-requeued"
+            >
+              <Icon
+                icon={IconProp.Refresh}
+                size={SizeProp.Regular}
+                className="text-amber-500 mt-0.5 shrink-0"
+              />
+              <div>
+                <div className="font-medium">
+                  {translator.translateText("Queued again")}
+                </div>
+                <div className="mt-0.5 text-amber-700 leading-relaxed">
+                  {translator.translatePlural(
+                    {
+                      one: "This run's job in OneUptime's queue was lost before a worker took it, for example because the queue's server restarted, so OneUptime queued the run again at {{time}}.",
+                      other:
+                        "This run's job in OneUptime's queue was lost {{count}} times before a worker took it, for example because the queue's server restarted, so OneUptime queued the run again each time, the last at {{time}}.",
+                    },
+                    execution.requeueCount,
+                    {
+                      time: OneUptimeDate.getDateAsLocalFormattedString(
+                        execution.lastRequeuedAt,
+                      ),
+                    },
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {execution.failureReason ? (
             <div className="rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm px-4 py-3 mb-6 flex items-start gap-3">
               <Icon
@@ -1125,12 +1186,12 @@ const ExecutionView: FunctionComponent<
                                       <span className="whitespace-nowrap">
                                         {approvedByLabel}
                                       </span>
-                                      {stepUsers.get(
+                                      {getStepUser(
                                         stepExec.approvedByUserId,
                                       ) ? (
                                         <UserElement
                                           user={
-                                            stepUsers.get(
+                                            getStepUser(
                                               stepExec.approvedByUserId,
                                             ) as User
                                           }
@@ -1185,12 +1246,12 @@ const ExecutionView: FunctionComponent<
                                                 "Completed by",
                                               )}
                                         </span>
-                                        {stepUsers.get(
+                                        {getStepUser(
                                           stepExec.completedByUserId,
                                         ) ? (
                                           <UserElement
                                             user={
-                                              stepUsers.get(
+                                              getStepUser(
                                                 stepExec.completedByUserId,
                                               ) as User
                                             }

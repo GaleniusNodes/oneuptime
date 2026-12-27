@@ -38,7 +38,7 @@ flowchart TB
     end
     subgraph more["What it carries"]
         direction LR
-        label["Label rules"] --> oncall["On-call rules"]
+        label["Label rules"] --> oncall["On-call rules"] --> grouping["Grouping rules"]
     end
     subgraph page["What it starts"]
         direction LR
@@ -46,7 +46,7 @@ flowchart TB
     end
     subgraph follow["Afterwards"]
         direction LR
-        grouping["Grouping rules"] --> reminder["Reminder rules"]
+        reminder["Reminder rules"]
     end
     shape --> more
     more --> page
@@ -60,7 +60,7 @@ The rules differ in how several matches resolve:
 
 **On-Call Rules**, **Owner Rules**, **Label Rules** and **Privacy Rules** have two tabs: **Alert Rules**, for alerts, and **Episode Rules**, which act the same way on each new alert episode. A new rule starts enabled; switch **Enabled** off on its edit form to pause it, and the list shows a green **Enabled** or grey **Disabled** for each rule.
 
-Most rules act on alerts and episodes created after you save them. To apply an owner, label or privacy rule to the ones you already have, use **Run Now**: see [Run Rules on Existing Resources](/docs/configuration/run-rules-now). Reminder rules are the exception: saving one matches every open alert again.
+Most rules act on alerts and episodes created after you save them. To apply an owner, label or privacy rule to the ones you already have, use **Run Now**: see [Run Rules on Existing Resources](/docs/configuration/run-rules-now). Reminder rules are the exception: saving one matches every open alert again. Changing only its name or description leaves the next reminders as they are.
 
 ### Conditions
 

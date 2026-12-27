@@ -705,40 +705,12 @@ export const bytesToBase64: (bytes: Uint8Array) => string = (
   return globalThis.btoa(binary);
 };
 
-const BASE64_CHARACTERS: string =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-// Whether the text is base64 (standard alphabet, padded), as the state is sent.
-export const isBase64: (text: unknown) => text is string = (
-  text: unknown,
-): text is string => {
-  if (typeof text !== "string" || text.length % 4 !== 0) {
-    return false;
-  }
-
-  for (let index: number = 0; index < text.length; index++) {
-    const character: string = text[index]!;
-
-    if (character === "=") {
-      // Padding only at the end, at most two.
-      return (
-        index >= text.length - 2 &&
-        text
-          .slice(index)
-          .split("")
-          .every((rest: string): boolean => {
-            return rest === "=";
-          })
-      );
-    }
-
-    if (BASE64_CHARACTERS.indexOf(character) === -1) {
-      return false;
-    }
-  }
-
-  return true;
-};
+/*
+ * Whether a text is base64, as the state is sent. It lives in
+ * DocumentBase64, which imports nothing, so the realtime messages every
+ * page reads are read without Yjs; it is exported from here as before.
+ */
+export { isBase64 } from "./DocumentBase64";
 
 export const base64ToBytes: (text: string) => Uint8Array = (
   text: string,
@@ -805,4 +777,93 @@ export const getMentionedIds: (document: DocumentNode) => Array<string> = (
   });
 
   return Array.from(ids);
+};
+
+// A Yjs update, read: what it adds (structs) and what it deletes (ds).
+export type DecodedYjsUpdate = ReturnType<typeof Y.decodeUpdate>;
+
+const toIdKey: (id: Y.ID) => string = (id: Y.ID): string => {
+  return `${id.client}:${id.clock}`;
+};
+
+/*
+ * The ids of the people an edit mentions anew: the mentions the update
+ * itself puts in the document (#13703). The editor writes a mention as one
+ * XmlElement named "mention", with its person's id as that element's "id"
+ * attribute in the same update, so who an edit mentions is read from the
+ * edit alone, without the document:
+ *
+ *   - an update that only types text, or changes a mention already in the
+ *     document, mentions nobody anew;
+ *   - a mention the update puts in and takes away again is no mention;
+ *   - an id that is no id is left out.
+ *
+ * Each id once, in lower case, in the order the update holds them. Takes
+ * the update, or the update already read; empty for anything that is no
+ * update.
+ */
+export const getMentionedIdsInsertedBy: (
+  update: Uint8Array | DecodedYjsUpdate,
+) => Array<string> = (update: Uint8Array | DecodedYjsUpdate): Array<string> => {
+  let decoded: DecodedYjsUpdate;
+
+  // A Buffer of another realm is no Uint8Array of this one: any view of bytes.
+  if (ArrayBuffer.isView(update)) {
+    try {
+      decoded = Y.decodeUpdate(update as Uint8Array);
+    } catch {
+      return [];
+    }
+  } else {
+    decoded = update as DecodedYjsUpdate;
+  }
+
+  // The mention elements the update puts in, and keeps.
+  const mentionElements: Set<string> = new Set<string>();
+
+  for (const struct of decoded.structs) {
+    if (
+      struct instanceof Y.Item &&
+      struct.content instanceof Y.ContentType &&
+      struct.content.type instanceof Y.XmlElement &&
+      struct.content.type.nodeName === DocumentNodeType.Mention &&
+      !Y.isDeleted(decoded.ds, struct.id)
+    ) {
+      mentionElements.add(toIdKey(struct.id));
+    }
+  }
+
+  if (mentionElements.size === 0) {
+    return [];
+  }
+
+  const ids: Array<string> = [];
+
+  // The "id" each of them is given, in the same update.
+  for (const struct of decoded.structs) {
+    if (
+      !(struct instanceof Y.Item) ||
+      struct.parentSub !== "id" ||
+      !(struct.parent instanceof Y.ID) ||
+      !(struct.content instanceof Y.ContentAny) ||
+      !mentionElements.has(toIdKey(struct.parent)) ||
+      Y.isDeleted(decoded.ds, struct.id)
+    ) {
+      continue;
+    }
+
+    const id: unknown = struct.content.arr[0];
+
+    if (typeof id !== "string" || !ObjectID.isValidUUID(id.trim())) {
+      continue;
+    }
+
+    const normalized: string = id.trim().toLowerCase();
+
+    if (!ids.includes(normalized)) {
+      ids.push(normalized);
+    }
+  }
+
+  return ids;
 };

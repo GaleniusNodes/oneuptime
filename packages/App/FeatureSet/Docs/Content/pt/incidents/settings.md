@@ -29,7 +29,7 @@ Expanda **Regras** e você ganha mais nove páginas: **Regras de agrupamento**, 
 
 ## Modelos de incidentes
 
-Um modelo de incidente é o esqueleto salvo de um incidente. Em vez de digitar de novo o mesmo título, a mesma lista de monitores e a mesma política de plantão toda vez que o cluster de pagamentos oscila, você o salva uma vez e declara a partir dele.
+Um modelo de incidente é o esqueleto salvo de um incidente. Em vez de digitar de novo o mesmo título, a mesma lista de monitores e a mesma política de plantão toda vez que o cluster de pagamentos oscila, você o salva uma vez e declara a partir dele. No OneUptime Cloud, os modelos de incidentes requerem o plano **Growth** ou superior.
 
 :::steps
 1. Vá em **Incidentes → Configurações → Modelos de incidentes** (`/dashboard/{projectId}/incidents/settings/templates`). O cartão se chama **Modelos de incidentes**.
@@ -118,7 +118,7 @@ Um campo que não está listado segue suas próprias configurações, como com `
 
 ## Modelos de notas
 
-Os modelos de notas dão aos respondedores texto pronto para as atualizações do incidente, para que uma atualização da página de status às 3 da manhã não seja escrita do zero por alguém meio dormindo.
+Os modelos de notas dão aos respondedores texto pronto para as atualizações do incidente, para que uma atualização da página de status às 3 da manhã não seja escrita do zero por alguém meio dormindo. No OneUptime Cloud, os modelos de notas requerem o plano **Growth** ou superior.
 
 :::steps
 1. Vá em **Incidentes → Configurações → Modelos de notas** (`/dashboard/{projectId}/incidents/settings/note-templates`). O cartão se chama **Modelos de nota pública ou privada para incidentes** — uma única biblioteca atende aos dois tipos de nota.
@@ -186,7 +186,7 @@ Os formulários de incidente do Slack e do Microsoft Teams também perguntam: a 
 
 ## Modelos de post-mortem
 
-Um modelo de post-mortem é o esqueleto do relatório que você produz depois de um incidente — seus títulos, suas provocações, suas perguntas de sempre — para que toda revisão do projeto siga a mesma forma.
+Um modelo de post-mortem é o esqueleto do relatório que você produz depois de um incidente — seus títulos, suas provocações, suas perguntas de sempre — para que toda revisão do projeto siga a mesma forma. No OneUptime Cloud, os modelos de post-mortem requerem o plano **Growth** ou superior.
 
 :::steps
 1. Vá em **Incidentes → Configurações → Modelos de post-mortem** (`/dashboard/{projectId}/incidents/settings/postmortem-templates`). O cartão se chama **Modelos de post-mortem**.
@@ -198,13 +198,13 @@ Você aplica um a partir do incidente, não das configurações. Abra um inciden
 
 ## Status de post-mortem
 
-O post-mortem de cada incidente está em um dos status de post-mortem do projeto, então **Incidentes → Post-mortems** pode mostrar quais post-mortems ainda estão pendentes. Edite-os em **Incidentes → Configurações → Status de post-mortem** (`/dashboard/{projectId}/incidents/settings/postmortem-statuses`): um projeto novo tem **Não iniciado**, **Rascunho**, **Concluído** e **Não necessário**, e você adiciona os seus, como **Em revisão**, com **Criar: Status do post-mortem**.
+O post-mortem de cada incidente está em um dos status de post-mortem do projeto, então **Incidentes → Post-mortems** pode mostrar quais post-mortems ainda estão pendentes. Edite-os em **Incidentes → Configurações → Status de post-mortem** (`/dashboard/{projectId}/incidents/settings/postmortem-statuses`): um projeto novo tem **Não iniciado**, **Rascunho**, **Concluído** e **Não necessário**, e você adiciona os seus, como **Em revisão**, com **Criar: Status do post-mortem**. No OneUptime Cloud, adicionar ou alterar um status requer o plano **Growth** ou superior.
 
 **Não iniciado**, **Rascunho** e **Concluído** são integrados: o OneUptime move os post-mortems para eles conforme são escritos e publicados, então podem ser renomeados, mas não excluídos nem arquivados. A posição de um status define se um post-mortem nele ainda está pendente, mostrado em **Conta como**. Veja [Post-mortems](/docs/incidents/postmortems#acompanhar-em-que-ponto-está-cada-post-mortem).
 
 ## Campos personalizados
 
-Os campos personalizados deixam você levar seus próprios metadados em todo incidente — o nome de um serviço interno, a referência de um ticket de mudança, um nível de cliente — e fazer as mesmas perguntas toda vez que um incidente é declarado, como o impacto dele e quando se espera resolvê-lo.
+Os campos personalizados deixam você levar seus próprios metadados em todo incidente — o nome de um serviço interno, a referência de um ticket de mudança, um nível de cliente — e fazer as mesmas perguntas toda vez que um incidente é declarado, como o impacto dele e quando se espera resolvê-lo. No OneUptime Cloud, os campos personalizados requerem o plano **Growth** ou superior.
 
 :::steps
 1. Vá em **Incidentes → Configurações → Campos personalizados** (`/dashboard/{projectId}/incidents/settings/custom-fields`). A página se chama **Campos personalizados do incidente** e lista os campos na **Ordem** deles, cada um só com seu **Nome do campo** e seu **Tipo do campo**.
@@ -301,6 +301,8 @@ Em `POST /api/incident` e nas atualizações de um incidente, `customFields` é 
 }
 ```
 
+Uma atualização substitui os valores de todos os campos personalizados do incidente: cada campo que ela omite perde o valor, e um arquivo que só esse campo continha é excluído com ele. Para alterar um campo e manter os outros, leia os `customFields` do incidente, altere neles o seu campo e envie todos.
+
 Quando um usuário ou uma chave de API cria ou atualiza um incidente, cada valor que a requisição define ou muda precisa caber no seu campo, senão a requisição é recusada com um erro `400` que nomeia o campo e o valor enviado:
 
 | Tipo do campo                                                      | Aceita                                                         |
@@ -328,7 +330,7 @@ Um incidente que um formulário ou a etapa **Criar: Incidente (um registro)** de
 
 ### Renomear um campo
 
-Os valores são guardados sob o nome do campo, então renomear um campo precisa movê-los. Quando você salva um novo **Nome do campo**, o OneUptime move o valor do campo para o novo nome em todo incidente e em todo modelo de incidente do projeto, e atualiza as visualizações salvas da lista de incidentes que mostram o campo ou filtram por ele. A movimentação não inicia nenhum workflow **Ao atualizar: Incidente**, e não muda o horário da última atualização de nenhum incidente. A **Variável de modelo** do campo fica como estava, então os modelos de notas, os modelos personalizados de notificação aos assinantes e as integrações por webhook que a usam continuam funcionando.
+Os valores são guardados sob o nome do campo, então renomear um campo precisa movê-los. Quando você salva um novo **Nome do campo**, o OneUptime move o valor do campo para o novo nome em todo incidente e em todo modelo de incidente do projeto, e atualiza as visualizações salvas da lista de incidentes que mostram o campo ou filtram por ele. A movimentação não inicia nenhum workflow **Ao atualizar: Incidente**, e não muda o horário da última atualização de nenhum incidente. A **Variável de modelo** do campo fica como estava, então os modelos de notas, os modelos personalizados de notificação aos assinantes e as integrações por webhook que a usam continuam funcionando. Os campos personalizados de todos os outros recursos são renomeados do mesmo jeito, e um campo que copia um campo de monitor continua a copiá-lo com o novo nome.
 
 Duas renomeações são recusadas: uma para um nome que outro campo personalizado de incidente já tem (comparado sem diferenciar maiúsculas e minúsculas), e uma requisição à API que renomearia vários campos de uma vez. Workflows e clientes da API que leem ou gravam um valor pelo nome antigo do campo precisam passar a usar o novo.
 
@@ -349,7 +351,7 @@ As opções de um campo **Lista suspensa (seleção única)** ou **Lista suspens
 
 Quando o formulário abre, ele conta quantos incidentes têm cada valor. **Já não são opções** lista cada opção que você retira e que um incidente ainda tem, e cada valor que os incidentes têm e que nunca foi uma opção (um gravado pela API, por exemplo), cada um com quantos incidentes o têm. Para cada um, mantenha-o como está ou escolha a opção que esses incidentes devem ter no lugar. **Desfazer** traz de volta uma opção retirada por engano.
 
-Quando você salva, uma opção renomeada e um valor para o qual você escolhe uma opção são movidos: em todo incidente e em todo modelo de incidente do projeto, nas visualizações salvas da lista de incidentes que filtram por eles, e nas respostas que os [modelos de formulário](/docs/forms/building) dão para o campo. Como em um campo renomeado, a movimentação não inicia nenhum workflow **Ao atualizar: Incidente** e não muda o horário da última atualização de nenhum incidente; se falhar, nada se move e o campo mantém as opções antigas. Workflows, clientes da API e configurações do Terraform que gravam uma opção pelo texto antigo precisam do texto novo.
+Quando você salva, uma opção renomeada e um valor para o qual você escolhe uma opção são movidos: em todo incidente e em todo modelo de incidente do projeto, nas visualizações salvas da lista de incidentes que filtram por eles, e nas respostas que os [modelos de formulário](/docs/forms/building) dão para o campo. Uma pergunta de um formulário que só aparece para essa opção continua a aparecer para ela. Como em um campo renomeado, a movimentação não inicia nenhum workflow **Ao atualizar: Incidente** e não muda o horário da última atualização de nenhum incidente; se falhar, nada se move e o campo mantém as opções antigas. Workflows, clientes da API e configurações do Terraform que gravam uma opção pelo texto antigo precisam do texto novo.
 
 Um incidente cujo valor o campo dele não oferece mais mostra o valor, marcado como _já não é uma opção_, na página **Campos personalizados** dele e na lista de incidentes. Editar os outros campos dele mantém o valor; escolha outra opção para mudá-lo.
 
@@ -437,7 +439,7 @@ Algumas opções que a maioria das medições nunca muda ficam recolhidas em **M
 - **Resumo do gráfico** é como **Ver gráfico** resume muitos incidentes: **Média** por padrão, ou **Mediana**, o percentil 90, 95 ou 99, **A mais longa** ou **A mais curta**.
 - **Mostrar nas páginas de incidentes** coloca a medição no cartão **Medições** da página de cada incidente (veja abaixo). Vem ativado por padrão; desative-o para uma medição que você só quer em gráfico. Alertas e manutenção programada o chamam de **Mostrar nas páginas de alertas** e **Mostrar nas páginas de eventos de manutenção**.
 
-Editar uma medição acrescenta um interruptor **Habilitado**: desative-o para parar de medir incidentes. Os números já registrados são mantidos.
+Editar uma medição acrescenta um interruptor **Habilitado**: desative-o para parar de medir incidentes. Os números dela saem dos gráficos e das páginas dos incidentes, inclusive dos anteriores, até você ativá-lo de novo.
 
 ### O que uma medição informa
 
@@ -488,7 +490,7 @@ Um incidente sobre o qual ninguém foi acionado não tem valor: **Ainda não com
 
 Toda medição é recalculada do zero sempre que os dados por baixo dela mudam — uma entrada da linha do tempo de estados criada, editada ou excluída, `Impact Started At`, `Declared At` ou `Postmortem Posted At` corrigido no incidente, ou o envio do primeiro acionamento dele. Nada é remendado aos poucos, então não há valor desatualizado para consertar.
 
-O campo **Começa em** de uma entrada da linha do tempo de estados é editável. Se um incidente foi confirmado às 09:12, mas a entrada diz 09:29, corrija a entrada e toda medição derivada dela se move junto.
+O campo **Começa em** de uma entrada da linha do tempo de estados é editável. Se um incidente foi confirmado às 09:12, mas a entrada diz 09:29, corrija a entrada e toda medição derivada dela se move junto. A entrada anterior passa a terminar no novo horário, que deve ficar entre os inícios das entradas anterior e seguinte.
 
 ### Gráficos, API e Terraform
 
@@ -522,7 +524,7 @@ As funções de incidente são os papéis com nome a que você atribui pessoas d
 
 Um projeto novo começa com uma função, **Comandante do incidente**, a pessoa responsável pela resposta. O OneUptime a preenche para você: quando você declara um incidente pelo painel sem escolher ninguém para a função, você se torna o Comandante do incidente dele, e um incidente que ainda não tem um recebe a primeira pessoa que muda o estado dele, a menos que ela já tenha outra função nele. Comandante do incidente pode ser renomeada, mas não excluída, e é sempre ocupada por uma pessoa. O **Excluir** dela fica bloqueado, e diz por quê.
 
-Adicione as outras funções que sua equipe usa, como Respondedor, Responsável pela comunicação ou Escriba, com **Criar: Função no incidente**. O formulário tem uma página: um nome e uma descrição, e depois **Mais campos**, recolhido, com **Permitir vários usuários**, o ícone da função e a cor dela. A cor de uma função nova já vem escolhida, uma que as funções da lista ainda não usam, e o ícone é opcional, então você só abre **Mais campos** para mudá-los. Uma função é ocupada por uma pessoa por incidente, a menos que você ative **Permitir vários usuários**. Os projetos criados por versões anteriores do OneUptime também começavam com Responder, Communications Lead e Observer. Eles as mantêm até você excluí-las.
+Adicione as outras funções que sua equipe usa, como Respondedor, Responsável pela comunicação ou Escriba, com **Criar: Função no incidente**. O formulário tem uma página: um nome e uma descrição, e depois **Mais campos**, recolhido, com **Permitir vários usuários**, o ícone da função e a cor dela. A cor de uma função nova já vem escolhida, uma que as funções da lista ainda não usam, e o ícone é opcional, então você só abre **Mais campos** para mudá-los. Uma função é ocupada por uma pessoa por incidente, a menos que você ative **Permitir vários usuários**. Enquanto alguém a ocupa, uma segunda pessoa é recusada, também pela API e em um fluxo de trabalho, com o nome de quem a ocupa: passe-a adiante com **Reatribuir**. Os projetos criados por versões anteriores do OneUptime também começavam com Responder, Communications Lead e Observer. Eles as mantêm até você excluí-las. No OneUptime Cloud, adicionar ou alterar uma função requer o plano **Growth** ou superior.
 
 As funções são só definições. Você atribui pessoas a elas incidente por incidente — o assistente de declaração pergunta isso na etapa **Plantão e funções**, com um campo **Atribuir funções do incidente**, e cada incidente tem uma página **Funções** no menu lateral. Os critérios de um monitor e uma regra de agrupamento de incidentes podem escolher pessoas para elas com antecedência. Cada um desses formulários pergunta com os mesmos cartões, um por função: uma função marcada como **Principal** é Comandante do incidente ou outra função principal, e uma função que aceita uma pessoa retira o seletor dela depois que tem uma. No cartão **Funções** de um incidente, uma função que aceita várias pessoas oferece **Add More**. **Reatribuir** passa uma função da pessoa que a tem para outra em um só passo, e exige permissão para alterar as funções do incidente (**Edit Incident Member** em uma função personalizada); **Remover** tira alguém de uma função, e exige **Delete Incident Member**. Em um incidente que a sua permissão não alcança, porque ela está limitada a alguns rótulos ou aos incidentes de que você é proprietário, eles ficam bloqueados e dizem por quê.
 
@@ -584,12 +586,13 @@ Alertas e eventos de manutenção têm o mesmo cartão em suas páginas **Numera
 
 ## Interruptores de alertas vinculados
 
-Vincular alertas a um incidente nunca muda o estado deles por si só. Dois interruptores do projeto, no cartão **Alertas vinculados** de **Incidentes → Configurações → Alertas vinculados** (`/dashboard/{projectId}/incidents/settings/linked-alerts`), deixam o incidente levar consigo seus alertas vinculados:
+Vincular alertas a um incidente nunca muda o estado deles por si só. Três interruptores do projeto, no cartão **Alertas vinculados** de **Incidentes → Configurações → Alertas vinculados** (`/dashboard/{projectId}/incidents/settings/linked-alerts`), mantêm o incidente e seus alertas vinculados em sincronia: os dois primeiros deixam o incidente levar consigo seus alertas vinculados, e o terceiro deixa os alertas resolverem o incidente:
 
 - **Confirmar alertas vinculados quando o incidente for confirmado** — confirmar o incidente confirma todo alerta vinculado que ainda não está confirmado, o que interrompe os escalonamentos de plantão desses alertas.
 - **Resolver alertas vinculados quando o incidente for resolvido** — resolver o incidente resolve todo alerta vinculado que ainda não está resolvido, exceto um alerta que ainda esteja vinculado a outro incidente não resolvido.
+- **Resolver incidente quando todos os alertas vinculados forem resolvidos** — resolver o último alerta não resolvido vinculado a um incidente aberto resolve também o incidente. Um alerta vinculado a vários incidentes resolve cada um cujos outros alertas vinculados já estão resolvidos.
 
-Os dois vêm ativados em projetos novos; um projeto criado antes de eles virem ativados por padrão mantém a configuração que tinha. Cada um é um interruptor que é salvo assim que você o altera. Só Proprietários do projeto e Administradores do projeto podem alterá-los; para todos os outros, os interruptores ficam bloqueados e dizem qual permissão é necessária. Os estados são comparados pela ordem, então os estados personalizados contam; os alertas nunca voltam, reabrir um incidente não reabre os alertas dele, e um alerta vinculado a um incidente que já está confirmado ou resolvido é alinhado enquanto é vinculado. Ativar um interruptor entrega os estados dos alertas vinculados ao incidente: quem pode mudar o estado de um incidente, ou vincular um alerta a um incidente que já está confirmado ou resolvido, também move os alertas, sem precisar de permissão para editar alertas. [Alertas vinculados](/docs/incidents/linked-alerts) tem as regras completas, incluindo por que resolver um alerta cujo monitor ainda está falhando faz o monitor gerar um novo.
+Os dois primeiros vêm ativados em projetos novos; um projeto criado antes de eles virem ativados por padrão mantém a configuração que tinha. O terceiro fica desativado até você ativá-lo, pois resolver um incidente pode atualizar suas páginas de status e notificar os assinantes delas. Cada um é um interruptor que é salvo assim que você o altera. Só Proprietários do projeto e Administradores do projeto podem alterá-los; para todos os outros, os interruptores ficam bloqueados e dizem qual permissão é necessária. Os estados são comparados pela ordem, então os estados personalizados contam; os alertas nunca voltam, reabrir um incidente não reabre os alertas dele, e um alerta vinculado a um incidente que já está confirmado ou resolvido é alinhado enquanto é vinculado. Ativar um dos dois primeiros entrega os estados dos alertas vinculados ao incidente: quem pode mudar o estado de um incidente, ou vincular um alerta a um incidente que já está confirmado ou resolvido, também move os alertas, sem precisar de permissão para editar alertas. Ativar o terceiro entrega a resolução do incidente aos alertas dele: quem resolve o último deles resolve o incidente, sem precisar de permissão para alterá-lo. [Alertas vinculados](/docs/incidents/linked-alerts) tem as regras completas, incluindo por que resolver um alerta cujo monitor ainda está falhando faz o monitor gerar um novo.
 
 ## Participação em episódios
 
@@ -679,24 +682,26 @@ Uma regra de proprietários de incidente também pode pertencer a equipes: **Equ
 
 **Incidentes → Regras → Regras de agrupamento** (`/dashboard/{projectId}/incidents/settings/grouping-rules`) junta incidentes relacionados em um episódio. Quando um banco de dados cai e 20 monitores abrem incidentes em cinco minutos, uma regra pode colocar os 20 em um episódio que sua equipe confirma e resolve de uma vez. **Alertas → Regras → Regras de agrupamento** faz o mesmo para alertas.
 
-**Comece por um modelo.** Um projeto sem regras de agrupamento vê cinco regras prontas no lugar da lista vazia; depois que há regras, **Criar a partir de modelo** no cartão abre as mesmas cinco. **Adicionar regra** salva uma com um único clique — habilitada, no fim da lista e valendo para todo incidente novo. Edite-a depois como qualquer outra regra.
+**Comece por um modelo.** Um projeto sem regras de agrupamento vê sete regras prontas no lugar da lista vazia; depois que há regras, **Criar a partir de modelo** no cartão abre as mesmas sete. **Adicionar regra** salva uma com um único clique — habilitada, no fim da lista e valendo para todo incidente novo. Edite-a depois como qualquer outra regra.
 
 | Modelo                                           | Agrupa                                                       | Janela de tempo |
 | ------------------------------------------------ | ------------------------------------------------------------ | --------------- |
 | **Agrupar incidentes do mesmo monitor**          | Um episódio por monitor                                      | 30 minutos      |
+| **Agrupar incidentes no mesmo recurso afetado** | Um episódio por recurso afetado, mesmo entre monitores diferentes | 30 minutos      |
 | **Agrupar incidentes que acontecem juntos**      | Um episódio compartilhado, qualquer que seja o monitor       | 10 minutos      |
 | **Agrupar incidentes de serviços conectados** | Um episódio para serviços que chamam uns aos outros no mapa de serviços | 30 minutos      |
 | **Agrupar incidentes por gravidade**             | Um episódio por severidade                                   | 30 minutos      |
 | **Agrupar repetições do mesmo incidente**        | Um episódio por título de incidente, ignorando números e maiúsculas | 1 hora   |
+| **Consolidar incidentes oscilantes** | Um episódio por monitor com atraso de resolução de 10 minutos e janela de reabertura de 30 minutos | 30 minutos |
 
 **Ou responda a duas perguntas.** **Criar regra personalizada**, ou o botão de criação do cartão, abre um formulário que já começa como uma regra funcionando:
 
-- **Agrupamento** — **Agrupar incidentes por**: **Monitor**, **Tudo junto**, **Serviços conectados**, **Gravidade**, **Título** ou **Personalizado**. Personalizado acrescenta uma etapa **Agrupar Por** com os seis interruptores por trás das respostas (monitor, severidade, título do incidente, rótulos do incidente, rótulos do monitor e serviços conectados; os rótulos agrupam pelo conjunto exato deles). **Agrupar apenas incidentes que chegam próximos** vem ativado por padrão: um incidente só entra em um episódio se chegar dentro da janela de tempo do incidente anterior do episódio. Desativado, os incidentes que correspondem continuam entrando no episódio aberto até ele ser resolvido. **Nome** acompanha a resposta até você digitar o seu, e **Habilitado** vem ativado.
+- **Agrupamento** — **Agrupar incidentes por**: **Monitor**, **Recurso afetado**, **Tudo junto**, **Serviços conectados**, **Gravidade**, **Título** ou **Personalizado**. Personalizado acrescenta uma etapa **Agrupar Por** com os sete interruptores por trás das respostas: **Agrupar Por Monitor**, **Agrupar Por Severidade de Incidente**, **Agrupar Por Título de Incidente**, **Agrupar Por Rótulos de Incidente**, **Agrupar Por Rótulos de Monitor**, **Agrupar Por Serviços Conectados** e **Agrupar por recurso afetado**. Os rótulos agrupam pelo conjunto exato deles. **Agrupar apenas incidentes que chegam próximos** vem ativado por padrão: um incidente só entra em um episódio se chegar dentro da janela de tempo do incidente anterior do episódio. Desativado, os incidentes que correspondem continuam entrando no episódio aberto até ele ser resolvido. **Nome** acompanha a resposta até você digitar o seu, e **Habilitado** vem ativado.
 - **Quais incidentes** — **Todos os incidentes**, onde uma regra nova começa, agrupa todo incidente novo. **Somente os incidentes que atendem às condições** abre as condições que restringem a regra.
 
 Todo o resto que uma regra pode fazer fica recolhido em **Mais campos**, no fim da etapa **Agrupamento**, em três grupos: **Plantão e propriedade** (as políticas de plantão a executar quando a regra abre um episódio, **Proprietários do episódio**, e as atribuições de funções do episódio), **Ciclo de vida do episódio** (aguardar mais incidentes antes de abrir um episódio — um interruptor com uma contagem — depois reabrir episódios resolvidos recentemente, esperar antes de resolver um episódio e resolver episódios quietos — cada um, um interruptor com seus minutos) e **Detalhes** (a descrição da regra, os modelos de título e de descrição do episódio, a exibição de episódios em páginas de status e os rótulos do episódio). Recolhido, o cabeçalho dele nomeia o que contém, e cada configuração que uma regra usa diz o valor dela — "Políticas de plantão: 2", "Reabrir episódios resolvidos recentemente: 30 minutos" — então editar uma regra nunca esconde o que ela faz. Abri-lo não acrescenta etapa nenhuma: **Criar regra de agrupamento de incidentes** fica em **Quais incidentes**, a última etapa. O formulário de alertas não tem configurações de página de status nem de funções de episódio.
 
-Reabrir episódios resolvidos recentemente é a única forma de um episódio voltar a subir na sua lista de estados. Quando um incidente correspondente chega dentro dos minutos definidos, o OneUptime leva o episódio resolvido de volta ao seu estado de criação e adiciona o incidente a ele. Ninguém mais pode fazer isso: uma mudança de estado de um episódio está sujeita à ordem dos seus estados de incidente exatamente como a de um incidente, seja pelo painel, pelo Slack, pelo Microsoft Teams, pela API ou pelo Terraform (veja [A ordem é uma restrição real](/docs/incidents/states-and-severities#a-ordem-é-uma-restrição-real-não-uma-preferência-de-exibição)). A reabertura também não faz os incidentes do episódio voltarem: os que já estavam resolvidos continuam resolvidos. As regras de agrupamento de alertas reabrem episódios de alertas da mesma forma.
+Reabrir episódios resolvidos recentemente é a única forma de um episódio voltar a subir na sua lista de estados. Quando um incidente correspondente chega dentro dos minutos definidos, o OneUptime leva o episódio resolvido de volta ao seu estado de criação e adiciona o incidente a ele. Ninguém mais pode fazer isso: uma mudança de estado de um episódio está sujeita à ordem dos seus estados de incidente exatamente como a de um incidente, seja pelo painel, pelo Slack, pelo Microsoft Teams, pela API ou pelo Terraform (veja [A ordem é uma restrição real](/docs/incidents/states-and-severities#a-ordem-é-uma-restrição-real-não-uma-preferência-de-exibição)). A reabertura também não faz os incidentes do episódio voltarem: os que já estavam resolvidos continuam resolvidos. As regras de agrupamento de alertas reabrem episódios de alertas da mesma forma. Um episódio reaberto executa de novo suas políticas de plantão, como um novo.
 
 **Os incidentes que uma regra adiciona são anunciados juntos.** Os incidentes que uma regra de agrupamento adiciona a um episódio nos 10 segundos depois que um entra são nomeados em uma única entrada do feed do episódio, registrada no momento em que o primeiro deles entrou, e essa entrada é publicada uma só vez no canal do Slack ou do Microsoft Teams do episódio. Uma tempestade de mil incidentes é uma mensagem, não mil. Os incidentes que você mesmo adiciona, ou que são adicionados pela API ou por um workflow, são publicados à medida que você os adiciona. As regras de agrupamento de alertas anunciam da mesma forma os alertas que adicionam.
 

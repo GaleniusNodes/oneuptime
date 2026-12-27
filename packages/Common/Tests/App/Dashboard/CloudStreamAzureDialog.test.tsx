@@ -109,6 +109,7 @@ import ProjectUtil from "../../../UI/Utils/Project";
 import getJestMockFunction, { MockFunction } from "../../MockType";
 import { getJestSpyOn } from "../../Spy";
 import { PROJECT_ID, goTo } from "./SideMenuHarness";
+import HTTPResponse from "../../../Types/API/HTTPResponse";
 
 const CONNECTION_ID: string = "6f1c3a2e-9b8d-4c7e-a1f0-2d3c4b5a6e7f";
 const APP_ID: string = "00001111-aaaa-2222-bbbb-3333cccc4444";
@@ -117,8 +118,8 @@ const SUB_B: string = "22222222-bbbb-4bbb-8bbb-222222222222";
 const GROUP: string = "oneuptime-stream-6f1c3a2e";
 const NOW: Date = new Date("2026-11-06T10:00:00.000Z");
 
-let postSpy: jest.SpyInstance<any, any>;
-let getItemSpy: jest.SpyInstance<any, any>;
+let postSpy: jest.Spied<typeof API.post>;
+let getItemSpy: jest.Spied<typeof ModelAPI.getItem>;
 
 function connection(fields: Partial<CloudConnection> = {}): CloudConnection {
   const item: CloudConnection = new CloudConnection();
@@ -150,10 +151,12 @@ beforeEach(() => {
   getJestSpyOn(ProjectUtil, "getCurrentProjectId").mockReturnValue(
     new ObjectID(PROJECT_ID),
   );
-  postSpy = getJestSpyOn(API, "post").mockResolvedValue({
-    data: { startedAt: NOW.toISOString() },
-  });
-  getItemSpy = getJestSpyOn(ModelAPI, "getItem").mockResolvedValue(null);
+  postSpy = jest
+    .spyOn(API, "post")
+    .mockResolvedValue(
+      new HTTPResponse<JSONObject>(200, { startedAt: NOW.toISOString() }, {}),
+    );
+  getItemSpy = jest.spyOn(ModelAPI, "getItem").mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -1102,6 +1105,38 @@ describe("the dialog", () => {
       "OneUptime could not reach the event hubs.",
     );
     expect(part("live")).toHaveTextContent("port 9093");
+  });
+
+  test("event hubs that are read too slowly say since when, and what was lost of them", () => {
+    const oldest: string = minutesAgo(90);
+    const lastAt: string = minutesAgo(200);
+
+    openDialog(
+      connection({
+        streamKeyCreatedAt: new Date(minutesAgo(300)),
+        streamState: { hostSubscriptionId: SUB_A, offsets: {} },
+        streamSummary: {
+          lastDeliveryAt: minutesAgo(1),
+          behind: [
+            { region: "eastus", since: oldest },
+            { region: "westeurope", since: minutesAgo(45) },
+          ],
+          lost: [{ region: "uksouth", events: 12, lastAt }],
+        } as JSONObject,
+      }),
+    );
+
+    const written: (iso: string) => string = (iso: string): string => {
+      return OneUptimeDate.getDateAsLocalShortDateTimeString(new Date(iso));
+    };
+
+    expect(part("live")).toHaveAttribute("data-state", "behind");
+    expect(part("live")).toHaveTextContent(
+      `Behind in eastus, westeurope: events from ${written(oldest)} on are still to be read`,
+    );
+    expect(part("lost")).toHaveTextContent(
+      `Events were lost in uksouth, last noticed ${written(lastAt)}: the event hubs let go of them before OneUptime read them.`,
+    );
   });
 
   test("a connection that is turned off says its event hubs are not read", () => {

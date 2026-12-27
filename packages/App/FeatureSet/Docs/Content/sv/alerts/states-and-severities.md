@@ -48,7 +48,7 @@ Varje nytt projekt börjar med tre larmtillstånd, i den här ordningen:
 | **Bekräftad**    | `2`     | `isAcknowledgedState` | `#ffbf53` | Någon tar hand om det, och larmningen upphör.   |
 | **Löst**         | `3`     | `isResolvedState`     | `#2ab57d` | Larmet är över och räknas inte längre som aktivt. |
 
-De tre flaggade tillstånden har taggen **Inbyggd** på inställningssidan. Du kan byta namn på dem, ge dem en annan färg och dra dem, men de behåller sin ordning, skapat före bekräftat före löst, och de kan inte tas bort: Deras **Ta bort** förblir låst och säger varför.
+De tre flaggade tillstånden har taggen **Inbyggd** på inställningssidan. Du kan byta namn på dem, ge dem en annan färg och dra dem, men de behåller sin ordning, skapat före bekräftat före löst, och de kan inte tas bort: Deras **Ta bort** förblir låst och säger varför. De behåller även sina flaggor: en ändring som skickas genom API:t, Terraform eller ett arbetsflöde och som skulle ta bort en flagga, eller ge den till ett andra tillstånd, avvisas med orsaken.
 
 ## Vad varje flagga gör
 
@@ -91,7 +91,7 @@ Varje tillståndsändring för ett larm kontrolleras mot listan, vem som än gö
 - **Ett byte till tillståndet som det redan är i nekas**: "Alert state cannot be same as previous state."
 - **Väljare erbjuder bara tillstånden efter det nuvarande**, så ingen erbjuds ett byte som skulle nekas.
 
-Larmepisoder hålls till samma lista, med egna meddelanden ("Episode cannot transition to …"). Det enda steget tillbaka uppåt i listan är OneUptimes eget: en grupperingsregel som öppnar en nyligen löst episod igen. För att rätta till ett tillstånd som satts av misstag tar du bort dess rad på larmets sida **Tillståndstidslinje**; larmet går tillbaka till tillståndet i dess senaste återstående rad.
+Larmepisoder hålls till samma lista, med egna meddelanden ("Episode cannot transition to …"). Det enda steget tillbaka uppåt i listan är OneUptimes eget: en grupperingsregel som öppnar en nyligen löst episod igen. För att rätta till ett tillstånd som satts av misstag tar du bort dess rad på larmets sida **Tillståndstidslinje**; larmet går tillbaka till tillståndet i dess senaste återstående rad. Är larmet då inte längre bekräftat fortsätter larmningen där den stannade: varje jourpolicy larmar sin nästa nivå, och personer vars regler fortfarande har något att skicka får det.
 
 ## Standardallvarlighetsgraderna
 
@@ -142,7 +142,7 @@ Sidhuvudet erbjuder **Bekräfta** och **Lös** medan larmet inte är bekräftat 
 Ett larm är bekräftat från det ögonblick det flyttas till ditt bekräftade tillstånd, eller till ett tillstånd efter det, ett löst inräknat. Därefter:
 
 - **Jouren slutar larma för det.** Dess jourpolicyer larmar inte nästa nivå.
-- **Bekräfta erbjuds inte längre**, varken i sidhuvudet eller i Slack och Microsoft Teams, där en ny bekräftelse nekas med "Alert is already acknowledged." eller "Alert is already resolved." Den som svarar på sitt larmanrop efter det får larmanropet bekräftat, och larmet stannar där det är.
+- **Bekräfta erbjuds inte längre**, varken i sidhuvudet eller i Slack och Microsoft Teams, där en knapp som trycks in för sent säger vem som kom först och när, till exempel "Alert ALT-7 was already acknowledged by Simon Lee at 6:07 PM." Den som svarar på sitt larmanrop efter det får larmanropet bekräftat, och larmet stannar där det är.
 - **Tiden till bekräftelse sätts**, från det första sådana bytet: den första rutan i **Översikt**, och en mätning som slutar när **Larmet bekräftas**.
 
 ## Vad lösning gör

@@ -9,7 +9,7 @@ services:
     # (oneuptime.agent.version): this pin, its last number raised each time
     # the agent's files change on it - this file too - or an installed agent
     # is never told to upgrade; a new pin starts again at its own version.
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     # The container's name, from .env: a second vCenter's agent on this
     # machine, in a directory of its own, has names of its own, which
     # install.sh writes there and an upgrade keeps (README.md, "Monitoring
@@ -68,7 +68,7 @@ services:
   # shows up on that vCenter's AI -> AI agent page. See README.md
   # ("OneUptime AI agent"). Remove this service if you do not use OneUptime AI.
   oneuptime-vmware-ai-agent:
-    image: oneuptime/resource-ai-agent:release
+    image: oneuptime/resource-ai-agent:${ONEUPTIME_AI_AGENT_IMAGE_TAG:-release}
     # Named beside the collector, from .env (see above).
     container_name: ${VMWARE_AI_AGENT_CONTAINER_NAME:-oneuptime-vmware-ai-agent}
     # It only talks HTTPS to vCenter and OneUptime: no root, no capabilities,

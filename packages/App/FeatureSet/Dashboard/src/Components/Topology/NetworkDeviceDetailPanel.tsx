@@ -33,7 +33,7 @@ import {
   monitorNotCheckedForNode,
 } from "./NetworkTopologyMeta";
 import {
-  MonitorNotCheckedQualifier,
+  NotCheckedQualifier,
   getMonitorNotCheckedQualifier,
 } from "../NetworkDevice/DeviceStatusUtil";
 import { DeviceMonitorNotCheckedActions } from "../NetworkDevice/DeviceStatusHero";
@@ -197,10 +197,9 @@ const NetworkDeviceDetailPanel: FunctionComponent<ComponentProps> = (
    */
   const monitorNotChecked: NetworkTopologyMonitorNotChecked | undefined =
     monitorNotCheckedForNode(node);
-  const notCheckedQualifier: MonitorNotCheckedQualifier | null =
-    monitorNotChecked
-      ? getMonitorNotCheckedQualifier(monitorNotChecked.reason)
-      : null;
+  const notCheckedQualifier: NotCheckedQualifier | null = monitorNotChecked
+    ? getMonitorNotCheckedQualifier(monitorNotChecked.reason)
+    : null;
   const isBoundMonitorArchived: boolean =
     monitorNotChecked?.reason === MonitorNotCheckedReason.MonitorArchived;
 
@@ -600,6 +599,12 @@ const NetworkDeviceDetailPanel: FunctionComponent<ComponentProps> = (
                 const state: NetworkLinkState = linkStateForEdge(edge);
                 const localEnd: NetworkTopologyEdgeEndpoint | undefined =
                   isFromEnd ? edge.fromInterface : edge.toInterface;
+                /*
+                 * Read for its speed alone, when this end reports none: the
+                 * cable runs at the speed its two ends negotiated.
+                 */
+                const farEnd: NetworkTopologyEdgeEndpoint | undefined =
+                  isFromEnd ? edge.toInterface : edge.fromInterface;
                 const localPort: string | undefined = isFromEnd
                   ? edge.fromPort
                   : edge.toPort;
@@ -624,8 +629,9 @@ const NetworkDeviceDetailPanel: FunctionComponent<ComponentProps> = (
                     ? describeEndpoint(
                         learnedEnds.learnerInterface,
                         learnedEnds.learnerPort,
+                        learnedEnds.learnedInterface,
                       )
-                    : describeEndpoint(localEnd, localPort);
+                    : describeEndpoint(localEnd, localPort, farEnd);
                 return (
                   <li key={edgeKeyForEdge(edge)} className="py-2">
                     <button

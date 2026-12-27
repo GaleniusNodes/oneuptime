@@ -20,13 +20,16 @@ import { isKnownFormFollowUpMessage } from "../../Utils/FormFollowUpMessage";
 import { isKnownFormMessage } from "../../Utils/FormMessage";
 import { formatDateText, getDateLocale } from "Common/Types/DateLanguage";
 import {
+  filterFormRequests,
   FORM_FOLLOW_UP_EMAIL_MAX_LENGTH,
   FORM_FOLLOW_UP_MESSAGE_FIELD_ID,
   FORM_FOLLOW_UP_NAME_MAX_LENGTH,
   FormFollowUpAuthor,
+  FormRequestFilter,
   getFormFollowUpReplyFields,
   PublicFormMyRequests,
   PublicFormRequest,
+  PublicFormRequestHeading,
   PublicFormRequestMessage,
   PublicFormRequestPerson,
   PublicFormRequestState,
@@ -89,8 +92,13 @@ export interface ComponentProps {
   isSignInForm: boolean;
   // Show another view: a request from My requests, or My requests again.
   onOpenView: (view: FollowUpView) => void;
-  // Back to the form itself - to send a new request.
-  onBackToForm: () => void;
+  // Told the form's name and branding, as each answer about its requests has them.
+  onHeadingLoaded: (heading: PublicFormRequestHeading) => void;
+  /*
+   * Back to the form itself - to send a new request. Left out when the form
+   * takes no more: nothing here leads to it then.
+   */
+  onBackToForm: (() => void) | undefined;
 }
 
 // A locale file's whole-sentence keys contain dots and colons of their own.
@@ -169,6 +177,7 @@ const FormFollowUpView: FunctionComponent<ComponentProps> = (
         formatWhen={formatWhen}
         describeFailure={describeFailure}
         onOpenView={props.onOpenView}
+        onHeadingLoaded={props.onHeadingLoaded}
         onBackToForm={props.onBackToForm}
       />
     );
@@ -184,6 +193,7 @@ const FormFollowUpView: FunctionComponent<ComponentProps> = (
       formatWhen={formatWhen}
       describeFailure={describeFailure}
       onOpenView={props.onOpenView}
+      onHeadingLoaded={props.onHeadingLoaded}
       onBackToForm={props.onBackToForm}
     />
   );
@@ -197,7 +207,8 @@ interface ViewProps {
     fallback: string,
   ) => FormFollowUpFailureText;
   onOpenView: (view: FollowUpView) => void;
-  onBackToForm: () => void;
+  onHeadingLoaded: (heading: PublicFormRequestHeading) => void;
+  onBackToForm: (() => void) | undefined;
 }
 
 interface FailureLinesProps {
@@ -315,6 +326,9 @@ const MyRequests: FunctionComponent<ViewProps> = (
 
   const [mine, setMine] = useState<PublicFormMyRequests | null>(null);
   const [error, setError] = useState<FormFollowUpFailureText | null>(null);
+  const [filter, setFilter] = useState<FormRequestFilter>(
+    FormRequestFilter.All,
+  );
 
   useEffect(() => {
     let isCurrent: boolean = true;
@@ -323,6 +337,7 @@ const MyRequests: FunctionComponent<ViewProps> = (
       .then((loaded: PublicFormMyRequests) => {
         if (isCurrent) {
           setMine(loaded);
+          props.onHeadingLoaded(loaded);
         }
       })
       .catch((err: unknown) => {
@@ -348,14 +363,18 @@ const MyRequests: FunctionComponent<ViewProps> = (
           type={AlertType.DANGER}
           title={<FailureLines failure={error} />}
         />
-        <div className="mt-6 flex justify-center">
-          <Button
-            title={t("formFollowUp.backToForm")}
-            isTitleTranslated={true}
-            buttonStyle={ButtonStyleType.NORMAL}
-            onClick={props.onBackToForm}
-          />
-        </div>
+        {props.onBackToForm ? (
+          <div className="mt-6 flex justify-center">
+            <Button
+              title={t("formFollowUp.backToForm")}
+              isTitleTranslated={true}
+              buttonStyle={ButtonStyleType.NORMAL}
+              onClick={props.onBackToForm}
+            />
+          </div>
+        ) : (
+          <></>
+        )}
       </div>
     );
   }
@@ -364,38 +383,125 @@ const MyRequests: FunctionComponent<ViewProps> = (
     return <AuthPageSkeleton fields={3} />;
   }
 
+  const allCount: number = mine.requests.length;
+  const openCount: number = filterFormRequests(
+    mine.requests,
+    FormRequestFilter.Open,
+  ).length;
+  const closedCount: number = filterFormRequests(
+    mine.requests,
+    FormRequestFilter.Closed,
+  ).length;
+  const visibleRequests: Array<PublicFormRequestSummary> = filterFormRequests(
+    mine.requests,
+    filter,
+  );
+
   return (
     <div data-testid="form-my-requests">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-gray-900">
-            {t("formFollowUp.myRequests")}
+            {mine.showsAllRequests
+              ? t("formFollowUp.allRequests")
+              : t("formFollowUp.myRequests")}
           </h2>
           <p className="mt-1 text-sm text-gray-600 [overflow-wrap:anywhere]">
             {t("formSignIn.signedInAs", { email: mine.signedInAs })}
           </p>
         </div>
-        <Button
-          title={t("formFollowUp.newRequest")}
-          isTitleTranslated={true}
-          buttonStyle={ButtonStyleType.PRIMARY}
-          icon={IconProp.Add}
-          dataTestId="form-new-request"
-          onClick={props.onBackToForm}
-        />
+        {props.onBackToForm ? (
+          <Button
+            title={t("formFollowUp.newRequest")}
+            isTitleTranslated={true}
+            buttonStyle={ButtonStyleType.PRIMARY}
+            icon={IconProp.Add}
+            dataTestId="form-new-request"
+            onClick={props.onBackToForm}
+          />
+        ) : (
+          <></>
+        )}
       </div>
 
+      {allCount > 0 ? (
+        <div
+          className="mt-4 flex flex-wrap gap-1.5"
+          role="group"
+          data-testid="form-my-requests-filters"
+        >
+          {(
+            [
+              {
+                key: FormRequestFilter.All,
+                label: t("formFollowUp.filterAll", { count: allCount }),
+              },
+              {
+                key: FormRequestFilter.Open,
+                label: t("formFollowUp.filterOpen", { count: openCount }),
+              },
+              {
+                key: FormRequestFilter.Closed,
+                label: t("formFollowUp.filterClosed", { count: closedCount }),
+              },
+            ] as Array<{ key: FormRequestFilter; label: string }>
+          ).map(
+            (item: { key: FormRequestFilter; label: string }): ReactElement => {
+              const isSelected: boolean = filter === item.key;
+
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-testid={`form-my-requests-filter-${item.key}`}
+                  onClick={() => {
+                    setFilter(item.key);
+                  }}
+                  className={
+                    isSelected
+                      ? "rounded-full bg-indigo-600 px-3 py-1 text-xs font-medium text-white"
+                      : "rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200"
+                  }
+                >
+                  {item.label}
+                </button>
+              );
+            },
+          )}
+        </div>
+      ) : (
+        <></>
+      )}
+
+      {mine.hasOlderRequests ? (
+        <p
+          className="mt-4 text-sm text-gray-600"
+          data-testid="form-my-requests-older"
+        >
+          {t("formFollowUp.onlyNewest")}
+        </p>
+      ) : (
+        <></>
+      )}
+
       <div className="mt-6">
-        {mine.requests.length === 0 ? (
+        {allCount === 0 ? (
           <p
             className="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-600"
             data-testid="form-my-requests-empty"
           >
             {t("formFollowUp.noRequests")}
           </p>
+        ) : visibleRequests.length === 0 ? (
+          <p
+            className="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-600"
+            data-testid="form-my-requests-filter-empty"
+          >
+            {t("formFollowUp.noMatchingRequests")}
+          </p>
         ) : (
           <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
-            {mine.requests.map(
+            {visibleRequests.map(
               (request: PublicFormRequestSummary): ReactElement => {
                 return (
                   <li key={request.submissionId}>
@@ -481,6 +587,7 @@ const RequestView: FunctionComponent<RequestViewProps> = (
       .then((loaded: PublicFormRequest) => {
         if (isCurrent) {
           setRequest(loaded);
+          props.onHeadingLoaded(loaded);
         }
       })
       .catch((err: unknown) => {
@@ -684,7 +791,7 @@ const RequestView: FunctionComponent<RequestViewProps> = (
       <Icon icon={IconProp.ChevronLeft} className="h-4 w-4" />
       {t("formFollowUp.allMyRequests")}
     </button>
-  ) : (
+  ) : props.onBackToForm ? (
     <button
       type="button"
       className="inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-500"
@@ -694,6 +801,8 @@ const RequestView: FunctionComponent<RequestViewProps> = (
       <Icon icon={IconProp.ChevronLeft} className="h-4 w-4" />
       {t("formFollowUp.backToForm")}
     </button>
+  ) : (
+    <></>
   );
 
   if (hasStopped) {
@@ -706,12 +815,16 @@ const RequestView: FunctionComponent<RequestViewProps> = (
           {t("formFollowUp.stopped")}
         </h2>
         <div className="mt-6 flex justify-center">
-          <Button
-            title={t("formFollowUp.backToForm")}
-            isTitleTranslated={true}
-            buttonStyle={ButtonStyleType.NORMAL}
-            onClick={props.onBackToForm}
-          />
+          {props.onBackToForm ? (
+            <Button
+              title={t("formFollowUp.backToForm")}
+              isTitleTranslated={true}
+              buttonStyle={ButtonStyleType.NORMAL}
+              onClick={props.onBackToForm}
+            />
+          ) : (
+            backButton
+          )}
         </div>
       </div>
     );
@@ -1061,65 +1174,69 @@ const RequestView: FunctionComponent<RequestViewProps> = (
         <></>
       )}
 
-      <div className="mt-8 border-t border-gray-100 pt-6">
-        {isConfirmingStop ? (
-          <div
-            className="rounded-lg border border-gray-200 px-4 py-4"
-            data-testid="form-request-stop-confirm"
-          >
-            <p className="text-sm font-medium text-gray-900">
-              {t("formFollowUp.stopTitle")}
-            </p>
-            <p className="mt-1 text-sm text-gray-600">
-              {t("formFollowUp.stopDescription")}
-            </p>
-            {stopError ? (
-              <div className="mt-3">
-                <Alert
-                  type={AlertType.DANGER}
-                  dataTestId="form-request-stop-error"
-                  title={<FailureLines failure={stopError} />}
+      {request.isFollowing !== false ? (
+        <div className="mt-8 border-t border-gray-100 pt-6">
+          {isConfirmingStop ? (
+            <div
+              className="rounded-lg border border-gray-200 px-4 py-4"
+              data-testid="form-request-stop-confirm"
+            >
+              <p className="text-sm font-medium text-gray-900">
+                {t("formFollowUp.stopTitle")}
+              </p>
+              <p className="mt-1 text-sm text-gray-600">
+                {t("formFollowUp.stopDescription")}
+              </p>
+              {stopError ? (
+                <div className="mt-3">
+                  <Alert
+                    type={AlertType.DANGER}
+                    dataTestId="form-request-stop-error"
+                    title={<FailureLines failure={stopError} />}
+                  />
+                </div>
+              ) : (
+                <></>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  title={t("formFollowUp.stopFollowing")}
+                  isTitleTranslated={true}
+                  buttonStyle={ButtonStyleType.DANGER}
+                  isLoading={isStopping}
+                  dataTestId="form-request-stop-yes"
+                  onClick={() => {
+                    void stopFollowing();
+                  }}
+                />
+                <Button
+                  title={t("formFollowUp.cancel")}
+                  isTitleTranslated={true}
+                  buttonStyle={ButtonStyleType.NORMAL}
+                  dataTestId="form-request-stop-no"
+                  onClick={() => {
+                    setIsConfirmingStop(false);
+                    setStopError(null);
+                  }}
                 />
               </div>
-            ) : (
-              <></>
-            )}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button
-                title={t("formFollowUp.stopFollowing")}
-                isTitleTranslated={true}
-                buttonStyle={ButtonStyleType.DANGER}
-                isLoading={isStopping}
-                dataTestId="form-request-stop-yes"
-                onClick={() => {
-                  void stopFollowing();
-                }}
-              />
-              <Button
-                title={t("formFollowUp.cancel")}
-                isTitleTranslated={true}
-                buttonStyle={ButtonStyleType.NORMAL}
-                dataTestId="form-request-stop-no"
-                onClick={() => {
-                  setIsConfirmingStop(false);
-                  setStopError(null);
-                }}
-              />
             </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="text-sm font-medium text-gray-600 hover:text-gray-900"
-            data-testid="form-request-stop"
-            onClick={() => {
-              setIsConfirmingStop(true);
-            }}
-          >
-            {t("formFollowUp.stopFollowing")}
-          </button>
-        )}
-      </div>
+          ) : (
+            <button
+              type="button"
+              className="text-sm font-medium text-gray-600 hover:text-gray-900"
+              data-testid="form-request-stop"
+              onClick={() => {
+                setIsConfirmingStop(true);
+              }}
+            >
+              {t("formFollowUp.stopFollowing")}
+            </button>
+          )}
+        </div>
+      ) : (
+        <></>
+      )}
     </div>
   );
 };

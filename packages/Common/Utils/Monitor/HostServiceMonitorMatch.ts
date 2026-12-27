@@ -1,7 +1,7 @@
 import Monitor from "../../Models/DatabaseModels/Monitor";
-import Includes from "../../Types/BaseDatabase/Includes";
+import QueryOperator from "../../Types/BaseDatabase/QueryOperator";
 import Select from "../../Types/BaseDatabase/Select";
-import { ObjectType } from "../../Types/JSON";
+import { JSONObject, ObjectType } from "../../Types/JSON";
 import MetricQueryConfigData from "../../Types/Metrics/MetricQueryConfigData";
 import {
   HOST_SERVICE_HOST_NAME_ATTRIBUTE,
@@ -15,6 +15,7 @@ import MonitorStepHostMonitor from "../../Types/Monitor/MonitorStepHostMonitor";
 import MonitorStepMetricMonitor, {
   MonitorStepMetricMonitorUtil,
 } from "../../Types/Monitor/MonitorStepMetricMonitor";
+import { canonicalize } from "../LinearRegExp/CaseCanonicalization";
 import { canonicalizeEntityValue } from "../Telemetry/EntityKey";
 import {
   HostServicePromQLWatch,
@@ -38,8 +39,10 @@ import { MONITOR_PAUSE_FLAGS_SELECT } from "./MonitorPauseState";
  *     groups by every service, as the host's Systemd Unit Failed alert does,
  *     watches this one too. A query that names another service does not.
  *
- * What a person typed as a filter is compared as it is stored: a name, or a
- * list of names.
+ * What a person typed as a filter is compared as it is stored: a name, a
+ * list of names, or globs of names left out, as the host's Windows Service
+ * Stopped alert has them; that one reads only automatic services, so the
+ * page says how its service is started.
  *
  * A Metrics monitor written in PromQL is read by its expression (#10452,
  * HostServicePromQL): it watches the service when a selector of it reads
@@ -101,31 +104,96 @@ enum FilterMatch {
   None = "None",
 }
 
-function readFilterValues(value: unknown): Array<string> | null {
-  if (typeof value === "string") {
-    return [value];
+// The values of a filter that holds a list, if it is one of this kind.
+function readListedValues(
+  filter: unknown,
+  kind: ObjectType,
+): Array<string> | null {
+  const json: { _type?: unknown; value?: unknown } | null | undefined =
+    filter instanceof QueryOperator
+      ? filter.toJSON()
+      : (filter as JSONObject | null | undefined);
+
+  if (json?._type !== kind || !Array.isArray(json.value)) {
+    return null;
   }
 
-  if (value instanceof Includes) {
-    return value.values.map((item: unknown): string => {
-      return String(item);
-    });
-  }
+  return json.value.map((item: unknown): string => {
+    return String(item);
+  });
+}
 
-  if (
-    value &&
-    typeof value === "object" &&
-    (value as { _type?: unknown })._type === ObjectType.Includes &&
-    Array.isArray((value as { value?: unknown }).value)
-  ) {
-    return ((value as { value: Array<unknown> }).value || []).map(
-      (item: unknown): string => {
-        return String(item);
-      },
+const GLOB_STAR: number = -1;
+const GLOB_QUESTION: number = -2;
+
+/*
+ * Match the whole name using the legacy case-insensitive RegExp semantics.
+ * The wildcards consume UTF-16 code units, including line breaks. A
+ * backslash escapes the next code unit or stands for itself at the end.
+ */
+function globTakesIn(glob: string, name: string): boolean {
+  const tokens: Array<number> = [];
+  let minimumLength: number = 0;
+
+  for (let index: number = 0; index < glob.length; index++) {
+    const part: string = glob.charAt(index);
+
+    if (part === "*") {
+      if (tokens[tokens.length - 1] !== GLOB_STAR) {
+        tokens.push(GLOB_STAR);
+      }
+
+      continue;
+    }
+
+    minimumLength++;
+
+    if (minimumLength > name.length) {
+      return false;
+    }
+
+    if (part === "\\" && index + 1 < glob.length) {
+      index++;
+    }
+
+    tokens.push(
+      part === "?" ? GLOB_QUESTION : canonicalize(glob.charCodeAt(index)),
     );
   }
 
-  return null;
+  let tokenIndex: number = 0;
+  let nameIndex: number = 0;
+  let lastStar: number = -1;
+  let starEnd: number = 0;
+
+  while (nameIndex < name.length) {
+    const token: number | undefined = tokens[tokenIndex];
+
+    if (token === GLOB_STAR) {
+      lastStar = tokenIndex;
+      starEnd = nameIndex;
+      tokenIndex++;
+    } else if (
+      token === GLOB_QUESTION ||
+      token === canonicalize(name.charCodeAt(nameIndex))
+    ) {
+      tokenIndex++;
+      nameIndex++;
+    } else if (lastStar >= 0) {
+      // Extend the latest star by one code unit and retry what follows it.
+      starEnd++;
+      nameIndex = starEnd;
+      tokenIndex = lastStar + 1;
+    } else {
+      return false;
+    }
+  }
+
+  if (tokens[tokenIndex] === GLOB_STAR) {
+    tokenIndex++;
+  }
+
+  return tokenIndex === tokens.length;
 }
 
 function matchFilter(data: {
@@ -137,7 +205,24 @@ function matchFilter(data: {
     return FilterMatch.None;
   }
 
-  const values: Array<string> | null = readFilterValues(data.value);
+  const leftOut: Array<string> | null = readListedValues(
+    data.value,
+    ObjectType.NotWildcard,
+  );
+
+  // One that leaves names out reads every other, and names none of them.
+  if (leftOut) {
+    return leftOut.some((glob: string): boolean => {
+      return globTakesIn(glob, data.name);
+    })
+      ? FilterMatch.Other
+      : FilterMatch.None;
+  }
+
+  const values: Array<string> | null =
+    typeof data.value === "string"
+      ? [data.value]
+      : readListedValues(data.value, ObjectType.Includes);
 
   // A filter this cannot read (a search, say) is not counted as this one.
   if (!values) {
@@ -208,6 +293,18 @@ function readsServiceState(data: {
       value: attributes[HOST_SERVICE_HOST_NAME_ATTRIBUTE],
       name: data.subject.hostIdentifier,
       isSameName: isSameHostName,
+    }) === FilterMatch.Other
+  ) {
+    return null;
+  }
+
+  // A query of the services started one way does not read one that is started another.
+  if (
+    data.subject.startupMode &&
+    matchFilter({
+      value: attributes["startup_mode"],
+      name: data.subject.startupMode,
+      isSameName: isSameServiceName,
     }) === FilterMatch.Other
   ) {
     return null;

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "@jest/globals";
 import fs from "fs";
 import nodePath from "path";
+import { readRustModuleSource } from "Common/Tests/Helpers/RustSource";
 
 /*
  * The Security Events setup guide is the page that tells a customer how to
@@ -60,7 +61,8 @@ let setNavigationLocation: (pathname: string) => void;
  * an inline regex parenthesised and prettier wants the parentheses gone,
  * and the two rules fight forever over the same line.
  */
-const INGEST_ROUTE_PATTERN: RegExp = /router\.post\(\s*"([^"]+)"/;
+const INGEST_ROUTE_PATTERN: RegExp =
+  /\.route\(\s*"(\/security-events\/v1\/ingest)"/;
 const SAMPLE_PATTERN: RegExp = /format: "([^"]*)",\s*body: `([\s\S]*?)`,/g;
 const DIALECT_PATTERN: RegExp = /\?format=([a-z-]+)/g;
 // A run of spaces and line breaks, read as one space.
@@ -110,17 +112,17 @@ const eventsEmptyStateSource: string = readDashboardSource(
   "SecurityEvents",
   "SecurityEventsEmptyState.tsx",
 );
-const ingestApiSource: string = fs.readFileSync(
-  nodePath.join(
-    __dirname,
-    "../../FeatureSet/Telemetry/API/SecurityEventsIngest.ts",
-  ),
-  "utf8",
+const ingestApiSource: string = readRustModuleSource(
+  nodePath.join(__dirname, "../../../../rust/crates/ou-ingest/src/secondary"),
 );
 const ingestMiddlewareSource: string = fs.readFileSync(
+  nodePath.join(__dirname, "../../../../rust/crates/ou-telemetry/src/auth.rs"),
+  "utf8",
+);
+const eventNormalizerSource: string = fs.readFileSync(
   nodePath.join(
     __dirname,
-    "../../../Common/Server/Middleware/TelemetryIngest.ts",
+    "../../../../rust/crates/ou-security/src/event_normalizer.rs",
   ),
   "utf8",
 );
@@ -340,23 +342,24 @@ describe("Security events setup guide content", () => {
 
   /*
    * The guide claims the body may be a single object, a bare array or
-   * { events: [...] }. That is a promise about extractEventsFromBody in
-   * SecurityEventsIngestService, so it is only safe to print while the
-   * service still unwraps all three.
+   * { events: [...] }. That is a promise about the body the ingest route
+   * unwraps, in ou-security's SentEvents::read, so it is only safe to print
+   * while it still unwraps all three.
    */
-  test("the body shapes the guide promises are the ones ingest unwraps", () => {
-    const serviceSource: string = fs.readFileSync(
-      nodePath.join(
-        __dirname,
-        "../../FeatureSet/Telemetry/Services/SecurityEventsIngestService.ts",
-      ),
-      "utf8",
-    );
+  test("the body shapes the guide promises are the ones Rust ingest unwraps", () => {
+    expect(ingestApiSource).toContain("= SentEvents::read(");
+    const unwrap: string =
+      eventNormalizerSource.split("\nfn events_of<E>(")[1]?.split("\n}\n")[0] ||
+      "";
 
-    expect(serviceSource).toContain(
-      'for (const key of ["events", "entries", "logs"])',
-    );
-    expect(serviceSource).toContain("if (Array.isArray(body))");
+    // A bare array.
+    expect(unwrap).toContain("JsValue::Array(items) => {");
+    expect(unwrap).toContain("JsValue::Object(event) => events.push(event),");
+    // { events: [...] }.
+    expect(unwrap).toContain('["events", "entries", "logs"]');
+    expect(unwrap).toContain("Some(list) => return events_of(list, count),");
+    // A single object.
+    expect(unwrap).toContain("None => events.push(object),");
     expect(setupGuideSource).toContain('"events": [');
   });
 

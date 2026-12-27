@@ -373,9 +373,9 @@ Para el perfilado continuo, la mayoría de los perfiladores envían en su lugar 
 
 OneUptime sirve OTLP/gRPC en el mismo host que la aplicación web, en el puerto 443 con TLS. Define `OTEL_EXPORTER_OTLP_PROTOCOL` como `grpc` y `OTEL_EXPORTER_OTLP_ENDPOINT` como `https://oneuptime.com:443`, y envía la misma cabecera `x-oneuptime-token`. En un collector, usa el exportador `otlp` con `endpoint: oneuptime.com:443` y los mismos `headers`.
 
-En una instalación autoalojada, gRPC solo llega a OneUptime por HTTPS: una conexión HTTP sin cifrar (h2c) se rechaza. Si tu instancia se sirve por HTTP simple, usa OTLP/HTTP.
+Una instalación autoalojada acepta OTLP/gRPC con TLS en el puerto 443 cuando sirve HTTPS ella misma, y sin TLS en el puerto 4317, el predeterminado de OpenTelemetry: define `OTEL_EXPORTER_OTLP_ENDPOINT` como `http://your-oneuptime-host:4317`, cuyo `http://` desactiva TLS, o en el exportador `otlp` de un collector define `tls.insecure: true`. En el puerto 443 se rechaza una conexión HTTP sin cifrar (h2c). En Docker Compose, `ONEUPTIME_OTLP_GRPC_PORT` publica el puerto 4317 (consulta [Enviar OTLP sobre gRPC](/docs/installation/docker-compose#enviar-otlp-sobre-grpc)), y en Kubernetes, el `nginx.ports.otlpGrpc` del chart de Helm.
 
-Dos ajustes de una clave solo se aplican a OTLP/HTTP: su **Límite de solicitudes por minuto** y su **Nombre de servicio fijado**. Los datos enviados por gRPC conservan el `service.name` con el que se enviaron y no cuentan para el límite.
+Un ajuste de una clave solo se aplica a OTLP/HTTP: su **Nombre de servicio fijado**. Los datos enviados por gRPC conservan el `service.name` con el que se enviaron.
 
 ### Respuestas
 
@@ -390,7 +390,7 @@ OneUptime responde a una exportación en cuanto los datos están en cola, y los 
 | `415` | — | `Content-Encoding` no admitido. | Usa `gzip`, `deflate` o `zstd`, o ninguna compresión. |
 | `422` | `PERMISSION_DENIED` | La clave está deshabilitada, o es una clave de navegador usada fuera de sus orígenes permitidos. | Vuelve a habilitar la clave, o envía con una clave de servidor. |
 | `429` | `RESOURCE_EXHAUSTED` | Se alcanzó el **Límite de solicitudes por minuto** de la clave. | Nada al principio: los exportadores reintentan tras el tiempo de `Retry-After`. Sube el límite si sigue pasando. |
-| `503` | `UNAVAILABLE` | OneUptime se está iniciando, o la cola de ingesta no está disponible. | Nada: los exportadores OTLP reintentan un `503` por sí mismos. |
+| `503` | `UNAVAILABLE` | OneUptime se está iniciando, o la cola de ingesta no está disponible. | Nada: los exportadores OTLP reintentan un `503` por sí mismos, pasado el tiempo de `Retry-After` (5 segundos). |
 
 `401`, `402`, `413`, `415` y `422` son errores permanentes para los exportadores OTLP: el exportador descarta el lote y registra el error en lugar de reintentarlo.
 
@@ -409,7 +409,7 @@ La página de cada clave, en **Ajustes del proyecto → Telemetría y APM → Cl
 | **Nombre de servicio fijado** | Si se define, sustituye `service.name` en todo lo que se envía con esta clave por OTLP/HTTP. |
 | **Habilitado** | Desactívalo para dejar de aceptar al instante los datos enviados con la clave, sin eliminarla. |
 | **Caduca el** | A partir de esta fecha la clave se rechaza. Vacío significa que nunca caduca. |
-| **Límite de solicitudes por minuto** | El máximo de solicitudes OTLP/HTTP por minuto que se aceptan con la clave, sumando todos los clientes que la usan. Vacío significa sin límite en una clave de servidor, y 6000 en una clave de navegador. |
+| **Límite de solicitudes por minuto** | El máximo de solicitudes OTLP por minuto que se aceptan con la clave, sumando todos los clientes que la usan. Vacío significa sin límite en una clave de servidor, y 6000 en una clave de navegador. |
 | **Usado por última vez el** | Cuándo se aceptaron datos por última vez con la clave. Úsalo para encontrar claves que puedes rotar o eliminar sin riesgo. |
 
 **Restablecer clave secreta** en la página de la clave sustituye el secreto. Toda aplicación y todo collector que envíe con el anterior será rechazado hasta que lo actualices. Para las claves de navegador, cómo rotar una clave de forma segura y qué significa cada rechazo, consulta [Claves de ingesta](/docs/telemetry/ingestion-keys).
@@ -436,6 +436,23 @@ Hay dos formas en que un registro se convierte en excepción:
 El análisis del cuerpo es adecuado para registros de texto plano como stdout sin procesar, journald o syslog que lee un collector. Una traza de pila de varias líneas tiene que llegar como un único registro, así que activa la recombinación multilínea en el collector; consulta la guía [Host OpenTelemetry Collector](/docs/telemetry/host-otel-collector).
 
 La detección está activada por defecto. En una instalación autoalojada, desactívala definiendo `TELEMETRY_LOG_EXCEPTION_EXTRACTION_ENABLED=false` en el servicio `app`, y también en el `worker` si ejecutas el worker dedicado del chart de Helm.
+
+## Totales acumulados y deltas
+
+Un SDK de OpenTelemetry envía los contadores y los histogramas como totales acumulados si no le indicas otra cosa: cada exportación contiene todo lo ocurrido desde que se inició tu proceso. Con esta variable, cada exportación contiene lo ocurrido desde la anterior, un delta:
+
+```bash
+export OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE="delta"
+```
+
+OneUptime lee ambos. Lo que cambia es lo que te pueden decir un gráfico y un [monitor de métricas](/docs/monitor/metrics-monitor):
+
+| Métrica | Como totales acumulados | Como deltas |
+| --- | --- | --- |
+| Un histograma, como la duración de una solicitud | El promedio, el recuento y los percentiles de un intervalo de tiempo son los de lo que se midió en él. El valor más bajo y el más alto se leen de los buckets. | Lo mismo, con el valor más bajo y el más alto exactos. |
+| Un contador, como los pedidos realizados | Un gráfico muestra el total desde el inicio. **Convertir a tasa por segundo** en el [Explorador de métricas](/docs/telemetry/metrics-explorer) muestra lo rápido que crece. | **Sum** es cuántos hubo en cada paso del gráfico. |
+
+Una página web debería enviar deltas, como en [Configuración para navegadores](/docs/rum/browser-setup#añadir-registros-y-métricas), porque su pestaña puede quedar inactiva durante horas entre dos exportaciones. Conserva los totales acumulados cuando tu collector también envíe las métricas a Prometheus, que los espera.
 
 ## Solución de problemas
 

@@ -98,23 +98,65 @@ function yamlBlock(source, keyPattern, indent) {
   return body.join("\n");
 }
 
+// The lines of the top-level block that defines the YAML anchor `name`.
+function anchorBlock(source, name) {
+  const lines = source.split("\n");
+  const start = lines.findIndex((line) => {
+    return new RegExp(`^[\\w-]+:\\s*&${name}\\s*$`).test(line);
+  });
+
+  assert.notEqual(start, -1, `could not find the anchor &${name}`);
+
+  const body = [];
+
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() === "" || /^\s*#/.test(line)) {
+      body.push(line);
+      continue;
+    }
+
+    if (!/^ +\S/.test(line)) {
+      break;
+    }
+
+    body.push(line);
+  }
+
+  return body.join("\n");
+}
+
+/**
+ * The trimmed lines of a mapping, with those of each anchor it merges
+ * (`<<: *name`) after its own, which win over them: compose.quickstart.yml's
+ * ingress takes its settings from x-ingress-env, written by
+ * Scripts/Install/GenerateQuickstart.js (#12838).
+ */
+function mappingLines(source, block) {
+  const own = [];
+  const merged = [];
+
+  for (const line of block.split("\n")) {
+    const merge = line.trim().match(/^<<:\s*\*([\w-]+)$/);
+
+    if (merge) {
+      merged.push(...mappingLines(source, anchorBlock(source, merge[1])));
+    } else {
+      own.push(line.trim());
+    }
+  }
+
+  return own.concat(merged);
+}
+
 // What the ingress service of a compose file sets `variable` to when config.env does not.
 function composeDefault(composeFile, variable) {
-  const ingressService = yamlBlock(
-    readRepositoryFile(composeFile),
-    "ingress",
-    2,
-  );
+  const source = readRepositoryFile(composeFile);
+  const ingressService = yamlBlock(source, "ingress", 2);
   const environment = yamlBlock(ingressService, "environment", 4);
 
-  const declaration = environment
-    .split("\n")
-    .map((line) => {
-      return line.trim();
-    })
-    .find((line) => {
-      return line.startsWith(`${variable}:`);
-    });
+  const declaration = mappingLines(source, environment).find((line) => {
+    return line.startsWith(`${variable}:`);
+  });
 
   assert.ok(
     declaration,
@@ -124,14 +166,15 @@ function composeDefault(composeFile, variable) {
   /*
    * "${VAR:-default}", not a bare "${VAR}": a config.env from before the
    * setting has no such line, and must get the default, not an empty value.
+   * Written plain or in double quotes.
    */
   const match = declaration.match(
-    new RegExp(`^${variable}:\\s*\\$\\{${variable}:-([^}]*)\\}$`),
+    new RegExp(`^${variable}:\\s*("?)\\$\\{${variable}:-([^}]*)\\}\\1$`),
   );
 
   assert.ok(match, `${composeFile}: unexpected declaration: ${declaration}`);
 
-  return match[1];
+  return match[2];
 }
 
 // A value under nginx: in the chart's values.yaml, as written there.
@@ -248,6 +291,12 @@ function installEnvironment(composeFile, overrides = {}) {
   return { ...environment, ...overrides };
 }
 
+/*
+ * The status page API, its cached reads, what is sent to its forms and the
+ * public dashboard API, on each of the three servers.
+ */
+const RATE_LIMITED_LOCATIONS = 12;
+
 // The rate and every burst of a rendered config's rate limit.
 function rateLimitOf(rendered) {
   const zones = [
@@ -323,8 +372,7 @@ test(
 
     assert.deepEqual(limited.rates, ["60r/s"]);
     assert.deepEqual(limited.bursts, ["120"]);
-    // The status page API, its cached reads and the public dashboard API, on each of the three servers.
-    assert.equal(limited.locations, 9);
+    assert.equal(limited.locations, RATE_LIMITED_LOCATIONS);
   },
 );
 
@@ -349,7 +397,11 @@ test(
 
       assert.deepEqual(
         rateLimitOf(rendered),
-        { rates: [rate], bursts: [renderedBurst], locations: 9 },
+        {
+          rates: [rate],
+          bursts: [renderedBurst],
+          locations: RATE_LIMITED_LOCATIONS,
+        },
         `${requestsPerSecond} / ${burst}`,
       );
       assert.doesNotMatch(stderr, /WARNING/);
@@ -378,7 +430,7 @@ test(
       assert.deepEqual(rateLimitOf(rendered), {
         rates: ["60r/s"],
         bursts: ["120"],
-        locations: 9,
+        locations: RATE_LIMITED_LOCATIONS,
       });
       assert.ok(
         stderr.includes(
@@ -417,7 +469,7 @@ test(
       assert.deepEqual(rateLimitOf(rendered), {
         rates: ["60r/s"],
         bursts: ["120"],
-        locations: 9,
+        locations: RATE_LIMITED_LOCATIONS,
       });
       assert.doesNotMatch(stderr, /WARNING/);
     }

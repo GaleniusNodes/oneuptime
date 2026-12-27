@@ -64,7 +64,7 @@ helm repo update
 URL をあなたの OneUptime URL に置き換え、2 つのプレースホルダーを取り込みキーとクラスターの名前に置き換えます。
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
@@ -108,7 +108,7 @@ OpenShift では、デフォルトのセキュリティコンテキスト制約 
 :::tabs
 @tab Standard
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -116,7 +116,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab GKE Autopilot
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -125,7 +125,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab EKS Fargate
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -134,7 +134,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 ```
 @tab OpenShift
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
   --set oneuptime.ingestionKey=<YOUR_INGESTION_KEY> \
@@ -150,7 +150,7 @@ helm install kubernetes-agent oneuptime/kubernetes-agent \
 インストール時に渡したラベルは、クラスターと、このエージェントが報告するサービスやホストに付けられます。`--set oneuptime.labels.<key>=<value>` は、`<key>:<value>` という名前のプロジェクトラベルになります。
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --create-namespace \
   --set oneuptime.url=https://oneuptime.com \
@@ -175,7 +175,7 @@ clusterName: prod
 ```
 
 ```bash
-helm install kubernetes-agent oneuptime/kubernetes-agent \
+helm install kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --create-namespace \
   -f values.yaml
 ```
@@ -201,14 +201,14 @@ Windows ノードでは、エージェントの Pod は実行されません。�
 Windows ノード上の Pod のログも収集するには、ハイブリッドモードをオンにします。
 
 ```bash
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --reset-then-reuse-values \
   --set logs.windowsPods.enabled=true
 ```
 
 するとログテイラーが、Windows ノード上の Pod だけを対象に、ノードコレクターと並んで動作します。Linux の Pod は引き続きコストの低いファイル追跡を使い、両者はノードの OS で Pod を分け合うため、同じログ行が二度送信されることはありません。
 
-- **テイラーのイメージのバージョン。** Windows だけを対象にする分割は `kubernetes-log-tailer` イメージに組み込まれています。古いイメージはこれを無視して *すべての* Pod を追跡するため、Linux の各 Pod のログが二度送信されます。`logs.api.image.tag` をチャートのリリースより古いバージョンに固定しないでください。また、ノードに古い `release` イメージがキャッシュされている可能性がある場合は、アップグレードに `--set logs.api.image.pullPolicy=Always` を追加してください。
+- **テイラーのイメージのバージョン。** Windows だけを対象にする分割はログテイラーに組み込まれており、ログテイラーは `oneuptime/agent` イメージで動きます。チャートは、置き換えられた `kubernetes-log-tailer` イメージをまだ指定している値を拒否します。`logs.api.image.repository` を `oneuptime/agent` か、そのミラーに設定してください。`logs.api.image.tag` をチャートのリリースより古いバージョンに固定しないでください。また、ノードに古い `release` イメージがキャッシュされている可能性がある場合は、アップグレードに `--set logs.api.image.pullPolicy=Always` を追加してください。
 - **重大度によるフィルタリング。** `filters.logs.minSeverity` を設定すると、認識できる重大度のない行は、ノードコレクターの経路では破棄されますが、ログテイラーの経路では残ります。[ログの重大度によるフィルタリング](/docs/telemetry/kubernetes-agent#ログの重大度によるフィルタリング) を参照してください。その結果、Windows の Pod は Linux の Pod よりも多くのレベルなしの行を送信することがあります。
 
 ## eBPF によるアプリケーショントレース
@@ -259,7 +259,7 @@ OBI は呼び出しをまたいでトレースも運びます。Pod A が HTTP �
 - **その他のログ行** は、リンクなしでそのまま収集されます。ただし `ebpf.logEnricher.plainText=true` も設定した場合は、OBI がその行に ` trace_id=… span_id=…` を追記し、ノードコレクターが ID をログレコードに移して行から取り除くため、OneUptime にはアプリが書いたとおりの行が表示されます。コンテナーのログファイルにある行 (`kubectl logs` が出力するもの) には、追記された内容がそのまま残ります。
 
 ```bash
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent --reset-then-reuse-values \
   --set ebpf.logToTraceCorrelation=true
 ```
@@ -269,6 +269,9 @@ helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
 | `ebpf.logToTraceCorrelation` | `false` | OBI のログエンリッチャーと、ノードコレクターによる `trace_id` の引き上げをオンにします。 |
 | `ebpf.logEnricher.services` | `[{service: [{exe_path: "*"}]}]` | エンリッチャーが対象にするプロセス。各エントリは OBI の [GlobAttributes](https://opentelemetry.io/docs/zero-code/obi/configure/options/#service-discovery) セレクターで、`exe_path`、`languages`、`k8s_pod_labels`、`k8s_pod_annotations`、`open_ports`、`cmd_args` などのフィールドを使います。 |
 | `ebpf.logEnricher.plainText` | `false` | プレーンテキスト (JSON 以外) のログ行にもリンクを付けます。コンテナーのログファイルに残る行が変わります。 |
+
+> [!NOTE]
+> この場合、対象のプロセスが書き込む各行は、ノード上のコンテナーのログファイルに 2 回残り、そのうち 1 回は NUL バイトだけの行になります。OBI は書き込みを止められないため、JSON かどうかやリンクするトレースの有無にかかわらず、行を NUL バイトで上書きしてから自分で書き直します。ノードコレクターは NUL バイトの行を捨てます。それでもファイルはおよそ 2 倍の速さでいっぱいになってローテーションされ、`grep` はそのファイルをバイナリとみなし、ノード上の別のログコレクターも `^[\x00\s]*$` に一致する行を捨てる必要があります。1.0.1 までの OBI には、これを避けるオプションがありません。そのため、`ebpf.logEnricher.services` にはログをリンクするサービスだけを指定してください。
 
 #### これと一緒にクラッシュする APM エージェント
 
@@ -339,7 +342,7 @@ kubectl logs -n oneuptime-agent -l component=ebpf-instrument --tail=200
 
 **プロファイリングはデフォルトではオフです。** ノードあたりの CPU とメモリのコストが eBPF インストルメンテーションより大きいためです。`--set profiling.enabled=true` でオンにしてください。
 
-eBPF インストルメンテーションもオンにしていると (デフォルト)、各サンプルは属するトレースを持つため、スパンごとにフレームグラフが得られます。そのためにチャートは OBI に、実行中のトレースコンテキストを利用可能な状態に保つよう指示します (`OTEL_EBPF_BPF_POPULATE_TRACE_CONTEXT=true`)。これにより、計装されたアプリでは非同期のコンテキスト切り替えのたびにわずかなコストがかかります。スパンへのリンクなしのフレームグラフにするには、`profiling.obiProcessContext=false` を設定します。
+eBPF インストルメンテーションもオンにしていると (デフォルトではオフ)、各サンプルは属するトレースを持つため、スパンごとにフレームグラフが得られます。そのためにチャートは OBI に、実行中のトレースコンテキストを利用可能な状態に保つよう指示します (`OTEL_EBPF_BPF_POPULATE_TRACE_CONTEXT=true`)。これにより、計装されたアプリでは非同期のコンテキスト切り替えのたびにわずかなコストがかかります。スパンへのリンクなしのフレームグラフにするには、`profiling.obiProcessContext=false` を設定します。
 
 プロファイリングには **Linux 5.10** 以降と、ノードのプロセス ID を持つ特権 Pod が必要です。そのため GKE Autopilot や EKS Fargate では実行できず、それぞれのプリセットはオフのままにします。kind や k3d のように、ノード自体がコンテナーである環境ではプロセスを区別できず、スパンにリンクされるサンプルはほとんどありません。
 
@@ -390,13 +393,13 @@ eBPF インストルメンテーションもオンにしていると (デフォ�
 | `kubeStateMetrics.enabled` | `false` | kube-state-metrics からのクラスターの状態。 |
 | `aiAgent.enabled` | `false` | Kubernetes AI エージェント。何ができるかは [Kubernetes AI エージェント](/docs/telemetry/kubernetes-agent#kubernetes-ai-エージェント) を参照してください。 |
 
-チャートの [`values.yaml`](https://github.com/OneUptime/oneuptime/blob/main/HelmChart/Public/kubernetes-agent/values.yaml) はすべてのオプションを一覧で説明しています。[Kubernetes エージェント](/docs/telemetry/kubernetes-agent) では、フィルタリング、サンプリング、データ量を抑える方法を説明しています。
+チャートの [`values.yaml`](https://github.com/OneUptime/oneuptime/blob/{{RELEASE_GIT_REF}}/HelmChart/Public/kubernetes-agent/values.yaml) はすべてのオプションを一覧で説明しています。[Kubernetes エージェント](/docs/telemetry/kubernetes-agent) では、フィルタリング、サンプリング、データ量を抑える方法を説明しています。
 
 ## アップグレード
 
 ```bash
 helm repo update
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --reset-then-reuse-values
 ```
@@ -406,7 +409,7 @@ helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
 ```bash
 helm repo update
 helm get values kubernetes-agent --namespace oneuptime-agent -o yaml > values.yaml && \
-  helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+  helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent -f values.yaml
 ```
 
@@ -442,7 +445,7 @@ curl -fsSL https://oneuptime.com/install/kubernetes-agent/troubleshoot.sh \
 
 ```bash
 helm repo update
-helm upgrade kubernetes-agent oneuptime/kubernetes-agent \
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
   --namespace oneuptime-agent \
   --reset-then-reuse-values \
   --set preset=gke-autopilot
@@ -487,16 +490,15 @@ kubectl logs -n oneuptime-agent -l component=ebpf-instrument --tail=200
 :::
 
 :::details 1 つのログテイラーではクラスターに足りない (api モード)
-名前空間を複数のリリースに分け、それぞれを独自の名前空間ルールでインストールします。
+ログテイラーの数を増やします。テイラーどうしでポッドを分担するため、各ポッドのログはそのうちの 1 つだけが読み取って送信します。
 
 ```bash
-helm install kubernetes-agent-ns-a oneuptime/kubernetes-agent \
-  --set preset=gke-autopilot \
-  --set-json 'namespaceFilters.rules=[{"action":"include","namespaces":["app-a","app-b"],"scopes":["podLogs"]}]' \
-  ...
+helm upgrade kubernetes-agent oneuptime/kubernetes-agent{{KUBERNETES_AGENT_CHART_VERSION_FLAG}} \
+  --namespace oneuptime-agent --reset-then-reuse-values \
+  --set logs.api.replicas=2
 ```
 
-`logs.api.replicas` を増やすとテイラーが増えますが、各テイラーは許可されたすべての名前空間を読むため、重複を避けるにはやはり名前空間を分ける必要があります。
+1 つのログテイラーは数千のコンテナを読み取ります。数は `kubectl scale` ではなく、この設定で変更してください。テイラーはそれぞれ独立した Deployment であり、1 つの Deployment のポッドはすべて同じものを読み取ります。
 :::
 
 ## 次のステップ

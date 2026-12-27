@@ -3,6 +3,7 @@ import { meetsErrorMessageRule } from "../../Types/Exception/ErrorMessageRule";
 import { describe, expect, test } from "@jest/globals";
 import fs from "fs";
 import path from "path";
+import { readRustModuleSource } from "../Helpers/RustSource";
 
 /*
  * AN OPERATION NO PERMISSION ALLOWS, AS A SENTENCE (#7276).
@@ -57,23 +58,23 @@ describe("an operation no permission allows", () => {
     );
   });
 
-  test("the database and the analytics models refuse with it", () => {
-    const packages: string = path.resolve(__dirname, "../../..");
+  test("the database and the analytics models enforce empty-permission refusals without the old wording", () => {
+    const repoRoot: string = path.resolve(__dirname, "../../../..");
 
-    for (const file of [
-      "Common/Server/Types/Database/Permissions/TablePermission.ts",
-      "Common/Server/Types/AnalyticsDatabase/ModelPermission.ts",
-    ]) {
-      const source: string = fs.readFileSync(path.join(packages, file), "utf8");
+    const pgRbac: string = readRustModuleSource(
+      path.join(repoRoot, "rust/crates/ou-db-pg/src/rbac"),
+    );
+    const chScope: string = fs.readFileSync(
+      path.join(repoRoot, "rust/crates/ou-analytics-api/src/scope.rs"),
+      "utf8",
+    );
 
-      expect({ file, uses: source.includes("getNobodyMayRefusal({") }).toEqual({
-        file,
-        uses: true,
-      });
-      expect({ file, old: source.includes("is not allowed.`") }).toEqual({
-        file,
-        old: false,
-      });
-    }
+    expect(pgRbac).toContain("Self::table_permissions(table, op)");
+    expect(pgRbac).toContain("held.is_granted_any(accepted, wildcard)");
+    expect(pgRbac).not.toContain("is not allowed.`");
+
+    expect(chScope).toContain("pub fn required_table_permissions(");
+    expect(chScope).toContain("empty: nobody may");
+    expect(chScope).not.toContain("is not allowed.`");
   });
 });

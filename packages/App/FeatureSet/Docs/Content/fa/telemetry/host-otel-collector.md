@@ -47,7 +47,7 @@ flowchart TB
 - یک کلید دریافت داده. آن را زیر **تنظیمات پروژه** > **تله‌متری و APM** > **کلیدهای دریافت داده** بسازید و مقدارش را کپی کنید. کالکتور آن را در سرآیند `x-oneuptime-token` می‌فرستد.
 - دسترسی مدیر روی ماشین: `sudo` روی Linux و macOS، و یک PowerShell با دسترسی بالا روی Windows.
 - HTTPS خروجی از ماشین به نشانی OneUptime شما.
-- توزیع contrib کالکتور، یعنی `otelcol-contrib`. ساخت پایه `otelcol` گیرنده‌ها و پردازنده‌هایی را که این پیکربندی‌ها به کار می‌برند ندارد. گیرنده `systemd` (Linux) از v0.143.0 و گیرنده `windows_service` (Windows) از v0.155.0 کار می‌کند؛ فرمان‌های زیر v0.165.0 را نصب می‌کنند، انتشاری که OneUptime روی آن ثابت شده است.
+- توزیع contrib کالکتور، یعنی `otelcol-contrib`. ساخت پایه `otelcol` گیرنده‌ها و پردازنده‌هایی را که این پیکربندی‌ها به کار می‌برند ندارد. گیرنده `systemd` (Linux) از v0.143.0 و گیرنده `windows_service` (Windows) از v0.155.0 کار می‌کند؛ فرمان‌های زیر v0.167.0 را نصب می‌کنند، انتشاری که OneUptime روی آن ثابت شده است.
 
 ## نصب کالکتور
 
@@ -245,7 +245,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -405,7 +405,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -517,21 +517,34 @@ receivers:
 
   windowseventlog/security:
     # Not the whole Security log: only the events Security Events reads.
-    # To read every event, put "channel: Security" in place of the query:
-    # the receiver takes one or the other, never both.
+    # To read every event, put "channel: Security" in place of the query
+    # and the operators: the receiver takes a channel or a query, never both.
     query: |
       <QueryList>
         <Query Id="0" Path="Security">
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='2' or Data[@Name='LogonType']='8' or Data[@Name='LogonType']='9' or Data[@Name='LogonType']='10']]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='11' or Data[@Name='LogonType']='12' or Data[@Name='LogonType']='13']]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700 or EventID=4701)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4702 or EventID=4719 or EventID=4720 or EventID=4722 or EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4771 or EventID=4781)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4647 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4701 or EventID=4702 or EventID=4706 or EventID=4707 or EventID=4716 or EventID=4719 or EventID=4720 or EventID=4722)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726 or EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4739 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767 or EventID=4771 or EventID=4781)]]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Eventlog'] and (EventID=1102)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4662] and EventData[Data[@Name='AccessMask']='0x100' and Data[@Name='ObjectType']='%{19195a5b-6da0-11d0-afd3-00c04fd930c9}']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4769] and EventData[Data[@Name='TicketEncryptionType']='0x17']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=5136 or EventID=5137 or EventID=5141)] and EventData[Data[@Name='ObjectClass']='groupPolicyContainer' or Data[@Name='AttributeLDAPDisplayName']='gPLink']]</Select>
         </Query>
       </QueryList>
     start_at: end
+    # Copies of the domain by domain controllers and by Microsoft Entra
+    # Connect, and tickets for computers, stay on the host.
+    operators:
+      - type: filter
+        expr: >-
+          body.event_id.id == 4662
+          and (not ((body.event_data?.Properties ?? "") contains "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2")
+          or (body.event_data?.SubjectUserName ?? "") matches "^MSOL_|[$]$")
+          or body.event_id.id == 4769
+          and (body.event_data?.ServiceName ?? "") matches "^krbtgt|[$]$"
 
   # Powers the Services tab (otelcol-contrib v0.155.0+).
   windows_service:
@@ -589,7 +602,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -641,7 +654,7 @@ service:
 روی Debian یا Ubuntu:
 
 ```bash
-VERSION=0.165.0                      # the release OneUptime pins
+VERSION=0.167.0                      # the release OneUptime pins
 ARCH=$(dpkg --print-architecture)   # amd64 or arm64
 
 curl -fL -o /tmp/otelcol-contrib.deb \
@@ -652,7 +665,7 @@ sudo dpkg -i /tmp/otelcol-contrib.deb
 روی RHEL، CentOS، Fedora یا Amazon Linux:
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol-contrib.rpm \
@@ -673,7 +686,7 @@ sudo systemctl status otelcol-contrib
 واحد بسته کالکتور را با کاربر بی‌امتیاز `otelcol-contrib` اجرا می‌کند. گروه `systemd-journal` به آن اجازه خواندن ژورنال می‌دهد؛ برای دنبال کردن فایل‌های `/var/log` (که روی Debian و Ubuntu گروه `adm` می‌تواند بخواند)، آن گروه را هم بیفزایید. برای اینکه خراشگر `process` فرایندهای کاربران دیگر را ببیند، قابلیت `CAP_SYS_PTRACE` را به آن بدهید.
 @tab macOS
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/')   # arm64 on Apple silicon, amd64 on Intel
 
 curl -fL -o /tmp/otelcol-contrib.tar.gz \
@@ -718,7 +731,7 @@ sudo launchctl list | grep otelcol-contrib
 در یک PowerShell با دسترسی بالا، در پوشه‌ای که `config.yaml` در آن است، این بلوک را یکجا اجرا کنید: هر خط به متغیرهای بالای خودش وابسته است.
 
 ```powershell
-$VERSION = "0.165.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
+$VERSION = "0.167.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
 $ARCH    = "amd64"                            # use "arm64" on ARM hosts
 $dest    = "C:\Program Files\otelcol-contrib"
 $tar     = "$env:TEMP\otelcol-contrib.tar.gz"
@@ -795,11 +808,21 @@ receivers:
       # A new entry starts with a timestamp; continuation lines (the
       # "at ...", "File ...", "Caused by: ..." frames) are folded into it.
       line_start_pattern: '^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}'
+    operators:
+      # Reads an entry's level, such as ERROR, from its first line. An entry
+      # without one is sent as it is.
+      - type: regex_parser
+        regex: '^.*?\b(?P<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|CRITICAL)\b'
+        on_error: send_quiet
+        severity:
+          parse_from: attributes.level
+          mapping:
+            fatal: critical
 ```
 
 `start_at: end` فقط خط‌های تازه را می‌خواند؛ برای خواندن فایل‌ها از ابتدا در نخستین اجرا از `beginning` استفاده کنید. کالکتور جای خود را در هر فایل نگه می‌دارد، پس پس از راه‌اندازی دوباره از همان‌جا ادامه می‌دهد.
 
-OneUptime خط‌های لاگ error و fatal را برای ردهای پشته می‌کاود و آن‌ها را زیر میزبان در **استثناها** گروه‌بندی می‌کند. برای این کار، رد پشته چندخطی (Java، Python، .NET، Ruby) باید به‌صورت یک رکورد برسد، و `multiline` همین کار را می‌کند؛ بدون آن هر قاب یک لاگ جداگانه است. اگر برنامه شما خودش بتواند ویژگی‌های OpenTelemetry یعنی `exception.type`، `exception.message` و `exception.stacktrace` را بنویسد، باز هم مطمئن‌تر است.
+OneUptime خط‌های لاگ error و fatal را برای ردهای پشته می‌کاود و آن‌ها را زیر میزبان در **استثناها** گروه‌بندی می‌کند. برای این کار، خط باید سطح خود را داشته باشد، که `operators` آن را از متنش می‌خواند: گیرنده `filelog` خودش سطحی نمی‌خواند، و خطی بدون سطح کاویده نمی‌شود. همچنین رد پشته چندخطی (Java، Python، .NET، Ruby) باید به‌صورت یک رکورد برسد، و `multiline` همین کار را می‌کند؛ بدون آن هر قاب یک لاگ جداگانه است. اگر برنامه شما خودش بتواند ویژگی‌های OpenTelemetry یعنی `exception.type`، `exception.message` و `exception.stacktrace` را بنویسد، باز هم مطمئن‌تر است.
 
 روی یک میزبان systemd، `/var/log/syslog` و `/var/log/messages` همان چیزی را تکرار می‌کنند که ژورنال از پیش دارد، پس یکی از آن‌ها را بخوانید.
 
@@ -884,16 +907,18 @@ receivers:
     start_at: end
     operators:
       - type: json_parser
+        # log stream begins with a line of its own, which is not JSON.
+        if: 'body startsWith "{"'
         timestamp:
           parse_from: attributes.timestamp
-          layout: "%Y-%m-%d %H:%M:%S.%f%j"
+          layout: "%Y-%m-%d %H:%M:%S.%f%z"
 ```
 
 بسیاری از ناوگان‌های Mac با متریک‌های میزبان و چند لاگ فایل، بدون unified log، به‌خوبی کار می‌کنند.
 
 ### لاگ‌های رویداد Windows
 
-پیکربندی Windows بالا در کانال‌های `System` و `Application` مشترک می‌شود. از کانال `Security` با یک `query` فقط رویدادهایی را می‌خواند که [رویدادهای امنیتی](/docs/telemetry/security-events) می‌خواند: ورودها، فرایندهای آغازشده، تغییر حساب‌ها، گروه‌ها، سرویس‌ها، کارهای زمان‌بندی‌شده و سیاست ممیزی، و پاک شدن لاگ. به این ترتیب ورودهای شبکه‌ای و سرویسی، خروج‌ها و بلیت‌های Kerberos بیرون می‌مانند، که بیشتر لاگ یک کنترل‌کننده دامنه یا یک سرور فایل‌اند. برای خواندن کل کانال، `channel: Security` را به جای `query` بگذارید: گیرنده یکی از این دو را می‌پذیرد، نه هر دو را.
+پیکربندی Windows بالا در کانال‌های `System` و `Application` مشترک می‌شود. از کانال `Security` با یک `query` فقط رویدادهایی را می‌خواند که [رویدادهای امنیتی](/docs/telemetry/security-events) می‌خواند: ورودها و خروج‌ها، فرایندهای آغازشده، تغییر حساب‌ها، گروه‌ها، سرویس‌ها، کارهای زمان‌بندی‌شده و سیاست ممیزی، و پاک شدن لاگ. از یک کنترل‌کننده دامنه تغییر سیاست‌های گروهی، روابط اعتماد و سیاست گذرواژه، کپی شدن هش‌های گذرواژه دامنه و بلیت‌های Kerberos با RC4 را هم می‌خواند که می‌توان آن‌ها را شکست. به این ترتیب ورودهای شبکه‌ای و سرویسی و همه بلیت‌های دیگر Kerberos بیرون می‌مانند، که بیشتر لاگ یک کنترل‌کننده دامنه یا یک سرور فایل‌اند. برای خواندن کل کانال، `channel: Security` را به جای `query` و `operators` بگذارید: گیرنده یک کانال یا یک پرس‌وجو می‌پذیرد، نه هر دو را.
 
 ```yaml
 windowseventlog/security:
@@ -955,7 +980,7 @@ service:
       processors: [memory_limiter, resourcedetection, resourcedetection/cloud, resource, resource/oneuptime-labels, batch]
 ```
 
-برچسب‌ها بدون حساسیت به بزرگی و کوچکی حروف مقایسه می‌شوند، پس برچسب موجود `Production` دوباره به کار می‌رود و تکراری ساخته نمی‌شود، و کالکتور هرگز برچسب‌هایی را که در OneUptime افزوده شده‌اند حذف نمی‌کند.
+برچسب‌ها بدون حساسیت به بزرگی و کوچکی حروف مقایسه می‌شوند، پس برچسب موجود `Production` دوباره به کار می‌رود و تکراری ساخته نمی‌شود، و کالکتور هرگز برچسب‌هایی را که در OneUptime افزوده شده‌اند حذف نمی‌کند. یک میزبان حداکثر ۱۰۰ برچسب می‌دهد و بقیه کنار گذاشته می‌شوند.
 
 ### ویژگی‌های موجودی (IP، MAC، شماره سریال، سازنده، مدل، میان‌افزار)
 
@@ -1115,7 +1140,7 @@ docker run -d \
   -e HOST_VAR=/hostfs/var \
   -e HOST_RUN=/hostfs/run \
   -e HOST_DEV=/hostfs/dev \
-  otel/opentelemetry-collector-contrib:0.165.0 \
+  otel/opentelemetry-collector-contrib:0.167.0 \
   --config /etc/otelcol-contrib/config.yaml
 ```
 
@@ -1126,7 +1151,7 @@ docker run -d \
 جایی که بسته‌ها گزینه نیستند، فایل دودویی ایستا را باز کنید و یک واحد systemd جداگانه برایش بسازید:
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol.tar.gz \
@@ -1296,30 +1321,7 @@ processors:
 > [!WARNING]
 > نگهبان `UNSPECIFIED` را نگه دارید. `SEVERITY_NUMBER_UNSPECIFIED` برابر `0` و `SEVERITY_NUMBER_WARN` برابر `13` است، پس شرط تنهای `severity_number < SEVERITY_NUMBER_WARN` برای هر رکوردی که شدتش هرگز تجزیه نشده درست است. یک گیرنده `filelog` ساده هیچ شدتی از خط تجزیه نمی‌کند، پس بدون نگهبان، شرط بی‌صدا هر خطی را که می‌خواند حذف می‌کند و هیچ خطایی هم جایی دیده نمی‌شود. با نگهبان، رکوردهای تجزیه‌نشده نگه داشته می‌شوند و با شدت `Unspecified` می‌رسند، و همین به شما می‌گوید که به یک تجزیه‌گر شدت نیاز دارید.
 
-برای پالایش درست لاگ‌های فایل بر پایه شدت، نخست شدت را با یک عملگر [`severity_parser`](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/pkg/stanza/docs/operators/severity_parser.md) در گیرنده تجزیه کنید:
-
-```yaml
-receivers:
-  filelog/app:
-    include:
-      - /var/log/myapp/*.log
-    start_at: end
-    operators:
-      # Pull a level out of lines like "2026-01-01 ERROR something broke".
-      - type: regex_parser
-        regex: '(?i)(?P<level>TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL)'
-        parse_from: body
-        # Lines with no recognisable level fall through unparsed rather
-        # than being discarded, and are then kept by the guard above.
-        on_error: send
-      - type: severity_parser
-        parse_from: attributes.level
-        preset: default
-        mapping:
-          warn: warning
-          error: err
-          fatal: panic
-```
+برای پالایش لاگ‌های فایل بر پایه شدت، بگذارید نخست گیرنده آن را بخواند، مانند نمونه بخش [لاگ‌های فایل](#لاگهای-فایل).
 
 روی یک میزبان systemd، ژورنال به هیچ‌کدام از این‌ها نیاز ندارد: `priority:` در `journald` خود در `journalctl` بر پایه سطح پالایش می‌کند.
 
@@ -1470,7 +1472,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -1539,7 +1541,7 @@ exporters:
 
 ## عامل هوش مصنوعی
 
-کالکتور آنچه را میزبان گزارش می‌کند می‌فرستد؛ **عامل هوش مصنوعی میزبان** به OneUptime AI اجازه می‌دهد هنگام بررسی یک حادثه یا هشدار روی میزبان، از خود میزبان بپرسد. فرمان‌های فقط‌خواندنی اجرا می‌کند — `systemctl status nginx --no-pager -n 50`، `journalctl -u nginx -n 200 --no-pager`، `df -h`، `free -m`، `ps aux --sort=-%cpu`، `ss -tulpn` — و فقط اگر اجازه دهید اصلاح‌هایی مانند راه‌اندازی دوباره یک واحد systemd نام‌برده را اعمال می‌کند. یک کانتینر Linux است (ایمیج `oneuptime/resource-ai-agent:release`) با نصب‌کننده خودش که به Docker (موتور سیستمی، نه rootless Docker) و افزونه Docker Compose نیاز دارد:
+کالکتور آنچه را میزبان گزارش می‌کند می‌فرستد؛ **عامل هوش مصنوعی میزبان** به OneUptime AI اجازه می‌دهد هنگام بررسی یک حادثه یا هشدار روی میزبان، از خود میزبان بپرسد. فرمان‌های فقط‌خواندنی اجرا می‌کند — `systemctl status nginx --no-pager -n 50`، `journalctl -u nginx -n 200 --no-pager`، `df -h`، `free -m`، `ps aux --sort=-%cpu`، `ss -tulpn` — و فقط اگر اجازه دهید اصلاح‌هایی مانند راه‌اندازی دوباره یک واحد systemd نام‌برده را اعمال می‌کند. یک کانتینر Linux است (ایمیج `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`) با نصب‌کننده خودش که به Docker (موتور سیستمی، نه rootless Docker) و افزونه Docker Compose نیاز دارد:
 
 ```bash
 curl -fsSL https://oneuptime.com/install/host-ai-agent -o install.sh
@@ -1602,6 +1604,7 @@ sudo bash install.sh
 ## گام‌های بعدی
 
 :::cards
+- [میزبان‌ها بدون عامل](/docs/telemetry/hosts-agentless): میزبان‌های Linux، Windows، SNMP یا BMC سرور فیزیکی را بدون هیچ عامل نصب‌شده‌ای از طریق یک پراب سرکشی کنید.
 - [مانیتور میزبان](/docs/monitor/host-monitor): هشدار بر پایه CPU، حافظه، دیسک و فرایندها.
 - [مانیتور لاگ‌ها](/docs/monitor/logs-monitor): هشدار بر پایه الگوهای لاگ، مانند ورودهای ناموفق در یک پنجره ۵ دقیقه‌ای.
 - [خروجی گرفتن به CMDB](/docs/inventory/cmdb-sync): ویژگی‌های موجودی را به CMDB خود بفرستید.

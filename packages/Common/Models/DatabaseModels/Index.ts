@@ -93,6 +93,8 @@ import VMwareVCenterOwnerUser from "./VMwareVCenterOwnerUser";
 import VMwareVCenterConnectionTest from "./VMwareVCenterConnectionTest";
 import VMwareResource from "./VMwareResource";
 import Host from "./Host";
+import HostCredentialProfile from "./HostCredentialProfile";
+import HostConnectionTest from "./HostConnectionTest";
 import HostOwnerTeam from "./HostOwnerTeam";
 import HostOwnerUser from "./HostOwnerUser";
 import HostLogSession from "./HostLogSession";
@@ -165,6 +167,8 @@ import CallLog from "./CallLog";
 // Date migration
 import DataMigration from "./DataMigration";
 import MigrationFailure from "./MigrationFailure";
+import MigrationRun from "./MigrationRun";
+import ClickhouseSchemaSync from "./ClickhouseSchemaSync";
 import Domain from "./Domain";
 import EmailLog from "./EmailLog";
 import EmailVerificationToken from "./EmailVerificationToken";
@@ -172,12 +176,19 @@ import File from "./File";
 import ShownImage from "./ShownImage";
 import GlobalConfig from "./GlobalConfig";
 import InstanceHealthLog from "./InstanceHealthLog";
+import InstanceCapacitySample from "./InstanceCapacitySample";
+import InstanceHealthFindingPeriod from "./InstanceHealthFindingPeriod";
+import InstanceHealthCheckRun from "./InstanceHealthCheckRun";
+import InstanceChangeEvent from "./InstanceChangeEvent";
 import ServerEmailLog from "./ServerEmailLog";
 import ProductFeedback from "./ProductFeedback";
 import InstanceReceivingPeriod from "./InstanceReceivingPeriod";
 import InstanceIngestLossPeriod from "./InstanceIngestLossPeriod";
 import InstanceTokenSigningKey from "./InstanceTokenSigningKey";
 import InstanceSamlSigningKey from "./InstanceSamlSigningKey";
+import InstanceVapidKey from "./InstanceVapidKey";
+import InstanceEncryptionKeyCheck from "./InstanceEncryptionKeyCheck";
+import EncryptionSecretPendingRehash from "./EncryptionSecretPendingRehash";
 // Incidents
 import Incident from "./Incident";
 import IncidentFeed from "./IncidentFeed";
@@ -425,6 +436,8 @@ import GlobalOIDCProject from "./GlobalOidcProject";
 import PromoCode from "./PromoCode";
 import EnterpriseLicense from "./EnterpriseLicense";
 import EnterpriseLicenseInstance from "./EnterpriseLicenseInstance";
+import EnterpriseLicenseAccessLink from "./EnterpriseLicenseAccessLink";
+import EnterpriseLicenseActivity from "./EnterpriseLicenseActivity";
 import OpenSourceDeployment from "./OpenSourceDeployment";
 import Reseller from "./Reseller";
 import ResellerPlan from "./ResellerPlan";
@@ -648,6 +661,7 @@ import MonitorLabelRule from "./MonitorLabelRule";
 import StatusPageOwnerRule from "./StatusPageOwnerRule";
 import StatusPageLabelRule from "./StatusPageLabelRule";
 import StatusPageMonitorRule from "./StatusPageMonitorRule";
+import StatusPageMonitorGroupRule from "./StatusPageMonitorGroupRule";
 import HostOwnerRule from "./HostOwnerRule";
 import HostLabelRule from "./HostLabelRule";
 import ServiceOwnerRule from "./ServiceOwnerRule";
@@ -1015,6 +1029,7 @@ const AllModelTypes: Array<{
   StatusPageOwnerRule,
   StatusPageLabelRule,
   StatusPageMonitorRule,
+  StatusPageMonitorGroupRule,
   HostOwnerRule,
   HostLabelRule,
   ServiceOwnerRule,
@@ -1167,6 +1182,8 @@ const AllModelTypes: Array<{
   DataMigration,
 
   MigrationFailure,
+  MigrationRun,
+  ClickhouseSchemaSync,
 
   ShortLink,
 
@@ -1183,16 +1200,25 @@ const AllModelTypes: Array<{
   PromoCode,
   EnterpriseLicense,
   EnterpriseLicenseInstance,
+  EnterpriseLicenseAccessLink,
+  EnterpriseLicenseActivity,
   OpenSourceDeployment,
 
   GlobalConfig,
   InstanceHealthLog,
+  InstanceCapacitySample,
+  InstanceHealthFindingPeriod,
+  InstanceHealthCheckRun,
+  InstanceChangeEvent,
   ServerEmailLog,
   ProductFeedback,
   InstanceReceivingPeriod,
   InstanceIngestLossPeriod,
   InstanceTokenSigningKey,
   InstanceSamlSigningKey,
+  InstanceVapidKey,
+  InstanceEncryptionKeyCheck,
+  EncryptionSecretPendingRehash,
 
   MonitorGroup,
   MonitorGroupOwnerTeam,
@@ -1428,6 +1454,8 @@ const AllModelTypes: Array<{
   VMwareVCenterConnectionTest,
   VMwareResource,
   Host,
+  HostCredentialProfile,
+  HostConnectionTest,
   HostOwnerTeam,
   HostOwnerUser,
   HostLogSession,

@@ -49,12 +49,18 @@ const {
   ingressListenEnvironment,
   primaryHttp2Environment,
   primaryServerNameEnvironment,
+  sslTlsEnvironment,
+  resolverValidEnvironment,
   readNginxConf,
   readTemplate,
   stripComments,
+  withoutOtlpGrpcPort,
+  withoutProxyProtocol,
+  withoutTrustedEdgeOnly,
 } = require("./NginxConfigParser");
 const { defaultConfInPrefix } = require("./RealNginx");
 const { reservePorts } = require("./ReservePorts");
+const { scriptPath } = require("./StubNginx");
 
 const { after, before, describe } = test;
 
@@ -261,7 +267,7 @@ function runScript(templateText, environment) {
     const result = spawnSync("sh", [SCRIPT_PATH], {
       encoding: "utf8",
       env: {
-        PATH: process.env.PATH,
+        PATH: scriptPath(),
         NGINX_ENVSUBST_TEMPLATE_DIR: templateDirectory,
         NGINX_ENVSUBST_OUTPUT_DIR: outputDirectory,
         ...environment,
@@ -336,15 +342,16 @@ function differingLines(before, after) {
 /**
  * The template rendered with envsubst from the script's exports as
  * NginxConfigParser models them: the PROVISION_SSL listens on 7849 and 7850
- * with `certificate` and `key`, the primary's names for HOST, and the
- * setting. With PROVISION_SSL the script itself writes the primary's
- * certificate under /etc/nginx/certs, which only the image allows; the image
- * test below runs the script, and holds the two to the same render.
+ * with `certificate` and `key`, the primary's names for HOST, the resolver's
+ * `valid=`, and the setting. With PROVISION_SSL the script itself writes the
+ * primary's certificate under /etc/nginx/certs, which only the image allows;
+ * the image test below runs the script, and holds the two to the same render.
  */
 function renderModelled(setting, { certificate, key, overrides = {} }) {
   const containerEnv = containerEnvironment(overrides);
   const environment = {
     ...containerEnv,
+    NGINX_RESOLVER_VALID: overrides.NGINX_RESOLVER_VALID || "30s",
     SERVER_INGEST_HOSTNAME:
       overrides.SERVER_INGEST_HOSTNAME || containerEnv.SERVER_APP_HOSTNAME,
     INGEST_PORT: overrides.INGEST_PORT || containerEnv.APP_PORT,
@@ -363,11 +370,18 @@ function renderModelled(setting, { certificate, key, overrides = {} }) {
     }),
     ...primaryServerNameEnvironment(overrides.HOST || HOST),
     ...primaryHttp2Environment(setting),
+    ...sslTlsEnvironment({
+      protocols: overrides.NGINX_SSL_PROTOCOLS,
+      ecdhCurve: overrides.NGINX_SSL_ECDH_CURVE,
+    }),
+    ...resolverValidEnvironment(overrides.NGINX_RESOLVER_VALID),
     PROVISION_SSL_CERTIFICATE_DIRECTIVE: `    ssl_certificate ${certificate};`,
     PROVISION_SSL_CERTIFICATE_KEY_DIRECTIVE: `    ssl_certificate_key ${key};`,
   };
   // The script's own removals, for the settings left unset here.
-  const source = template
+  const source = withoutTrustedEdgeOnly(
+    withoutProxyProtocol(withoutOtlpGrpcPort(template)),
+  )
     .replace(/^[ \t]*server_names_hash_(bucket|max)_size[ \t].*\n/gm, "")
     .replace(
       /^[ \t]*# BEGIN upstream-keepalive[\s\S]*?# END upstream-keepalive\n/gm,
@@ -514,7 +528,7 @@ const NGINX_COMPLAINT = /\[(warn|error|crit|alert|emerg)\]/;
 // The template
 // ---------------------------------------------------------------------------
 
-test("both HTTPS servers' http2 directives read NGINX_HTTP2", () => {
+test("both HTTPS servers' http2 directives read NGINX_HTTP2, and the OTLP over gRPC port's", () => {
   assert.deepEqual(
     getDirectives(primaryServerBlockOf(template).body, "http2"),
     [PRIMARY_HTTP2_DIRECTIVE],
@@ -530,8 +544,19 @@ test("both HTTPS servers' http2 directives read NGINX_HTTP2", () => {
     PRIMARY_HTTP2_DIRECTIVE,
   ]);
 
+  // gRPC without TLS, on a port of its own (#12977): HTTP/2 off stops it too.
+  const otlpGrpcPort = getServerBlocks(template).find((block) => {
+    return /listen\s+\$\{NGINX_LISTEN_ADDRESS\}4317\s+default_server/.test(
+      block.body,
+    );
+  });
+  assert.ok(otlpGrpcPort, "expected the OTLP over gRPC port's server block");
+  assert.deepEqual(getDirectives(otlpGrpcPort.body, "http2"), [
+    PRIMARY_HTTP2_DIRECTIVE,
+  ]);
+
   // ...and the template reads the setting nowhere else.
-  assert.equal(stripComments(template).split(PLACEHOLDER).length - 1, 2);
+  assert.equal(stripComments(template).split(PLACEHOLDER).length - 1, 3);
 });
 
 test("plaintext server, listen directives, and http{} never turn HTTP/2 on", () => {
@@ -701,10 +726,27 @@ test("run.sh and the certificate sidecar render through the script, which reads 
     path.join(NGINX_DIRECTORY, "run.sh"),
     "utf8",
   );
-  const sidecar = fs.readFileSync(
-    path.join(NGINX_DIRECTORY, "Utils", "NginxConfigurator.ts"),
-    "utf8",
+  // The certificate sidecar, oneuptime-ingress: each of its sources.
+  const sidecarDirectory = path.join(
+    NGINX_DIRECTORY,
+    "..",
+    "..",
+    "rust",
+    "crates",
+    "ou-ingress",
+    "src",
   );
+  const sidecar = fs
+    .readdirSync(sidecarDirectory)
+    .filter((name) => {
+      return name.endsWith(".rs");
+    })
+    .map((name) => {
+      return [
+        `rust/crates/ou-ingress/src/${name}`,
+        fs.readFileSync(path.join(sidecarDirectory, name), "utf8"),
+      ];
+    });
   const dockerfile = fs.readFileSync(
     path.join(NGINX_DIRECTORY, "Dockerfile.tpl"),
     "utf8",
@@ -718,15 +760,14 @@ test("run.sh and the certificate sidecar render through the script, which reads 
   );
   assert.match(runScriptSource, /^\/etc\/nginx\/envsubst-on-templates\.sh$/m);
   assert.ok(
-    sidecar.includes('"/etc/nginx/envsubst-on-templates.sh"'),
+    sidecar.some(([, source]) => {
+      return source.includes('"/etc/nginx/envsubst-on-templates.sh"');
+    }),
     "the sidecar no longer re-renders through the script",
   );
 
   // Neither sets the setting or drops it from the environment.
-  for (const [file, source] of [
-    ["run.sh", runScriptSource],
-    ["Utils/NginxConfigurator.ts", sidecar],
-  ]) {
+  for (const [file, source] of [["run.sh", runScriptSource], ...sidecar]) {
     assert.ok(!source.includes(SETTING), `${file} names ${SETTING}`);
   }
 });

@@ -1,0 +1,157 @@
+name: Galenius Community checks
+
+on:
+  pull_request:
+    branches: [galenius/production]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: galenius-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  frontend:
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 40
+    env:
+      ONEUPTIME_EDITION: community
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            packages/App/package-lock.json
+            Tests/Ops/package-lock.json
+            packages/Common/package-lock.json
+            packages/App/FeatureSet/AdminDashboard/package-lock.json
+      - name: Install and compile the Community frontend
+        run: |
+          for package in Common App App/FeatureSet/AdminDashboard; do
+            npm ci --ignore-scripts --prefix "packages/$package"
+          done
+          npm run compile --prefix packages/Common
+          npm run compile-server --prefix packages/App
+          npm run compile --prefix packages/App/FeatureSet/AdminDashboard
+      - name: Verify the Compose settings and credential boundaries
+        working-directory: Tests/Ops
+        run: |
+          npm ci --ignore-scripts
+          npm test -- --runTestsByPath ComposeSettingsByName.test.js
+      - name: Run admin and branding checks
+        working-directory: packages/Common
+        run: |
+          tests=(
+            Tests/App/Accounts/LoginProductBranding.test.tsx
+            Tests/App/ProductBrandingInFrontendChrome.test.tsx
+            Tests/App/ProductBrandingInServerPages.test.ts
+            Tests/App/AdminDashboard/CommunityOperations.test.tsx
+            Tests/App/AdminDashboard/CommunityGovernance.test.tsx
+            Tests/App/AdminDashboard/AdminMenusFolded.test.tsx
+            Tests/Types/Branding/ProductBranding.test.ts
+            Tests/Types/Monitor/HostServiceMonitors.test.ts
+            Tests/Utils/LinearRegExp/PatternsAProjectWritesGuard.test.ts
+            Tests/UI/Styles/GaleniusAccentStylesheet.test.ts
+            Tests/UI/Utils/ProductAccent.test.ts
+            Tests/UI/Utils/ProductBrandingClient.test.tsx
+            Tests/Utils/Markdown/ChatMessageMarkdown.test.ts
+          )
+          npm run compile-tests -- "${tests[@]}"
+          node node_modules/.bin/jest --runInBand --forceExit --runTestsByPath "${tests[@]}"
+      - name: Check admin routes and translations
+        working-directory: packages/App
+        run: |
+          tests=(
+            Tests/AdminDashboard/CommunityOperationsWiring.test.ts
+            Tests/AdminDashboard/AdminOwnPagesStringsLocales.test.ts
+            Tests/AdminDashboard/AdminI18nLazyLocales.test.ts
+            Tests/AdminDashboard/AdminImportedCommonStringsLocales.test.ts
+            Tests/AdminDashboard/SsoAndHealthLicenseLocales.test.ts
+          )
+          node node_modules/.bin/tsc -p tsconfig.tests.rest.json
+          node node_modules/.bin/jest --runInBand --forceExit --runTestsByPath "${tests[@]}"
+
+  helm:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Check rollout and backup templates
+        run: |
+          python3 -m unittest discover -s Scripts/Galenius/tests
+          helm lint HelmChart/Public/oneuptime
+          source HelmChart/Tests/lib/harness.sh
+          harness_install_unittest_plugin
+          harness_helm_unittest HelmChart/Public/oneuptime
+
+  rust:
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_BUILD_JOBS: "6"
+      OU_TEST_PG_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      OU_TEST_VALKEY_URL: redis://127.0.0.1:6379
+      OU_TEST_CLICKHOUSE_URL: http://default:password@127.0.0.1:8123
+      OU_TEST_REQUIRE_SERVICES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated test datastores
+        run: |
+          docker run -d -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres \
+            mirror.gcr.io/library/postgres:17 -c max_connections=400
+          docker run -d -p 127.0.0.1:6379:6379 mirror.gcr.io/valkey/valkey:9.1-alpine
+          docker run -d -p 127.0.0.1:8123:8123 \
+            -e CLICKHOUSE_PASSWORD=password -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 \
+            -v "$GITHUB_WORKSPACE/Clickhouse/config.d/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro" \
+            mirror.gcr.io/clickhouse/clickhouse-server:26.7.38.18
+      - name: Check locks and formatting
+        run: |
+          rustup toolchain install stable --component rustfmt,clippy
+          bash Scripts/GHA/check_ee_rust_lock.sh
+          python3 rust/scripts/check_workflow_writes.py
+          cd rust
+          cargo fmt --all -- --check
+      - name: Verify migrations and Community behavior
+        working-directory: rust
+        run: |
+          cargo test --locked -p ou-db-pg --test integration community_identity_migration
+          crates=(ou-ai ou-app ou-auth ou-config ou-domain-incidents ou-domain-platform ou-frontend-host
+                  ou-ingest ou-analytics-api ou-model-hooks ou-notifications ou-security ou-telemetry ou-workers)
+          packages=()
+          for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
+          # Limit expensive integration links to the binaries containing Galenius regressions.
+          cargo test --locked "${packages[@]}" -p ou-db-pg --lib -- \
+            community_ galenius enterprise::audit retention_edition::community \
+            public_dashboard_ip_policy a_form_requires_both_ip_allowlists status_page_sso_oidc_and_cname_verification
+          cargo test --locked -p ou-app --test app -- galenius operator_status_page_allowlist
+          cargo test --locked -p ou-auth --test integration --test r2_identity -- \
+            operator_reader_session_ceiling installation_ip_allowlists
+          cargo test --locked -p ou-domain-platform --test integration installation_status_page_credit
+          cargo test --locked -p ou-notifications --test integration a_community_branding_profile
+          cargo clippy --locked "${packages[@]}" -p ou-db-pg --all-targets -- -D warnings
+
+  images:
+    needs: [frontend, helm, rust]
+    if: github.event_name == 'pull_request'
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [app, browser-runner, nginx, probe, runner]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/galenius-image
+        with:
+          component: ${{ matrix.component }}

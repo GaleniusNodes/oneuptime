@@ -93,7 +93,7 @@ Op een cloudaccount toont `cloud whoami` het account waarin de Cloud-AI-agent ha
 
 ## Een AI-agent installeren
 
-Elke resource-AI-agent is hetzelfde image, `oneuptime/resource-ai-agent:release`. Naast een collector of op een host heeft hij niets in het dashboard nodig: zodra hij draait, registreert hij zich bij OneUptime en verschijnt hij binnen een minuut op de pagina van de AI-agent van de resource. Die van een cloudaccount draait in het account, vanuit één opdracht die de pagina van het account voor hem schrijft (zie [In een cloudaccount](#in-een-cloudaccount)).
+Elke resource-AI-agent is hetzelfde image, `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`. Naast een collector of op een host heeft hij niets in het dashboard nodig: zodra hij draait, registreert hij zich bij OneUptime en verschijnt hij binnen een minuut op de pagina van de AI-agent van de resource. Die van een cloudaccount draait in het account, vanuit één opdracht die de pagina van het account voor hem schrijft (zie [In een cloudaccount](#in-een-cloudaccount)).
 
 ### Naast een collector
 
@@ -126,7 +126,7 @@ docker run -d \
   -e ONEUPTIME_INGESTION_KEY="YOUR_INGESTION_KEY" \
   -e ONEUPTIME_AI_AGENT_RESOURCE_TYPE=docker \
   -e DOCKER_HOST_NAME="my-docker-host" \
-  oneuptime/resource-ai-agent:release
+  oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}
 ```
 
 `DOCKER_HOST_NAME` moet de naam zijn die de Docker-agent rapporteert. De installatieprogramma's voor Docker en Podman accepteren `--no-ai-agent` (of `ONEUPTIME_INSTALL_AI_AGENT=false`) om de AI-agent weg te laten, en het Docker Swarm-installatieprogramma ook. Wil je later een collector zonder hem draaien, verwijder dan zijn AI-agentservice uit `docker-compose.yml`, of verwijder zijn container met `docker rm -f`.
@@ -209,7 +209,7 @@ Herstart daarna de agent (`docker compose up -d`, of voer voor een Docker- of Po
 
 ## Wat een onderzoek mag uitvoeren
 
-Een onderzoek voert alleen ooit **Read**-opdrachten uit: die bekijken de resource en veranderen niets. OneUptime AI ziet de resources die aan het incident of de waarschuwing zijn gekoppeld (via hun monitors en telemetrie, hoogstens 10 per signaal) waarvan de AI-agent verbonden is (een cloudaccount heeft er geen nodig) en de schakelaar **Onderzoeken** aan staat, en voert zoveel opdrachten uit als het onderzoek nodig heeft, elk geciteerd zoals elk ander bewijs. Elke opdracht is één programma met zijn argumenten, nooit via een shell, dus pipes, omleidingen, `;`, `&&`, `$(…)` en `sudo` worden geweigerd met een melding die dat zegt. Een opdracht krijgt standaard 30 seconden en hoogstens 2 minuten, en zijn uitvoer is op de agent begrensd tot 1024 KB. Niets van die uitvoer wordt afgekapt voordat OneUptime AI hem ziet: een lange uitvoer wordt pagina voor pagina getoond (de eerste 40.000 tekens, daarna de rest op verzoek). Als een agent een opdracht niet ophaalt, stuurt OneUptime AI die resource voor de rest van het onderzoek geen opdrachten meer.
+Een onderzoek voert alleen ooit **Read**-opdrachten uit: die bekijken de resource en veranderen niets. OneUptime AI ziet de resources die aan het incident of de waarschuwing zijn gekoppeld (via hun monitors en telemetrie, hoogstens 10 per signaal) waarvan de AI-agent verbonden is (een cloudaccount heeft er geen nodig) en de schakelaar **Onderzoeken** aan staat, en voert zoveel opdrachten uit als het onderzoek nodig heeft, elk geciteerd zoals elk ander bewijs. Elke opdracht is één programma met zijn argumenten, nooit via een shell, dus pipes, omleidingen, `;`, `&&`, `$(…)` en `sudo` worden geweigerd met een foutmelding die dat zegt. Een opdracht krijgt standaard 30 seconden en hoogstens 2 minuten, en zijn uitvoer is op de agent begrensd tot 1024 KB. Niets van die uitvoer wordt afgekapt voordat OneUptime AI hem ziet: een lange uitvoer wordt pagina voor pagina getoond (de eerste 40.000 tekens, daarna de rest op verzoek). Als een agent een opdracht niet ophaalt, stuurt OneUptime AI die resource voor de rest van het onderzoek geen opdrachten meer.
 
 Wat elke soort resource mag lezen, staat hieronder. Het is dezelfde lijst die AI zelf krijgt; alles wat er niet op staat, wordt geweigerd.
 
@@ -466,6 +466,8 @@ Units worden met hun volledige naam benoemd: `systemctl restart nginx` herstart 
 
 ### Fixes op cloudaccounts
 
+De **Omgeving** in de **Instellingen** van een account bepaalt niet hoe fixes worden uitgevoerd: die houdt alleen [buiten-kantoortijdschema's](/docs/telemetry/cloud-costs#buiten-kantoortijdschemas) en [AI-regels voor besparingen](/docs/telemetry/cloud-costs#ai-regels-voor-besparingen) tegen. Een account dat als **Productie** is gemarkeerd, krijgt zijn fixes zoals zijn pagina **AI-agent** zegt. Wilt u dat iemand elke fix goedkeurt, kies daar dan **Om goedkeuring vragen**.
+
 Een wijziging noemt één resource bij zijn id, zoals een leesbewerking dat doet, en draait alleen op een resource die de inventaris van het account vermeldt, zodat OneUptime AI nooit iets wijzigt waarvan OneUptime niet weet dat het er is. Voordat de agent een wijziging doorvoert, leest hij de waarde die de wijziging vervangt, zoals het aantal vóór een schaling of de versie vóór een rollback, en OneUptime schrijft het ongedaan maken van de wijziging op basis van die waarde, zodat een fix die niet hielp precies wordt teruggezet. Een resource waarvan de tags zeggen dat code hem declareert (een CloudFormation-stack, Terraform, Pulumi en dergelijke), krijgt zijn fix in elke modus alleen ter goedkeuring voorgesteld, omdat de volgende apply de oude waarde zou terugzetten; het plan noemt de code die hem beheert. Het niveau van een wijziging hangt af van het soort resource dat ze wijzigt:
 
 | Wijziging | AWS | Azure | Google Cloud |
@@ -643,7 +645,7 @@ Een ontbrekende instelling laat de agent niet crashen: hij blijft draaien en gez
 | Een fix die is geweigerd als `outside the targets` of omdat de agent een doel beschermt (`protects`) | Pas `ONEUPTIME_AI_WRITE_TARGETS` of `ONEUPTIME_AI_PROTECTED_TARGETS` aan, of laat die wijziging aan een mens over. |
 | `OneUptime sent … as …, but this agent's policy reads it as …` | De agent en OneUptime draaien verschillende versies: draai de versie van het agentimage die bij je server past. |
 | `pipes and redirects are not supported; run one command` | Verwacht: opdrachten draaien nooit via een shell. De weigering vertelt OneUptime AI om één opdracht tegelijk uit te voeren. |
-| `Killed (timeout …)` | De resource antwoordde niet op tijd; zonder enige uitvoer kan de agent hem niet bereiken: controleer het netwerk ertussen. |
+| `Killed (timeout …)` | De resource antwoordde niet op tijd; zonder enige uitvoer kan de agent hem niet bereiken: controleer het netwerk ertussen. Een wijziging kan alsnog worden uitgevoerd: de melding zegt hoe je dat controleert. |
 | Een fout van Proxmox, vCenter, Ceph of de database dat er een recht, rol of cap ontbreekt | De inloggegevens zijn de harde grens: verleen wat de melding noemt (zie [Inloggegevens en minimale rechten](#inloggegevens-en-minimale-rechten)), of laat die wijziging aan een mens over. |
 | De agent van een XCP-ng-pool voert niets uit omdat zijn leestoken van een Xen Orchestra-beheerder is (`belongs to a Xen Orchestra administrator`) of van een gebruiker wiens rollen wijzigingen toestaan | Geef de gebruiker van het token een kopie van de ingebouwde rol **Read only** en verder niets. Fixes gebruiken `ONEUPTIME_AI_XO_WRITE_TOKEN`, een token van een andere gebruiker. |
 | De agent van een XCP-ng-pool bereikt Xen Orchestra niet omdat het certificaat geen adres noemt (`the certificate names no address`) | Xen Orchestra gebruikt het certificaat dat het voor zichzelf heeft gemaakt, dat geen enkele TLS-client kan controleren, vastgepind of niet: geef het er een dat zijn adres noemt ([Het certificaat van Xen Orchestra](/docs/telemetry/xcp-ng#het-certificaat-van-xen-orchestra)) en voer de `install.sh` van de XCP-ng-agent opnieuw uit. |

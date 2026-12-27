@@ -17,7 +17,7 @@ services:
     # runs as a non-root user that cannot read the journal. Replace it
     # with the one-line custom image from README.md ("Shipping Proxmox
     # service logs") when you enable that pipeline.
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     # The container's name, from .env: a second cluster's agent on this
     # machine, in a directory of its own, has names of its own, which
     # install.sh writes there and an upgrade keeps (README.md, "Monitoring
@@ -270,7 +270,7 @@ services:
   # AI -> AI agent page. See README.md ("OneUptime AI agent"). Remove this
   # service if you do not use OneUptime AI.
   oneuptime-proxmox-ai-agent:
-    image: oneuptime/resource-ai-agent:release
+    image: oneuptime/resource-ai-agent:${ONEUPTIME_AI_AGENT_IMAGE_TAG:-release}
     container_name: ${PROXMOX_AI_AGENT_CONTAINER_NAME:-oneuptime-proxmox-ai-agent}
     # It only talks HTTPS to the Proxmox VE API and to OneUptime: no root,
     # no capabilities, a read-only root filesystem and a tmpfs for /tmp.

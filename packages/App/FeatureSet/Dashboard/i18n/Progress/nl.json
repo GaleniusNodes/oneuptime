@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "keys": 68861,
-    "untranslated": 7399
+    "keys": 70201,
+    "untranslated": 7414
   },
   "sameAsEnglish": [
     " is",
@@ -225,6 +225,7 @@
     "HTML, CSS & JavaScript",
     "HTTP {{status}}",
     "Hardware",
+    "Hardware: {{value}}",
     "Hash",
     "Headers",
     "Headers (JSON)",
@@ -232,6 +233,7 @@
     "Histogram",
     "Hop",
     "Host",
+    "Host: {{value}}",
     "HostProcess",
     "Hosts",
     "Hunt",
@@ -369,6 +371,7 @@
     "MySQL",
     "NSA/CISA Kubernetes Hardening Guide v1.2",
     "Nameserver",
+    "Native",
     "Native push (Proxmox VE 9+)",
     "Nav",
     "Nebraska",
@@ -475,6 +478,7 @@
     "Qtree",
     "Query",
     "Query {{number}}",
+    "RAM: {{value}}",
     "RTT",
     "RX",
     "RabbitMQ",
@@ -491,6 +495,7 @@
     "Red Hat OpenStack on OpenShift",
     "Redis",
     "RegionOne",
+    "Replica {{hostname}}",
     "Repository",
     "Reserved Instances",
     "Resolver",
@@ -516,6 +521,8 @@
     "SLI %",
     "SLO {{name}}",
     "SLOs",
+    "SNMPv2c (Community String)",
+    "SNMPv2c Community String",
     "SQL Server",
     "SSH",
     "SVM",
@@ -794,7 +801,6 @@
     "passkey",
     "passkeys",
     "payments, search, platform-*",
-    "per GB",
     "persistent volume",
     "persistent volume claim",
     "platform",

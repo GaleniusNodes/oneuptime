@@ -381,14 +381,17 @@ export interface PublicFormRequestAnswer {
   value: string;
 }
 
-// Everything the form's page is told about one request.
-export interface PublicFormRequest {
-  submissionId: string;
-  // The form's name, the page's heading.
+// What the page shows above a request: the form's name and branding.
+export interface PublicFormRequestHeading {
   formName: string;
   logo?: PublicFormImage | undefined;
   logoAltText?: string | undefined;
   favicon?: PublicFormImage | undefined;
+}
+
+// Everything the form's page is told about one request.
+export interface PublicFormRequest extends PublicFormRequestHeading {
+  submissionId: string;
   // The request's title: what it was submitted as.
   title: string;
   // The number of what it created, as the project shows it: "INC-42".
@@ -408,6 +411,8 @@ export interface PublicFormRequest {
   people: Array<PublicFormRequestPerson>;
   // The reader, as they are following it.
   you: PublicFormRequestPerson;
+  // False when viewing another person's request via allowSignedInVisitorsToSeeAllRequests without following it yet.
+  isFollowing?: boolean | undefined;
   // Somebody more may be added: the request is below FORM_FOLLOW_UP_MAX_PEOPLE.
   canAddPeople: boolean;
   // On a form that asks its visitors to sign in: the address signed in.
@@ -423,18 +428,56 @@ export interface PublicFormRequestSummary {
   // When anybody last wrote, or when it was submitted.
   lastActivityAt: string;
   state: PublicFormRequestState | null;
+  // Whether the signed-in reader is personally following this request.
+  isFollowing?: boolean | undefined;
 }
 
-// My requests: everything the signed-in visitor is following on this form.
-export interface PublicFormMyRequests {
-  formName: string;
-  logo?: PublicFormImage | undefined;
-  logoAltText?: string | undefined;
-  favicon?: PublicFormImage | undefined;
+// My requests: everything the signed-in visitor can view on this form.
+export interface PublicFormMyRequests extends PublicFormRequestHeading {
   signedInAs: string;
+  // True when the form lets signed-in visitors see all requests, not only the ones they follow.
+  showsAllRequests?: boolean | undefined;
   // Newest activity first.
   requests: Array<PublicFormRequestSummary>;
+  // True when there are older requests, which the list leaves out.
+  hasOlderRequests?: boolean | undefined;
 }
+
+export enum FormRequestFilter {
+  All = "all",
+  Open = "open",
+  Closed = "closed",
+}
+
+export const isFormRequestClosed: (
+  state: PublicFormRequestState | null,
+) => boolean = (state: PublicFormRequestState | null): boolean => {
+  return !state || state.isClosed;
+};
+
+export const filterFormRequests: <
+  T extends { state: PublicFormRequestState | null },
+>(
+  requests: Array<T>,
+  filter: FormRequestFilter,
+) => Array<T> = <T extends { state: PublicFormRequestState | null }>(
+  requests: Array<T>,
+  filter: FormRequestFilter,
+): Array<T> => {
+  if (filter === FormRequestFilter.Open) {
+    return requests.filter((request: T): boolean => {
+      return !isFormRequestClosed(request.state);
+    });
+  }
+
+  if (filter === FormRequestFilter.Closed) {
+    return requests.filter((request: T): boolean => {
+      return isFormRequestClosed(request.state);
+    });
+  }
+
+  return requests;
+};
 
 // The body of the reply route: the request, and the reply box's answers.
 export interface PublicFormRequestReplyRequest {

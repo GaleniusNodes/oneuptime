@@ -122,7 +122,7 @@ stateDiagram-v2
 | **Riconosciuto**   | 2      | Giallo (`#ffbf53`)  | Qualcuno ha preso in carico l'incidente e ci sta lavorando.              |
 | **Risolto**        | 3      | Verde (`#2ab57d`)   | L'incidente è finito. È la risoluzione a toglierlo dalla vostra pagina di stato. |
 
-I nomi sono solo etichette: ciò che governa davvero il comportamento sono tre booleani sulla riga dello stato: `isCreatedState`, `isAcknowledgedState` e `isResolvedState`. Ci si aspetta che un solo stato per progetto abbia ciascun flag.
+I nomi sono solo etichette: ciò che governa davvero il comportamento sono tre booleani sulla riga dello stato: `isCreatedState`, `isAcknowledgedState` e `isResolvedState`. Un progetto ha un solo stato con ciascun flag.
 
 Questa distinzione conta più di quanto sembri:
 
@@ -160,13 +160,13 @@ Aprite **Incidenti** dal menu **Prodotti** nella barra superiore. Il suo menu la
 | **Panoramica**       | **Tutti gli incidenti**, **Incidenti attivi**, **Post-mortem** e **Azioni da intraprendere** — il secondo porta un badge rosso con il numero di incidenti in uno stato sopra lo stato risolto, il terzo elenca il post-mortem di ogni incidente, da filtrare per proprietario, gravità o stato, e il quarto elenca le azioni da intraprendere di tutti i post-mortem, prima quelle con la scadenza più vicina. Vedete [Post-mortem](/docs/incidents/postmortems#vedere-tutte-le-azioni-da-intraprendere). |
 | **Episodi**          | Gli episodi degli incidenti, una funzione di raggruppamento separata con le proprie pagine.                                                                                |
 | **IA**               | **Insight**, **Attività**, **Impostazioni**: che cosa OneUptime AI ha imparato dai vostri incidenti e tutto ciò che ha fatto per loro, e che cosa può fare da sola — con le regole su quali incidenti esamina e corregge. Vedete [AI SRE](/docs/ai/ai-sre). |
-| **Area di lavoro**   | Gli spazi di chat che questo progetto ha collegato: **Slack**, **Microsoft Teams** e **Mattermost**, ciascuno con le sue regole di notifica per gli incidenti. Se nessuno è collegato, contiene **Collega un'area di lavoro**, una pagina che mostra tutti e tre e come collegarli. |
+| **Area di lavoro**   | Gli spazi di chat che questo progetto ha collegato: **Slack**, **Microsoft Teams**, **Mattermost** e **Matrix**, ciascuno con le sue regole di notifica per gli incidenti. Se nessuno è collegato, contiene **Collega un'area di lavoro**, una pagina che mostra ciascuno e come collegarlo. |
 | **Regole**           | I motori di regole: **Tutte le regole**, **Regole di raggruppamento**, **Regole di reperibilità**, **Regole del proprietario**, **Regole di runbook**, **Regole di privacy**, **Regole etichette**, **Regole SLA**, **Regole dei promemoria**, poi **Log di audit**: chi ne ha creata, modificata o eliminata una, e quando. |
 | **Impostazioni** | **Stati e gravità**, **Modelli e note**, **Campi e flusso di lavoro**, **Numerazione**, **Conservazione dei dati**. |
 
 **Panoramica** ed **Episodi** sono aperte; **IA**, **Area di lavoro**, **Regole**, **Impostazioni** e **Sviluppatori** sono ripiegate per impostazione predefinita, così il menu si apre sugli elenchi che usate ogni giorno. Fate clic sul titolo di una sezione per espanderla e trovare le pagine a cui fa riferimento il resto di questa documentazione; una sezione si apre anche da sola ogni volta che siete su una delle sue pagine. La configurazione degli incidenti non si trova nelle impostazioni del progetto; vive tutta qui.
 
-L'elenco degli incidenti mostra **Numero dell'incidente**, **Titolo**, **Stato**, **Gravità**, **Risorse interessate**, **Dichiarato**, **Durata**, **Etichette** e **Proprietari**. Il menu **⋯** in fondo alla riga di ogni incidente offre **Riconosci** e **Risolvi** finché l'incidente può fare quel passo, **Cambia stato**, **Cambia gravità**, **Assegna a me** finché non ne siete proprietari e **Aggiungi proprietario** per affidarlo a qualcun altro. Selezionate più incidenti per fare lo stesso su tutti in una volta.
+L'elenco degli incidenti mostra **Numero dell'incidente**, **Titolo**, **Stato**, **Gravità**, **Risorse interessate**, **Dichiarato**, **Risolto** (il momento della risoluzione; la colonna resta nascosta finché non la attivi in **Colonne**, nel menu **⋯** dell'elenco), **Durata**, **Etichette** e **Proprietari**. Il menu **⋯** in fondo alla riga di ogni incidente offre **Riconosci** e **Risolvi** finché l'incidente può fare quel passo, **Cambia stato**, **Cambia gravità**, **Assegna a me** finché non ne siete proprietari e **Aggiungi proprietario** per affidarlo a qualcun altro. Selezionate più incidenti per fare lo stesso su tutti in una volta.
 
 ## Che cosa mostra ogni pagina di un incidente
 

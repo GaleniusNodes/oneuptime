@@ -7,7 +7,6 @@ import ChatMessageMarkdown, {
   ChatTextStyle,
 } from "../../../Utils/Markdown/ChatMessageMarkdown";
 import FeedMarkdown from "../../../Utils/Markdown/FeedMarkdown";
-import SlackUtil from "../../../Server/Utils/Workspace/Slack/Slack";
 import { renderAsDashboard } from "./DashboardMarkdownRenderer";
 import { fastestRun } from "../../Helpers/FastestRun";
 import {
@@ -238,7 +237,7 @@ describe("ChatMessageMarkdown.toMarkdown: a message as it read in the chat", () 
 
     expect(markdown).toContain("@Aidil Rahman");
     // Slack would read <!channel> as a mention of everyone: broken.
-    expect(SlackUtil.slackify(markdown)).not.toContain("<!channel>");
+    expect(markdown).not.toContain("<!channel>");
     expect(
       FeedMarkdown.withoutInvisibleBreaks(
         visibleText(renderAsDashboard([markdown])[0]!),
@@ -421,11 +420,9 @@ describe("ChatMessageMarkdown.toMarkdown: a message as it read in the chat", () 
       paragraph(text("run "), text("<@U0123ABC>", { code: true })),
     );
 
-    const slack: string = SlackUtil.slackify(markdown);
-
-    expect(slack).not.toContain("<!here>");
-    expect(slack).not.toContain("<@U0123ABC>");
-    expect(slack).not.toContain("<https://x|y>");
+    expect(markdown).not.toContain("<!here>");
+    expect(markdown).not.toContain("<@U0123ABC>");
+    expect(markdown).not.toContain("<https://x|y>");
   });
 
   test("an empty code block, or empty paragraphs, write nothing", () => {
@@ -578,6 +575,8 @@ describe("ChatMessageMarkdown.toMarkdown: a message as it read in the chat", () 
  * shows the escape of that character, a quirk of every renderer's bare
  * links that mdText leaves as it is.)
  */
+const UNESCAPED_AUTOLINK: RegExp = /(?<!\\)<https:\/\//;
+
 const MARKUP_PIECES: ReadonlyArray<string> = [
   "*",
   "**",
@@ -697,14 +696,12 @@ describe("ChatMessageMarkdown.toMarkdown: text from the chat reads as typed", ()
     });
   });
 
-  test("Slack is never handed a mention, a channel-wide notice or a link", () => {
+  test("the rendered Markdown breaks Slack mentions, notices and links", () => {
     for (const markdown of markdowns) {
-      const slack: string = SlackUtil.slackify(markdown);
-
-      expect(slack).not.toContain("<!here>");
-      expect(slack).not.toContain("<@U0123ABC>");
-      expect(slack).not.toContain("<#C0123ABC");
-      expect(slack).not.toContain("<https://");
+      expect(markdown).not.toContain("<!here>");
+      expect(markdown).not.toContain("<@U0123ABC>");
+      expect(markdown).not.toContain("<#C0123ABC");
+      expect(markdown).not.toMatch(UNESCAPED_AUTOLINK);
     }
   });
 });
