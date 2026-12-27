@@ -112,14 +112,17 @@ export default class SloUtil {
 
     const intervals: Array<DowntimeInterval> = [];
 
-    for (const event of events) {
-      const isDowntimeEvent: boolean = Boolean(
-        downtimeStatuses.find((status: MonitorStatus) => {
-          return status.id?.toString() === event.eventStatusId.toString();
-        }),
-      );
+    if (!events.length || !downtimeStatuses.length) {
+      return intervals;
+    }
 
-      if (isDowntimeEvent) {
+    const downtimeIds: Set<string | undefined> = new Set();
+    for (const status of downtimeStatuses) {
+      downtimeIds.add(status.id?.toString());
+    }
+
+    for (const event of events) {
+      if (downtimeIds.has(event.eventStatusId.toString())) {
         intervals.push({
           startDate: event.startDate,
           endDate: event.endDate,
