@@ -305,6 +305,19 @@ describe("SecurityPlaybookService", () => {
     );
   });
 
+  test("validates and trims repeated detection rule IDs before deduplication", () => {
+    expect(
+      readIdList([
+        PROJECT_ID.toString(),
+        " " + USER_ID.toString() + " ",
+        null,
+        USER_ID.toString(),
+        "bad",
+        PROJECT_ID.toString(),
+      ]),
+    ).toEqual([PROJECT_ID.toString(), USER_ID.toString()]);
+  });
+
   test("reads rule id lists the way they are stored or posted", () => {
     expect(
       readIdList(JSON.stringify([USER_ID.toString(), "x", USER_ID.toString()])),

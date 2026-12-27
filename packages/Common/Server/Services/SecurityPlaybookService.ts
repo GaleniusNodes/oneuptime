@@ -205,17 +205,17 @@ export function readIdList(value: unknown): Array<string> {
     return [];
   }
 
-  const ids: Array<string> = [];
+  const ids: Set<string> = new Set();
 
   for (const item of raw) {
     const id: string = typeof item === "string" ? item.trim() : "";
 
-    if (id && ObjectID.isValidUUID(id) && !ids.includes(id)) {
-      ids.push(id);
+    if (id && ObjectID.isValidUUID(id)) {
+      ids.add(id);
     }
   }
 
-  return ids;
+  return Array.from(ids);
 }
 
 function readSteps(value: unknown): Array<JSONObject> {
