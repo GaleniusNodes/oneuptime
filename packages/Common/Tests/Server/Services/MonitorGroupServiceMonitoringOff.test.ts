@@ -747,6 +747,32 @@ describe("a monitor group's status leaves out monitors whose monitoring is off",
   });
 
   describe("getCurrentStatusesForMonitorGroups (a status page's groups)", () => {
+    test("both status reads keep the first row for a repeated status ID", async () => {
+      const groupId: ObjectID = ObjectID.generate();
+      const duplicate: MonitorStatus = makeStatus({
+        priority: 10,
+        name: "Duplicate",
+      });
+      duplicate.id = DEGRADED.id!;
+      const statuses: Array<MonitorStatus> = [...STATUSES, duplicate];
+      const members: Array<MonitorGroupResource> = [
+        member({ monitorGroupId: groupId, status: DEGRADED, flags: CHECKED }),
+      ];
+      spyOnGroup();
+      spyOnMembers(members);
+      spyOnStatuses().mockResolvedValue(statuses as never);
+      expect(
+        await MonitorGroupService.getCurrentStatus(groupId, { isRoot: true }),
+      ).toBe(DEGRADED);
+      const result: Dictionary<MonitorStatus> =
+        await MonitorGroupService.getCurrentStatusesForMonitorGroups({
+          monitorGroupIds: [groupId],
+          monitorStatuses: statuses,
+          monitorGroupResources: { [groupId.toString()]: members },
+        });
+      expect(result[groupId.toString()]).toBe(DEGRADED);
+    });
+
     test("the issue's group reads Operational; a group with a checked Offline monitor reads Offline", async () => {
       const issueGroup: ObjectID = ObjectID.generate();
       const downGroup: ObjectID = ObjectID.generate();
