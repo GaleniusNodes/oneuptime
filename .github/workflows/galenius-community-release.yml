@@ -1,6 +1,7 @@
 name: Galenius Community Release
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - galenius/community-features
@@ -15,6 +16,7 @@ concurrency:
 
 jobs:
   candidate:
+    if: github.ref == 'refs/heads/galenius/production' || github.ref == 'refs/heads/galenius/community-features'
     runs-on: ubuntu-latest
     permissions:
       actions: read
