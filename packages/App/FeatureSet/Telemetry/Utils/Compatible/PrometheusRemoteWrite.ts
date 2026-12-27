@@ -509,6 +509,7 @@ export default class PrometheusRemoteWrite {
     // What the request holds of each family, for the name-only rules.
     const names: Set<string> = new Set<string>();
     const quantileFamilies: Set<string> = new Set<string>();
+    const namesWithExemplars: Set<string> = new Set<string>();
 
     for (const series of request.series) {
       const name: string = PrometheusRemoteWrite.labelValue(
@@ -516,6 +517,14 @@ export default class PrometheusRemoteWrite {
         "__name__",
       );
       names.add(name);
+
+      /*
+       * Prometheus can put the exemplars after the samples in a separate
+       * series. Discover their metric names before visiting any points.
+       */
+      if (series.exemplars.length > 0) {
+        namesWithExemplars.add(name);
+      }
 
       if (PrometheusRemoteWrite.labelValue(series.labels, "quantile")) {
         quantileFamilies.add(name);
@@ -565,13 +574,27 @@ export default class PrometheusRemoteWrite {
         continue;
       }
 
-      const seriesKey: string = PrometheusRemoteWrite.seriesKey(series.labels);
+      /*
+       * Sorting and serializing labels and retaining a target per point is
+       * useful only when this metric has exemplars somewhere in the write.
+       */
+      let seriesTargets: Array<ExemplarTarget> | undefined;
+      if (namesWithExemplars.has(name)) {
+        const seriesKey: string = PrometheusRemoteWrite.seriesKey(
+          series.labels,
+        );
+        seriesTargets = targets.get(seriesKey);
+        if (!seriesTargets) {
+          seriesTargets = [];
+          targets.set(seriesKey, seriesTargets);
+        }
 
-      if (series.exemplars.length > 0) {
-        const pending: Array<PrometheusExemplar> =
-          exemplarsBySeries.get(seriesKey) || [];
-        pending.push(...series.exemplars);
-        exemplarsBySeries.set(seriesKey, pending);
+        if (series.exemplars.length > 0) {
+          const pending: Array<PrometheusExemplar> =
+            exemplarsBySeries.get(seriesKey) || [];
+          pending.push(...series.exemplars);
+          exemplarsBySeries.set(seriesKey, pending);
+        }
       }
 
       const metadata: PrometheusMetadata = PrometheusRemoteWrite.metadataFor(
@@ -624,9 +647,6 @@ export default class PrometheusRemoteWrite {
         });
       }
 
-      const seriesTargets: Array<ExemplarTarget> = targets.get(seriesKey) || [];
-      targets.set(seriesKey, seriesTargets);
-
       if (series.samples.length > 0) {
         const metric: MetricAccumulator = PrometheusRemoteWrite.metricFor(
           resource,
@@ -672,7 +692,7 @@ export default class PrometheusRemoteWrite {
           }
 
           metric.dataPoints.push(dataPoint);
-          seriesTargets.push({
+          seriesTargets?.push({
             timestampMs: sample.timestampMs,
             dataPoint: dataPoint,
             keptDistanceMs: Number.POSITIVE_INFINITY,
@@ -734,7 +754,7 @@ export default class PrometheusRemoteWrite {
         );
 
         metric.dataPoints.push(dataPoint);
-        seriesTargets.push({
+        seriesTargets?.push({
           timestampMs: histogram.timestampMs,
           dataPoint: dataPoint,
           keptDistanceMs: Number.POSITIVE_INFINITY,
@@ -913,9 +933,10 @@ export default class PrometheusRemoteWrite {
        * In time order, searched by halving: a request may hold a series'
        * samples and exemplars by the hundred thousand, and comparing each
        * exemplar with every datapoint would block the event loop for
-       * minutes.
+       * minutes. Only this private index is sorted. The export keeps its
+       * input order.
        */
-      const sorted: Array<ExemplarTarget> = [...seriesTargets].sort(
+      const sorted: Array<ExemplarTarget> = seriesTargets.sort(
         (a: ExemplarTarget, b: ExemplarTarget): number => {
           return a.timestampMs - b.timestampMs;
         },
