@@ -1078,6 +1078,50 @@ const groupingLabels: (
   return kept;
 };
 
+/*
+ * Keep the best k and at most k new contenders. The kth sample of the
+ * last stable sort still beats every later tie, and its rank can only get
+ * worse as we add samples. Only a strictly better sample can displace it.
+ * Each sort handles at most 2k members, so ranking takes O(n log(k + 1)).
+ */
+const rankedMembers: (
+  members: Array<PromQLSample>,
+  count: number,
+  compare: (a: PromQLSample, b: PromQLSample) => number,
+) => Array<PromQLSample> = (
+  members: Array<PromQLSample>,
+  count: number,
+  compare: (a: PromQLSample, b: PromQLSample) => number,
+): Array<PromQLSample> => {
+  const batchSize: number = count * 2;
+  const best: Array<PromQLSample> = members.slice(0, batchSize).sort(compare);
+
+  if (best.length <= count) {
+    return best;
+  }
+
+  best.length = count;
+  for (let index: number = batchSize; index < members.length; index++) {
+    const candidate: PromQLSample = members[index]!;
+
+    if (compare(candidate, best[count - 1]!) < 0) {
+      best.push(candidate);
+
+      if (best.length === batchSize) {
+        best.sort(compare);
+        best.length = count;
+      }
+    }
+  }
+
+  if (best.length > count) {
+    best.sort(compare);
+    best.length = count;
+  }
+
+  return best;
+};
+
 const aggregate: (
   node: PromQLAggregate,
   samples: Array<PromQLSample>,
@@ -1214,23 +1258,24 @@ const aggregate: (
     const output: Array<PromQLSample> = [];
     const descending: boolean = operator === PromQLAggregateOperator.Topk;
 
+    const compare: (a: PromQLSample, b: PromQLSample) => number = (
+      a: PromQLSample,
+      b: PromQLSample,
+    ): number => {
+      // NaN is never among the top or the bottom while a number is left.
+      if (Number.isNaN(a.value)) {
+        return Number.isNaN(b.value) ? 0 : 1;
+      }
+
+      if (Number.isNaN(b.value)) {
+        return -1;
+      }
+
+      return descending ? b.value - a.value : a.value - b.value;
+    };
+
     for (const group of groups.values()) {
-      const ordered: Array<PromQLSample> = [...group.members].sort(
-        (a: PromQLSample, b: PromQLSample): number => {
-          // NaN is never among the top or the bottom while a number is left.
-          if (Number.isNaN(a.value)) {
-            return Number.isNaN(b.value) ? 0 : 1;
-          }
-
-          if (Number.isNaN(b.value)) {
-            return -1;
-          }
-
-          return descending ? b.value - a.value : a.value - b.value;
-        },
-      );
-
-      for (const member of ordered.slice(0, count)) {
+      for (const member of rankedMembers(group.members, count, compare)) {
         output.push({
           labels: member.labels,
           value: member.value,

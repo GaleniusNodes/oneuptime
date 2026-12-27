@@ -1532,6 +1532,80 @@ describe("aggregations", () => {
     expect(await vector("topk(0, http_requests_total)")).toEqual({});
   });
 
+  test.each(["topk", "bottomk"])(
+    "%s keeps earlier ties across batches in group order",
+    async (operator: string) => {
+      const sign: number = operator === "topk" ? 1 : -1;
+      const data: Array<TestSeries> = [];
+      for (const job of ["z", "a"]) {
+        [NaN, 1, 3, 5, 2, 4, 6, 8, 8, 5, 8, 8, 9].forEach(
+          (value: number, index: number): void => {
+            data.push({
+              labels: { __name__: "rank", job, id: String(index) },
+              samples: [[1, sign * value]],
+            });
+          },
+        );
+      }
+
+      /*
+       * Multiplication makes all winners tie so sort() exposes the order
+       * the aggregation handed to its parent, including ties at the cutoff.
+       */
+      const answer: PromQLQueryResult = await new PromQLEngine(
+        new MemorySource(data),
+      ).instantQuery(`sort(${operator} by (job) (3.9, rank) * 0)`, 1000);
+      if (answer.resultType !== PromQLResultType.Vector) {
+        throw new Error("Expected an instant vector");
+      }
+      expect(
+        answer.samples.map((sample: PromQLVectorResultSample): string => {
+          return `${sample.labels["job"]}:${sample.labels["id"]}`;
+        }),
+      ).toEqual(["z:12", "z:7", "z:8", "a:12", "a:7", "a:8"]);
+    },
+  );
+
+  test.each(["topk", "bottomk"])(
+    "%s keeps NaNs last and the first equal infinities",
+    async (operator: string) => {
+      const best: number = operator === "topk" ? Infinity : -Infinity;
+      const data: Array<TestSeries> = [
+        NaN,
+        NaN,
+        NaN,
+        NaN,
+        best,
+        best,
+        best,
+      ].map((value: number, index: number): TestSeries => {
+        return {
+          labels: { __name__: "rank", id: String(index) },
+          samples: [[1, value]],
+        };
+      });
+      const engine: PromQLEngine = new PromQLEngine(new MemorySource(data));
+      for (const [k, ids] of [
+        [1, ["4"]],
+        [2, ["4", "5"]],
+        [4, ["0", "4", "5", "6"]],
+      ] as Array<[number, Array<string>]>) {
+        const answer: PromQLQueryResult = await engine.instantQuery(
+          `${operator}(${k}, rank)`,
+          1000,
+        );
+        if (answer.resultType !== PromQLResultType.Vector) {
+          throw new Error("Expected an instant vector");
+        }
+        expect(
+          answer.samples.map((sample: PromQLVectorResultSample): string => {
+            return sample.labels["id"]!;
+          }),
+        ).toEqual(ids);
+      }
+    },
+  );
+
   test("count_values writes each value into a label", async () => {
     expect(await vector('count_values("value", build_info)')).toEqual({
       '{value="1"}': 3,
