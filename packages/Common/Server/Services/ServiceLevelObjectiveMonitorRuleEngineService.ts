@@ -892,11 +892,10 @@ export class ServiceLevelObjectiveMonitorRuleEngineServiceClass {
       nextAutoAddedMonitorIds.add(id);
     }
 
-    const nextAttachedMonitorIds: Set<string> = new Set<string>(
-      Array.from(attachedMonitorIds).filter((id: string) => {
-        return !monitorIdsRemoved.includes(id);
-      }),
-    );
+    const nextAttachedMonitorIds: Set<string> = new Set(attachedMonitorIds);
+    for (const id of monitorIdsRemoved) {
+      nextAttachedMonitorIds.delete(id);
+    }
 
     for (const id of monitorIdsAdded) {
       nextAttachedMonitorIds.add(id);
