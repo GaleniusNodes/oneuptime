@@ -11,7 +11,9 @@ import SecurityCase from "../../../Models/DatabaseModels/SecurityCase";
 import SecurityCaseStatus from "../../../Models/DatabaseModels/SecurityCaseStatus";
 import ProjectService from "../../../Server/Services/ProjectService";
 import SecurityCaseFeedService from "../../../Server/Services/SecurityCaseFeedService";
-import SecurityCaseService from "../../../Server/Services/SecurityCaseService";
+import SecurityCaseService, {
+  normalizeMitreIds,
+} from "../../../Server/Services/SecurityCaseService";
 import CreateBy from "../../../Server/Types/Database/CreateBy";
 import { OnCreate, OnUpdate } from "../../../Server/Types/Database/Hooks";
 import UpdateBy from "../../../Server/Types/Database/UpdateBy";
@@ -188,6 +190,17 @@ async function move(data: {
     [CASE_ID],
   );
 }
+
+describe("normalizeMitreIds", () => {
+  test("deduplicates case variants without collapsing different sub-techniques", () => {
+    expect(
+      normalizeMitreIds(
+        ["t1110.003", null, " T1110.003 ", "T1110", "T1110.001", "unknown"],
+        "technique",
+      ),
+    ).toEqual(["T1110.003", "T1110", "T1110.001"]);
+  });
+});
 
 describe("a new case", () => {
   test("starts in the project's new status and, opened by a person, at its medium priority", async () => {
