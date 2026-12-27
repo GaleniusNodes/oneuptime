@@ -1,6 +1,7 @@
 name: Galenius Community Release
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - galenius/community-features
@@ -11,10 +12,12 @@ permissions:
 
 concurrency:
   group: galenius-community-${{ github.ref }}
-  cancel-in-progress: true
+  # A manual retry must never interrupt a running release before ref validation.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   candidate:
+    if: github.ref == 'refs/heads/galenius/production' || github.ref == 'refs/heads/galenius/community-features'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -22,6 +25,15 @@ jobs:
     outputs:
       run_id: ${{ steps.lookup.outputs.run_id }}
     steps:
+      - name: Require an exact release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -u nocasematch
+          case "$GITHUB_REF" in
+            refs/heads/galenius/production|refs/heads/galenius/community-features) ;;
+            *) echo "Unexpected release ref" >&2; exit 1 ;;
+          esac
       - name: Find a passing candidate for this commit
         id: lookup
         if: github.ref == 'refs/heads/galenius/production'
