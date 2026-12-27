@@ -2245,10 +2245,11 @@ export class Service extends ProjectReferencesService<Model> {
     );
 
     if (carryForward.isUnsubscribed === true) {
+      const updatedIdSet: Set<string> = new Set(updatedIds);
       const cancelledIds: Array<string> =
         carryForward.subscriberIdsBeingUnsubscribed.filter(
           (id: string): boolean => {
-            return updatedIds.includes(id);
+            return updatedIdSet.has(id);
           },
         );
 
