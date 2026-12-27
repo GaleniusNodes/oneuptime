@@ -842,6 +842,61 @@ describe("DatadogIntake.logsToOtlp: tags, resources and attributes", () => {
     });
   });
 
+  it("preserves first-seen order and empty values across log and query tags", () => {
+    const { record, resource } = translateLog(
+      {
+        message: "m",
+        ddtags: [
+          "service:",
+          "flag",
+          "service:",
+          "env:prod",
+          "service:shop",
+          "env:prod",
+          "datadog.tags:owned",
+        ],
+      },
+      {
+        query: {
+          ddtags:
+            "env:dev,service:worker,flag,service:shop,other,datadog.tags:also",
+        },
+      },
+    );
+
+    expect(resource).toEqual({
+      "service.name": "shop",
+      "deployment.environment.name": "prod",
+    });
+    expect(record["attributes"]).toEqual([
+      kv("service", ",shop,worker"),
+      kv("env", "prod,dev"),
+      kv("datadog.tags", "owned,also"),
+    ]);
+  });
+
+  it("deduplicates long lists per key and independently for bare tags", () => {
+    const values: Array<string> = Array.from(
+      { length: 2000 },
+      (_: unknown, i: number): string => {
+        return `v${i}`;
+      },
+    );
+    const tags: Array<string> = values.flatMap(
+      (value: string): Array<string> => {
+        return [value, `region:${value}`];
+      },
+    );
+    const { record } = translateLog({
+      message: "m",
+      ddtags: [...tags, ...tags.reverse()],
+    });
+    expect(record["attributes"]).toEqual([
+      kv("region", values.join(",")),
+      kv("datadog.tags", values.join(",")),
+    ]);
+  });
+
   it("reads ddtags given as an array", () => {
     const { record, resource } = translateLog({
       message: "m",
