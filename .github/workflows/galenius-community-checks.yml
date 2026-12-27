@@ -133,7 +133,7 @@ jobs:
           # Limit expensive integration links to the binaries containing Galenius regressions.
           cargo test --locked "${packages[@]}" -p ou-db-pg --lib -- \
             community_ galenius enterprise::audit retention_edition::community \
-            public_dashboard_ip_policy a_form_requires_both_ip_allowlists
+            public_dashboard_ip_policy a_form_requires_both_ip_allowlists status_page_sso_oidc_and_cname_verification
           cargo test --locked -p ou-app --test app -- galenius operator_status_page_allowlist
           cargo test --locked -p ou-auth --test integration --test r2_identity -- \
             operator_reader_session_ceiling installation_ip_allowlists

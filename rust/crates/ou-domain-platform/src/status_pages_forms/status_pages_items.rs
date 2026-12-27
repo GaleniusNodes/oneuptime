@@ -1125,11 +1125,21 @@ mod tests {
             in_mem.health_probe.clone(),
         ));
 
-        let sso = status_page_sso(State(Arc::clone(&state)), Path(page_id.to_string())).await?;
+        let sso = status_page_sso(
+            State(Arc::clone(&state)),
+            RequestHeaders::anonymous(HeaderMap::new()),
+            Path(page_id.to_string()),
+        )
+        .await?;
         assert_eq!(sso.0["data"].as_array().map(Vec::len), Some(1));
         assert_eq!(sso.0["data"][0]["name"], json!("Okta SAML"));
 
-        let oidc = status_page_oidc(State(Arc::clone(&state)), Path(page_id.to_string())).await?;
+        let oidc = status_page_oidc(
+            State(Arc::clone(&state)),
+            RequestHeaders::anonymous(HeaderMap::new()),
+            Path(page_id.to_string()),
+        )
+        .await?;
         assert_eq!(oidc.0["data"].as_array().map(Vec::len), Some(1));
         assert_eq!(oidc.0["data"][0]["name"], json!("Auth0 OIDC"));
 
