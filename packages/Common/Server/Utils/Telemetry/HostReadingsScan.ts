@@ -570,6 +570,40 @@ export function scanHostReadings(input: {
 }
 
 /*
+ * A systemd resource reports one unit. Usually it is healthy, and the
+ * names we have so far are already sorted and unique. Copy those names
+ * and insert at most one new failure without rebuilding and sorting a set
+ * for each resource. Also accept unsorted or repeated names from a caller.
+ */
+function mergeFailedUnits(
+  previous: Array<string>,
+  incoming: Array<string>,
+): Array<string> {
+  if (
+    incoming.length > 1 ||
+    previous.some((unit: string, index: number): boolean => {
+      return index > 0 && previous[index - 1]! >= unit;
+    })
+  ) {
+    return Array.from(new Set([...previous, ...incoming])).sort();
+  }
+
+  const names: Array<string> = previous.slice();
+  const name: string | undefined = incoming[0];
+  if (name !== undefined) {
+    const at: number = names.findIndex((unit: string): boolean => {
+      return unit >= name;
+    });
+    if (at === -1) {
+      names.push(name);
+    } else if (names[at] !== name) {
+      names.splice(at, 0, name);
+    }
+  }
+  return names;
+}
+
+/*
  * Two resources' readings of one host in one batch, as one: the first
  * reading of each kind is kept (a batch holds one scrape per scraper, and
  * the next batch brings the next), the fuller of two disks or inode counts,
@@ -612,11 +646,10 @@ export function mergeHostReadings(
   }
 
   if (from.failedSystemdUnits !== undefined) {
-    const names: Set<string> = new Set<string>(merged.failedSystemdUnits || []);
-    for (const name of from.failedSystemdUnits) {
-      names.add(name);
-    }
-    merged.failedSystemdUnits = Array.from(names).sort();
+    merged.failedSystemdUnits = mergeFailedUnits(
+      merged.failedSystemdUnits || [],
+      from.failedSystemdUnits,
+    );
   }
 
   return merged;
