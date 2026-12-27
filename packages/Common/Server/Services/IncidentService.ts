@@ -1178,26 +1178,24 @@ export class Service extends ProjectReferencesService<Model> {
         !newMonitorChangeStatusIdTo &&
         RelationIdUtil.isPresent(data, CHANGE_MONITOR_STATUS_KEYS);
 
-      const monitorIdsAfterUpdate: Array<string> = isMonitorListUpdated
+      const monitorIdsAfterUpdate: Set<string> = isMonitorListUpdated
         ? this.getMonitorIdsInUpdate(data["monitors"])
-        : [];
+        : new Set();
 
       for (const incident of incidentsToUpdate) {
         const storedMonitors: Array<Monitor> = incident.monitors || [];
 
-        const storedMonitorIds: Array<string> = storedMonitors.map(
-          (monitor: Monitor): string => {
-            return this.getMonitorIdForComparison(monitor);
-          },
-        );
-
-        const monitorsRemoved: Array<Monitor> = isMonitorListUpdated
-          ? storedMonitors.filter((monitor: Monitor): boolean => {
-              return !monitorIdsAfterUpdate.includes(
-                this.getMonitorIdForComparison(monitor),
-              );
-            })
-          : [];
+        const storedMonitorIds: Set<string> = new Set();
+        const monitorsRemoved: Array<Monitor> = [];
+        if (isMonitorListUpdated) {
+          for (const monitor of storedMonitors) {
+            const id: string = this.getMonitorIdForComparison(monitor);
+            storedMonitorIds.add(id);
+            if (!monitorIdsAfterUpdate.has(id)) {
+              monitorsRemoved.push(monitor);
+            }
+          }
+        }
 
         carryForward[incident.id!.toString()] = {
           monitorsRemoved: monitorsRemoved,
@@ -1212,9 +1210,9 @@ export class Service extends ProjectReferencesService<Model> {
               ? await this.isIncidentResolved({ incidentId: incident.id! })
               : undefined,
           holdsMonitorsBeforeUpdate: incident.holdsMonitors,
-          monitorsAdded: monitorIdsAfterUpdate
+          monitorsAdded: Array.from(monitorIdsAfterUpdate)
             .filter((monitorId: string): boolean => {
-              return !storedMonitorIds.includes(monitorId);
+              return !storedMonitorIds.has(monitorId);
             })
             .map((monitorId: string): Monitor => {
               return new Monitor(new ObjectID(monitorId));
@@ -1296,20 +1294,11 @@ export class Service extends ProjectReferencesService<Model> {
    * and comparing only `_id` read every bare id as a monitor taken off and
    * put back on again.
    */
-  private getMonitorIdsInUpdate(monitors: unknown): Array<string> {
-    const monitorIds: Array<string> = [];
-
+  private getMonitorIdsInUpdate(monitors: unknown): Set<string> {
+    const monitorIds: Set<string> = new Set();
     for (const monitorId of resolveReferenceIds(monitors)) {
-      const normalizedMonitorId: string = monitorId
-        .toString()
-        .trim()
-        .toLowerCase();
-
-      if (!monitorIds.includes(normalizedMonitorId)) {
-        monitorIds.push(normalizedMonitorId);
-      }
+      monitorIds.add(monitorId.toString().trim().toLowerCase());
     }
-
     return monitorIds;
   }
 
@@ -8114,11 +8103,12 @@ ${incidentSeverity.name}
       return;
     }
 
-    const addedMonitorIds: Array<string> = carryForward.monitorsAdded.map(
-      (monitor: Monitor): string => {
-        return this.getMonitorIdForComparison(monitor);
-      },
-    );
+    const addedMonitorIds: Set<string> = new Set();
+    if (!isMonitorStatusChanged) {
+      for (const monitor of carryForward.monitorsAdded) {
+        addedMonitorIds.add(this.getMonitorIdForComparison(monitor));
+      }
+    }
 
     /*
      * The monitors the incident holds now, so a status is only ever put on
@@ -8150,7 +8140,7 @@ ${incidentSeverity.name}
           .filter((monitor: Monitor): boolean => {
             return (
               isMonitorStatusChanged ||
-              addedMonitorIds.includes(this.getMonitorIdForComparison(monitor))
+              addedMonitorIds.has(this.getMonitorIdForComparison(monitor))
             );
           })
           .map((monitor: Monitor): ObjectID => {

@@ -636,6 +636,22 @@ describe("IncidentService: editing the monitors of a resolved incident", () => {
     stubProjectDirectory({});
   });
 
+  test("an edit with repeated mixed-case IDs carries each new monitor once", async () => {
+    const update: OnUpdate<Incident> = await runBeforeUpdate(
+      makeUpdateBy({
+        monitors: [
+          MONITOR_A.toUpperCase(),
+          { _id: MONITOR_B },
+          MONITOR_B.toUpperCase(),
+          MONITOR_A,
+        ],
+      }),
+    );
+    const delta: MonitorCarryForward = monitorCarryForwardOf(update);
+    expect(monitorIdsOf(delta.monitorsAdded)).toEqual([MONITOR_B]);
+    expect(delta.monitorsRemoved).toEqual([]);
+  });
+
   test("adding a monitor puts no monitor back in the incident's status, and the feed still lists it", async () => {
     await runUpdate({
       monitors: [{ _id: MONITOR_A }, { _id: MONITOR_B }],
