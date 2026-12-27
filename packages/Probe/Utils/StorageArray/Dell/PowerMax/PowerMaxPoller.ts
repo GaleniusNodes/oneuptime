@@ -1097,15 +1097,13 @@ export class PowerMaxPoller implements StorageArrayPoller {
     symmetrixId: string,
     warnings: Array<string>,
   ): Promise<Array<PowerMaxAlert>> {
-    const ids: Array<string> = [];
+    const ids: Set<string> = new Set();
     for (const severity of ALERT_SEVERITIES) {
       for (const id of await context.client.listOpenAlertIds(
         symmetrixId,
         severity,
       )) {
-        if (!ids.includes(id)) {
-          ids.push(id);
-        }
+        ids.add(id);
       }
     }
 
