@@ -247,6 +247,25 @@ describe("describeSloMonitorRuleCriteria - configurable criteria", () => {
 });
 
 describe("getSloMonitorRuleLabelIds", () => {
+  test("combines repeated IDs from multiple label filters in first-seen order", () => {
+    expect(
+      getSloMonitorRuleLabelIds({
+        criteria: criteria(FilterCondition.Any, [
+          {
+            field: "monitorLabels",
+            operator: RuleCriteriaOperator.HasAnyOf,
+            value: [PRODUCTION_LABEL_ID, TIER1_LABEL_ID],
+          },
+          {
+            field: "monitorLabels",
+            operator: RuleCriteriaOperator.HasAllOf,
+            value: [TIER1_LABEL_ID, PRODUCTION_LABEL_ID],
+          },
+        ]),
+      }),
+    ).toEqual([PRODUCTION_LABEL_ID, TIER1_LABEL_ID]);
+  });
+
   test("reads a legacy rule's labels, de-duplicated in order", () => {
     expect(
       getSloMonitorRuleLabelIds({
