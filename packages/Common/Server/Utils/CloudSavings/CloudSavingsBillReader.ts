@@ -414,25 +414,25 @@ export default class CloudSavingsBillReader {
         );
       },
     );
-    const resourceIds: Array<string> = [];
+    const resourceIds: Set<string> = new Set();
 
     for (const action of actions) {
       const resourceId: string = action.cloudResourceId?.toString() || "";
 
-      if (resourceId && !resourceIds.includes(resourceId)) {
-        resourceIds.push(resourceId);
+      if (resourceId) {
+        resourceIds.add(resourceId);
       }
     }
 
     const providerResourceIds: Map<string, string | undefined> = new Map();
 
-    if (resourceIds.length > 0) {
+    if (resourceIds.size > 0) {
       const resources: Array<CloudResource> = await CloudResourceService.findBy(
         {
-          query: { _id: new Includes(resourceIds) },
+          query: { _id: new Includes(Array.from(resourceIds)) },
           select: { _id: true, providerResourceId: true },
           skip: 0,
-          limit: resourceIds.length,
+          limit: resourceIds.size,
           props: { isRoot: true },
         },
       );
@@ -492,19 +492,25 @@ export default class CloudSavingsBillReader {
         return change.keys.length > 0;
       },
     );
-    let costDays: Array<CloudSavingsCostDay> = [];
+    const daysByChange: Map<
+      MeasuredChange,
+      Array<CloudSavingsCostDay>
+    > = new Map();
     let accountDays: Array<CloudSavingsAccountDay> = [];
 
     if (read.length > 0) {
       const first: MeasuredChange = read[0]!;
-      const keys: Set<string> = new Set();
+      const changesByKey: Map<string, Array<MeasuredChange>> = new Map();
       const lastDays: Map<string, CloudSavingsDayRange> = new Map();
       let start: Date = first.windows.beforeStart;
       let end: Date = first.windows.afterEnd;
 
       for (const change of read) {
+        daysByChange.set(change, []);
         for (const key of change.keys) {
-          keys.add(key);
+          const changes: Array<MeasuredChange> = changesByKey.get(key) || [];
+          changes.push(change);
+          changesByKey.set(key, changes);
         }
 
         if (change.windows.beforeStart.getTime() < start.getTime()) {
@@ -524,17 +530,32 @@ export default class CloudSavingsBillReader {
         }
       }
 
-      costDays = CloudSavingsBillReader.readCostDays(
-        await CloudSavingsBillReader.readRows(
-          CloudSavingsBillReader.buildCostDaysStatement({
-            projectId: first.projectId,
-            cloudAccountId: first.cloudAccountId,
-            keys: Array.from(keys),
-            start,
-            end,
-          }),
-        ),
-      );
+      const costDays: Array<CloudSavingsCostDay> =
+        CloudSavingsBillReader.readCostDays(
+          await CloudSavingsBillReader.readRows(
+            CloudSavingsBillReader.buildCostDaysStatement({
+              projectId: first.projectId,
+              cloudAccountId: first.cloudAccountId,
+              keys: Array.from(changesByKey.keys()),
+              start,
+              end,
+            }),
+          ),
+        );
+
+      /*
+       * Each change's keys are distinct. Route in bill order so that aliases
+       * interleaved in the result are still summed in exactly the same order.
+       */
+      if (read.length === 1) {
+        daysByChange.set(first, costDays);
+      } else {
+        for (const day of costDays) {
+          for (const change of changesByKey.get(day.resourceId) || []) {
+            daysByChange.get(change)!.push(day);
+          }
+        }
+      }
 
       if (lastDays.size > 0) {
         accountDays = CloudSavingsBillReader.readAccountDays(
@@ -557,7 +578,7 @@ export default class CloudSavingsBillReader {
         costs: CloudSavingsBillReader.readCosts({
           keys: change.keys,
           windows: change.windows,
-          costDays,
+          costDays: daysByChange.get(change) || [],
           accountDays,
         }),
         promisedMonthly: Number(change.action.monthlySavings) || 0,
