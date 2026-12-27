@@ -500,6 +500,59 @@ describe("a status page shows every scheduled maintenance event in progress as o
       ]);
     });
 
+    it("keeps history order and the first version of each event across overlapping reads", async () => {
+      const history: ScheduledMaintenance = eventStartedDaysAgo(
+        "ongoing",
+        2,
+        "History",
+      );
+      const waiting: ScheduledMaintenance = eventStartedDaysAgo(
+        "scheduled",
+        -2,
+        "Waiting",
+      );
+      const ongoing: ScheduledMaintenance = eventStartedDaysAgo(
+        "ongoing",
+        20,
+        "Ongoing",
+      );
+      const changed: ScheduledMaintenance = eventStartedDaysAgo(
+        "ongoing",
+        2,
+        "Changed",
+      );
+      if (!history._id) {
+        throw new Error("Expected an ID for the historical event");
+      }
+      changed._id = history._id;
+
+      jest
+        .spyOn(ScheduledMaintenanceService, "findBy")
+        .mockResolvedValueOnce([history] as never)
+        .mockResolvedValueOnce([waiting, waiting, changed] as never)
+        .mockResolvedValueOnce([changed, ongoing, waiting] as never);
+
+      const payload: JSONObject =
+        await StatusPageAPI.readShownScheduledMaintenanceEvents({
+          statusPageId: STATUS_PAGE_ID,
+          scheduledMaintenanceId: null,
+        });
+      const listed: JSONArray = payload[
+        "scheduledMaintenanceEvents"
+      ] as JSONArray;
+      expect(
+        listed.map((event: JSONObject) => {
+          return event["title"];
+        }),
+      ).toEqual(["History", "Waiting", "Ongoing"]);
+      expect(
+        ScheduledMaintenancePublicNoteService.findBy,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        ScheduledMaintenanceStateTimelineService.findBy,
+      ).toHaveBeenCalledTimes(1);
+    });
+
     it("lists an event in progress inside the window once", async () => {
       events = [eventStartedDaysAgo("verifying", 2, "Network cutover")];
 

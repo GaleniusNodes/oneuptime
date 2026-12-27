@@ -3522,30 +3522,34 @@ export default class StatusPageAPI extends BaseAPI<
         },
       });
 
-    // An event read by two of the reads below is listed once.
-    const addEvents: (events: Array<ScheduledMaintenance>) => void = (
-      events: Array<ScheduledMaintenance>,
-    ): void => {
-      for (const event of events) {
-        const eventId: string | undefined = event.id?.toString();
-
-        if (
-          eventId &&
-          scheduledMaintenanceEvents.some(
-            (listed: ScheduledMaintenance): boolean => {
-              return listed.id?.toString() === eventId;
-            },
-          )
-        ) {
-          continue;
-        }
-
-        scheduledMaintenanceEvents.push(event);
-      }
-    };
-
-    // If there is no scheduledMaintenanceId, then fetch all future scheduled events.
     if (!scheduledMaintenanceId) {
+      /*
+       * Keep the history rows as returned. Later reads can overlap history
+       * and each other, and the first row for an ID wins.
+       */
+      const listedEventIds: Set<string> = new Set<string>();
+      for (const event of scheduledMaintenanceEvents) {
+        const id: string | undefined = event.id?.toString();
+        if (id) {
+          listedEventIds.add(id);
+        }
+      }
+
+      const addEvents: (events: Array<ScheduledMaintenance>) => void = (
+        events: Array<ScheduledMaintenance>,
+      ): void => {
+        for (const event of events) {
+          const id: string | undefined = event.id?.toString();
+          if (id) {
+            if (listedEventIds.has(id)) {
+              continue;
+            }
+            listedEventIds.add(id);
+          }
+          scheduledMaintenanceEvents.push(event);
+        }
+      };
+
       /*
        * Every event still to come: waiting for its start, in the scheduled
        * state or a state of the project's own placed after Scheduled and
