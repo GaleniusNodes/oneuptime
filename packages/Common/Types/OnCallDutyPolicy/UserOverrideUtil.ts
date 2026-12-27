@@ -197,29 +197,57 @@ export default class UserOverrideUtil {
      * splitEventByOverride only matches on the original user id, so the
      * first override that consumes a segment claims it.
      */
-    const applicable: Array<UserOverrideRecord> =
-      UserOverrideUtil.getApplicableOverrides(
-        data.overrides,
-        data.currentOnCallDutyPolicyId,
-      ).filter((o: UserOverrideRecord) => {
-        return !UserOverrideUtil.isSkip(o);
-      });
+    const coversByUser: Map<string, Array<UserOverrideRecord>> = new Map();
+    for (const override of UserOverrideUtil.getApplicableOverrides(
+      data.overrides,
+      data.currentOnCallDutyPolicyId,
+    )) {
+      if (UserOverrideUtil.isSkip(override)) {
+        continue;
+      }
 
-    if (applicable.length === 0) {
+      const covers: Array<UserOverrideRecord> | undefined = coversByUser.get(
+        override.overrideUserId,
+      );
+      if (covers) {
+        covers.push(override);
+      } else {
+        coversByUser.set(override.overrideUserId, [override]);
+      }
+    }
+
+    if (coversByUser.size === 0) {
       return data.events;
     }
 
-    let working: Array<CalendarEvent> = data.events;
-
-    for (const override of applicable) {
-      const next: Array<CalendarEvent> = [];
-      for (const event of working) {
-        next.push(...UserOverrideUtil.splitEventByOverride(event, override));
+    /*
+     * Substitutions never chain. Only the original person's covers can
+     * split an event, in precedence order, without affecting its neighbours.
+     */
+    const result: Array<CalendarEvent> = [];
+    for (const event of data.events) {
+      const covers: Array<UserOverrideRecord> | undefined = coversByUser.get(
+        event.title,
+      );
+      if (!covers) {
+        result.push(event);
+        continue;
       }
-      working = next;
+
+      let pieces: Array<CalendarEvent> = [event];
+      for (const cover of covers) {
+        const next: Array<CalendarEvent> = [];
+        for (const piece of pieces) {
+          next.push(...UserOverrideUtil.splitEventByOverride(piece, cover));
+        }
+        pieces = next;
+      }
+      for (const piece of pieces) {
+        result.push(piece);
+      }
     }
 
-    return UserOverrideUtil.reassignEventIds(working);
+    return UserOverrideUtil.reassignEventIds(result);
   }
 
   /*
@@ -751,6 +779,21 @@ export default class UserOverrideUtil {
     }
 
     if (event.title !== override.overrideUserId) {
+      return [event];
+    }
+
+    /*
+     * Disjoint Date ranges are also disjoint at second precision. Leave
+     * sub-second overlaps and serialized dates to the usual comparisons.
+     */
+    if (
+      override.startsAt instanceof Date &&
+      override.endsAt instanceof Date &&
+      event.start instanceof Date &&
+      event.end instanceof Date &&
+      (override.startsAt.getTime() >= event.end.getTime() ||
+        override.endsAt.getTime() <= event.start.getTime())
+    ) {
       return [event];
     }
 

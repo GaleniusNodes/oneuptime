@@ -66,6 +66,55 @@ describe("UserOverrideUtil M-4: overrides are non-transitive", () => {
     expect(resolvedAt(result, at(13, 30))).toBe("A");
   });
 
+  test("keeps interleaved turns in order and applies covers only to the original person", () => {
+    const input: Array<CalendarEvent> = [
+      event("B", 8, 14),
+      event("A", 8, 14),
+      event("D", 10, 11),
+      event("A", 9, 10),
+    ];
+    const result: Array<CalendarEvent> =
+      UserOverrideUtil.applyOverridesToEvents({
+        events: input,
+        overrides: [
+          g1,
+          g2,
+          {
+            ...g2,
+            overrideUserId: "A",
+            routeAlertsToUserId: "P",
+            onCallDutyPolicyId: "policy",
+          },
+        ],
+        currentOnCallDutyPolicyId: "policy",
+      });
+
+    expect(
+      result.map((piece: CalendarEvent) => {
+        return [
+          piece.id,
+          piece.title,
+          piece.start,
+          piece.end,
+          UserOverrideUtil.getOverrideMeta(piece)?.originalUserId,
+        ];
+      }),
+    ).toEqual([
+      [1, "B", at(8), at(10), undefined],
+      [2, "C", at(10), at(12), "B"],
+      [3, "B", at(12), at(14), undefined],
+      [4, "A", at(8), at(9), undefined],
+      [5, "B", at(9), at(10), "A"],
+      [6, "P", at(10), at(12), "A"],
+      [7, "B", at(12), at(13), "A"],
+      [8, "A", at(13), at(14), undefined],
+      [9, "D", at(10), at(11), undefined],
+      [10, "B", at(9), at(10), "A"],
+    ]);
+    expect(input[2]!.id).toBe(1);
+    expect(result[8]).not.toBe(input[2]);
+  });
+
   test("result is independent of override ordering", () => {
     const forward: Array<CalendarEvent> =
       UserOverrideUtil.applyOverridesToEvents({
