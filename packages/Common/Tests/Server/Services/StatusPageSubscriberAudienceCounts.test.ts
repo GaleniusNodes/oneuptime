@@ -69,6 +69,18 @@ describe("StatusPageSubscriberService.countActiveSubscribersByChannel", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  test("repeated page IDs keep the first occurrence in the query parameters", async () => {
+    await StatusPageSubscriberService.countActiveSubscribersByChannel({
+      projectId: PROJECT_ID,
+      statusPageIds: [PAGE_B, PAGE_A, PAGE_B.toUpperCase(), PAGE_A].map(
+        (id: string): ObjectID => {
+          return new ObjectID(id);
+        },
+      ),
+    });
+    expect(params()).toEqual([PROJECT_ID.toString(), [PAGE_B, PAGE_A]]);
+  });
+
   test("one aggregate query, grouped by status page", async () => {
     await StatusPageSubscriberService.countActiveSubscribersByChannel({
       projectId: PROJECT_ID,

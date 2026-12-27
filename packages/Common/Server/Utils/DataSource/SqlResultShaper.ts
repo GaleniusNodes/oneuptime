@@ -284,15 +284,14 @@ export default class SqlResultShaper {
      * Column set = union across rows (drivers can omit NULL columns in
      * some row formats); type sniffed from the first non-null cell.
      */
-    const columnNames: Array<string> = [];
+    const keys: Set<string> = new Set();
     for (const row of clamped.rows) {
       for (const name of Object.keys(row)) {
-        if (!columnNames.includes(name)) {
-          columnNames.push(name);
-        }
+        keys.add(name);
       }
     }
 
+    const columnNames: Array<string> = Array.from(keys);
     const columns: Array<DataSourceTableColumn> = columnNames.map(
       (name: string) => {
         const sampleRow: Record<string, unknown> | undefined =

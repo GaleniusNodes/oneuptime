@@ -10,6 +10,7 @@ import {
   OPENSTACK_INSTANCE_METRICS_SCOPE_NAME,
   OPENSTACK_LIBVIRT_LONGEST_GAP_MS,
   OPENSTACK_LIBVIRT_SERIES,
+  OpenStackInstanceMetricSample,
   OpenStackInstanceMetricsDecision,
   OpenStackInstanceMetricsHostState,
   OpenStackInstancePlacement,
@@ -1537,6 +1538,103 @@ describe("a hypervisor's totals", () => {
       ),
     );
   }
+
+  test("each exporter uses its own latest instant, with ties in first-touch order", () => {
+    const [sample]: Array<OpenStackInstanceMetricSample> =
+      readOpenStackInstanceMetricSamples(
+        prometheusToEnvelope({
+          series: parsePrometheusExposition(
+            `libvirt_domain_memory_stats_rss_bytes{domain="instance-1",instance_id="${BURNER_ID}"} 100`,
+          ),
+          timeMs: START_MS,
+          exporterHost: HOST,
+        }),
+      );
+    const second: string = "compute-02";
+    const latestMs: number = START_MS + MINUTE_MS;
+    const decision: OpenStackInstanceMetricsDecision =
+      applyOpenStackInstanceMetricSamples({
+        states: newStates(),
+        placements: new Map([
+          [BURNER_ID, PLACEMENT],
+          [STOPPED_ID, { ...PLACEMENT, hypervisorName: second }],
+        ]),
+        isInstanceKept: (): boolean => {
+          return true;
+        },
+        samples: [
+          sample!,
+          { ...sample!, exporterHost: second, instanceId: STOPPED_ID },
+          // No placement for this instance. Its time still belongs to this exporter.
+          {
+            ...sample!,
+            instanceId: IDLE_ID,
+            timeMs: latestMs,
+            timeUnixNano: `${latestMs}000001`,
+          },
+          { ...sample!, timeMs: latestMs, timeUnixNano: `${latestMs}000002` },
+        ],
+      });
+
+    const totals: Array<JSONObject> = pointsOf(
+      decision,
+      OpenStackHypervisorMetric.InstancesMemoryResident,
+    );
+    expect(totals).toHaveLength(2);
+    expect(attribute(totals[0]!, OPENSTACK_HYPERVISOR_ATTRIBUTE)).toBe(
+      HYPERVISOR,
+    );
+    expect(totals[0]).toMatchObject({
+      timeUnixNano: `${latestMs}000001`,
+      asDouble: 200,
+    });
+    expect(attribute(totals[1]!, OPENSTACK_HYPERVISOR_ATTRIBUTE)).toBe(second);
+    expect(totals[1]).toMatchObject({
+      timeUnixNano: sample!.timeUnixNano,
+      asDouble: 100,
+    });
+  });
+
+  test("expiring several instances removes only their domains on that exporter", () => {
+    const states: Map<string, OpenStackInstanceMetricsHostState> = newStates();
+    const cutoff: number = START_MS - OPENSTACK_CEILOMETER_LONGEST_GAP_MS;
+    const state: OpenStackInstanceMetricsHostState = {
+      d: {
+        old: IDLE_ID,
+        ["__proto__"]: IDLE_ID,
+        alias: STOPPED_ID,
+        live: "boundary",
+        unknown: "unseen",
+        fresh: "new",
+      },
+      i: {
+        [IDLE_ID]: { s: { cpu: [0, 0, cutoff - 1, null] } },
+        [STOPPED_ID]: { s: {}, u: [cutoff - 1, 0, 0] },
+        boundary: { s: { cpu: [0, 0, cutoff - 1, null] }, u: [cutoff, 0, 0] },
+        new: { s: {}, v: 2 },
+      },
+    };
+    states.set(`libvirt|${HOST}`, state);
+    states.set("libvirt|other", { d: { old: IDLE_ID }, i: {} });
+
+    runBatch({
+      text: libvirtText([truthOf({})]),
+      timeMs: START_MS,
+      states,
+      known,
+    });
+
+    expect(Object.keys(state.i).sort()).toEqual(
+      ["boundary", "new", BURNER_ID].sort(),
+    );
+    expect(state.d).toStrictEqual({
+      live: "boundary",
+      unknown: "unseen",
+      fresh: "new",
+      "instance-00000001": BURNER_ID,
+    });
+    expect(states.get("libvirt|other")?.d).toEqual({ old: IDLE_ID });
+  });
 
   test("say what share of the hypervisor that is, in the same batch, so an alert can't miss it", () => {
     const states: Map<string, OpenStackInstanceMetricsHostState> = newStates();

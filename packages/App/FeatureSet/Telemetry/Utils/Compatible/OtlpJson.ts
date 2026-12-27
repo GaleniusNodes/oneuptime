@@ -290,6 +290,14 @@ export default class OtlpJson {
       return "0";
     }
 
+    /*
+     * A whole millisecond already has its exact decimal representation.
+     * Keep the numeric path for fractional and unsafe integer inputs.
+     */
+    if (Number.isSafeInteger(milliseconds)) {
+      return milliseconds === 0 ? "0" : `${milliseconds}000000`;
+    }
+
     const whole: number = Math.trunc(milliseconds);
     const fraction: number = Math.round((milliseconds - whole) * 1_000_000);
 
@@ -311,6 +319,10 @@ export default class OtlpJson {
         return null;
       }
 
+      if (Number.isSafeInteger(seconds)) {
+        return seconds === 0 ? "0" : `${seconds}000000000`;
+      }
+
       return OtlpJson.secondsToUnixNano(OtlpJson.plainDecimal(seconds));
     }
 
@@ -320,10 +332,17 @@ export default class OtlpJson {
       return null;
     }
 
-    const [whole, fraction] = text.split(".") as [string, string | undefined];
-    const nanos: string = (fraction || "").slice(0, 9).padEnd(9, "0");
+    /*
+     * The validated digits can be shifted directly. Truncate sub-nanosecond
+     * digits and keep a single zero for the epoch, as BigInt.toString did.
+     */
+    const dot: number = text.indexOf(".");
+    const nanos: string =
+      dot < 0
+        ? text + "000000000"
+        : text.slice(0, dot) + text.slice(dot + 1, dot + 10).padEnd(9, "0");
 
-    return (BigInt(whole) * BigInt(1_000_000_000) + BigInt(nanos)).toString();
+    return nanos[0] === "0" ? nanos.replace(/^0+(?=\d)/, "") : nanos;
   }
 
   // A number as plain decimal digits, never in exponent form.

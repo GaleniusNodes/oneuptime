@@ -2,6 +2,7 @@ import File from "../../../Models/DatabaseModels/File";
 import ScheduledMaintenance from "../../../Models/DatabaseModels/ScheduledMaintenance";
 import StatusPage from "../../../Models/DatabaseModels/StatusPage";
 import StatusPageAnnouncement from "../../../Models/DatabaseModels/StatusPageAnnouncement";
+import StatusPageResource from "../../../Models/DatabaseModels/StatusPageResource";
 import StatusPageAPI from "../../../Server/API/StatusPageAPI";
 import MonitorGroupService from "../../../Server/Services/MonitorGroupService";
 import ScheduledMaintenancePublicNoteService from "../../../Server/Services/ScheduledMaintenancePublicNoteService";
@@ -20,6 +21,7 @@ import FileOwnership from "../../../Server/Utils/File/FileOwnership";
 import Response from "../../../Server/Utils/Response";
 import NotFoundException from "../../../Types/Exception/NotFoundException";
 import { JSONArray, JSONObject } from "../../../Types/JSON";
+import JSONFunctions from "../../../Types/JSONFunctions";
 import ObjectID from "../../../Types/ObjectID";
 import { mockRouter } from "./Helpers";
 import { makeProgressStates } from "../TestingUtils/ScheduledMaintenanceProgressWorld";
@@ -416,6 +418,54 @@ describe("a status page answers by id only what it shows", () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+
+  it.each([EVENTS_ROUTE, ANNOUNCEMENTS_ROUTE])(
+    "%s returns only listed groups, with empty groups and repeated members intact",
+    async (route: string) => {
+      const fixtures: Fixtures = mockServices();
+      const direct: ObjectID = ObjectID.generate();
+      const grouped: ObjectID = ObjectID.generate();
+      const group: ObjectID = ObjectID.generate();
+      const empty: ObjectID = ObjectID.generate();
+      const resources: Array<StatusPageResource> = [
+        Object.assign(new StatusPageResource(), { monitorId: direct }),
+        Object.assign(new StatusPageResource(), { monitorGroupId: group }),
+        Object.assign(new StatusPageResource(), { monitorGroupId: empty }),
+        Object.assign(new StatusPageResource(), { monitorGroupId: group }),
+      ];
+
+      jest
+        .spyOn(StatusPageService, "getStatusPageResources")
+        .mockResolvedValue(resources);
+      jest
+        .spyOn(StatusPageResourceService, "findBy")
+        .mockResolvedValue(resources);
+      jest
+        .spyOn(MonitorGroupService, "getMonitorIdsInMonitorGroups")
+        .mockResolvedValue({
+          [group.toString()]: [grouped, direct, grouped],
+          [ObjectID.generate().toString()]: [ObjectID.generate()],
+        });
+
+      const { sent, next } = await invoke({
+        route: route,
+        params: { statusPageIdOrDomain: fixtures.statusPageId },
+      });
+
+      expect(next).not.toHaveBeenCalled();
+      expect(
+        MonitorGroupService.getMonitorIdsInMonitorGroups,
+      ).toHaveBeenCalledTimes(1);
+      expect(sent!["monitorsInGroup"]).toEqual(
+        JSONFunctions.serialize({
+          [group.toString()]: [grouped, direct, grouped],
+          [empty.toString()]: [],
+        }),
+      );
+      expect(sent!["statusPageResources"]).toHaveLength(resources.length);
+      expect(sent).not.toHaveProperty("monitorsOnStatusPage");
+    },
+  );
 
   describe("scheduled maintenance events", () => {
     it("an event shown on status pages is answered by its id", async () => {

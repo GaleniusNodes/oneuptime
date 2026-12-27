@@ -1310,6 +1310,12 @@ function countValue(count: VMwareSummedCount | null): number | null {
   return count === null ? null : count.value;
 }
 
+function diskCapacityOf(entry: VMwareResourceBufferEntry): number | null {
+  return entry.diskUsedBytes !== null && entry.diskAvailableBytes !== null
+    ? entry.diskUsedBytes + entry.diskAvailableBytes
+    : null;
+}
+
 /*
  * Project one folded entry onto the VMwareResource latest-metric mirror
  * columns, applying the derivations the §3 table specifies:
@@ -1324,10 +1330,7 @@ export function deriveVMwareResourceLatestMetric(
   entry: VMwareResourceBufferEntry,
 ): VMwareResourceLatestMetricSnapshot {
   const diskBytes: number | null = entry.diskUsedBytes;
-  const maxDiskBytes: number | null =
-    entry.diskUsedBytes !== null && entry.diskAvailableBytes !== null
-      ? entry.diskUsedBytes + entry.diskAvailableBytes
-      : null;
+  const maxDiskBytes: number | null = diskCapacityOf(entry);
 
   let diskPercent: number | null = entry.latestDiskPercent;
   if (
@@ -1407,73 +1410,84 @@ export function deriveVMwareVCenterSnapshotExtras(
 ): VMwareVCenterSnapshotExtras {
   const extras: VMwareVCenterSnapshotExtras = {};
 
-  const ofKind: (kind: string) => Array<VMwareResourceBufferEntry> = (
-    kind: string,
-  ) => {
-    return entries.filter((e: VMwareResourceBufferEntry) => {
-      return e.kind === kind;
-    });
-  };
+  if (!snap) {
+    return extras;
+  }
 
-  if (snap?.sawDatacenter) {
-    extras.datacenterCount = ofKind(VMwareResourceKind.Datacenter).length;
-  }
-  if (snap?.sawCluster) {
-    extras.clusterCount = ofKind(VMwareResourceKind.Cluster).length;
-  }
-  if (snap?.sawHost) {
-    extras.hostCount = ofKind(VMwareResourceKind.Host).length;
-  }
-  if (snap?.sawVirtualMachine) {
-    const vms: Array<VMwareResourceBufferEntry> = ofKind(
-      VMwareResourceKind.VirtualMachine,
-    ).filter((e: VMwareResourceBufferEntry) => {
-      return e.isTemplate !== true;
-    });
-    extras.vmCount = vms.length;
-    extras.poweredOnVmCount = vms.filter((e: VMwareResourceBufferEntry) => {
-      return computeVMwareIsPoweredOn(e) === true;
-    }).length;
-  }
-  if (snap?.sawDatastore) {
-    const datastores: Array<VMwareResourceBufferEntry> = ofKind(
-      VMwareResourceKind.Datastore,
-    );
-    extras.datastoreCount = datastores.length;
+  let datacenters: number = 0;
+  let clusters: number = 0;
+  let hosts: number = 0;
+  let vms: number = 0;
+  let poweredOnVms: number = 0;
+  let datastores: number = 0;
+  let capacity: number | null = null;
+  let used: number | null = null;
+  let resourcePools: number = 0;
 
-    const withCapacity: Array<VMwareResourceLatestMetricSnapshot> = datastores
-      .map((e: VMwareResourceBufferEntry) => {
-        return deriveVMwareResourceLatestMetric(e);
-      })
-      .filter((m: VMwareResourceLatestMetricSnapshot) => {
-        return m.maxDiskBytes !== null;
-      });
-    if (withCapacity.length > 0) {
-      extras.datastoreCapacityBytes = withCapacity.reduce(
-        (sum: number, m: VMwareResourceLatestMetricSnapshot) => {
-          return sum + (m.maxDiskBytes as number);
-        },
-        0,
-      );
-    }
-    const withUsed: Array<VMwareResourceLatestMetricSnapshot> = datastores
-      .map((e: VMwareResourceBufferEntry) => {
-        return deriveVMwareResourceLatestMetric(e);
-      })
-      .filter((m: VMwareResourceLatestMetricSnapshot) => {
-        return m.diskBytes !== null;
-      });
-    if (withUsed.length > 0) {
-      extras.datastoreUsedBytes = withUsed.reduce(
-        (sum: number, m: VMwareResourceLatestMetricSnapshot) => {
-          return sum + (m.diskBytes as number);
-        },
-        0,
-      );
+  /*
+   * Count each row once. A used-only datastore contributes to usage but
+   * says nothing about capacity, and a reported zero is still a reading.
+   */
+  for (const entry of entries) {
+    switch (entry.kind) {
+      case VMwareResourceKind.Datacenter:
+        datacenters++;
+        break;
+      case VMwareResourceKind.Cluster:
+        clusters++;
+        break;
+      case VMwareResourceKind.Host:
+        hosts++;
+        break;
+      case VMwareResourceKind.VirtualMachine:
+        if (entry.isTemplate !== true) {
+          vms++;
+          if (computeVMwareIsPoweredOn(entry) === true) {
+            poweredOnVms++;
+          }
+        }
+        break;
+      case VMwareResourceKind.Datastore: {
+        datastores++;
+        const bytes: number | null = diskCapacityOf(entry);
+        if (bytes !== null) {
+          capacity = (capacity ?? 0) + bytes;
+        }
+        if (entry.diskUsedBytes !== null) {
+          used = (used ?? 0) + entry.diskUsedBytes;
+        }
+        break;
+      }
+      case VMwareResourceKind.ResourcePool:
+        resourcePools++;
+        break;
     }
   }
-  if (snap?.sawResourcePool) {
-    extras.resourcePoolCount = ofKind(VMwareResourceKind.ResourcePool).length;
+
+  if (snap.sawDatacenter) {
+    extras.datacenterCount = datacenters;
+  }
+  if (snap.sawCluster) {
+    extras.clusterCount = clusters;
+  }
+  if (snap.sawHost) {
+    extras.hostCount = hosts;
+  }
+  if (snap.sawVirtualMachine) {
+    extras.vmCount = vms;
+    extras.poweredOnVmCount = poweredOnVms;
+  }
+  if (snap.sawDatastore) {
+    extras.datastoreCount = datastores;
+    if (capacity !== null) {
+      extras.datastoreCapacityBytes = capacity;
+    }
+    if (used !== null) {
+      extras.datastoreUsedBytes = used;
+    }
+  }
+  if (snap.sawResourcePool) {
+    extras.resourcePoolCount = resourcePools;
   }
 
   return extras;

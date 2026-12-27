@@ -12,8 +12,9 @@ import {
 import {
   CorrectionSchedule,
   CorrectionWindow,
-  collapseByIdentity,
+  PreparedCorrection,
   correctionFingerprint,
+  prepareCorrection,
 } from "./EngineCorrections";
 import Logger from "./Logger";
 import { PrometheusClient } from "./PrometheusClient";
@@ -313,14 +314,14 @@ export class Poller {
       return true;
     }
 
-    const rows: Array<KubernetesCostAllocationIngestRow> = collapseByIdentity(
+    const prepared: PreparedCorrection = prepareCorrection(
       reading.allocations.map(
         (allocation: EngineAllocation): KubernetesCostAllocationIngestRow => {
           return mapAllocationToRow({ allocation, windowStart, windowEnd });
         },
       ),
     );
-    const fingerprint: string = correctionFingerprint(rows);
+    const { rows, fingerprint } = prepared;
 
     if (fingerprint === window.fingerprint) {
       this.corrections.read(window, fingerprint);
@@ -330,6 +331,7 @@ export class Poller {
     try {
       await this.shipper.ship(rows, this.describeEngine(), {
         correction: true,
+        prepared,
       });
     } catch (err: unknown) {
       this.lastCorrectionErr = err instanceof Error ? err.message : String(err);

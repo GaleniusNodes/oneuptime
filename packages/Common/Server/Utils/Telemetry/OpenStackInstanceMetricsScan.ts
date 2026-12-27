@@ -981,8 +981,19 @@ export function applyOpenStackInstanceMetricSamples(data: {
     }
   }
 
+  /*
+   * The last instance in first-touch order wins a tie, even when two
+   * nanosecond timestamps agree only to the millisecond.
+   */
+  const latestByExporter: Map<string, TouchedInstance> = new Map();
   // What takes several series to work out, once each has had its say.
   for (const entry of touched.values()) {
+    if (
+      entry.latestMs >= (latestByExporter.get(entry.stateKey)?.latestMs ?? 0)
+    ) {
+      latestByExporter.set(entry.stateKey, entry);
+    }
+
     const emit: EmitSeries = (name: SeriesName, value: number): void => {
       if (entry.isKept) {
         output.add({
@@ -1013,7 +1024,7 @@ export function applyOpenStackInstanceMetricSamples(data: {
     output,
     states: data.states,
     hypervisorByExporter,
-    touched,
+    latestByExporter,
   });
 
   pruneStates(data.states, samples);
@@ -1033,7 +1044,7 @@ function writeHypervisorTotals(data: {
   output: OutputSeries;
   states: Map<string, OpenStackInstanceMetricsHostState>;
   hypervisorByExporter: Map<string, Map<string, HypervisorSeen>>;
-  touched: Map<string, TouchedInstance>;
+  latestByExporter: ReadonlyMap<string, TouchedInstance>;
 }): void {
   for (const [stateKey, named] of data.hypervisorByExporter) {
     const state: OpenStackInstanceMetricsHostState | undefined =
@@ -1044,14 +1055,10 @@ function writeHypervisorTotals(data: {
     }
     const source: OpenStackInstanceMetricSource =
       sourceText as OpenStackInstanceMetricSource;
-    let latestMs: number = 0;
-    let latestTime: JSONValue = null;
-    for (const entry of data.touched.values()) {
-      if (entry.stateKey === stateKey && entry.latestMs >= latestMs) {
-        latestMs = entry.latestMs;
-        latestTime = entry.latestTimeUnixNano;
-      }
-    }
+    const latest: TouchedInstance | undefined =
+      data.latestByExporter.get(stateKey);
+    const latestMs: number = latest?.latestMs ?? 0;
+    const latestTime: JSONValue = latest ? latest.latestTimeUnixNano : null;
 
     // On a compute node they all say one name. Mid-migration, the most of them win.
     let hypervisorName: string | null = null;
@@ -1516,25 +1523,31 @@ function pruneStates(
     if (!state) {
       continue;
     }
+    const expired: Set<string> = new Set();
     for (const [instanceId, instance] of Object.entries(state.i)) {
-      const times: Array<number> = Object.values(instance.s).map(
-        (series: CounterState): number => {
-          return series[2];
-        },
-      );
-      if (instance.u) {
-        times.push(instance.u[0]);
+      let lastSeen: number | undefined = instance.u?.[0];
+      for (const series of Object.values(instance.s)) {
+        lastSeen =
+          lastSeen === undefined ? series[2] : Math.max(lastSeen, series[2]);
       }
       // Nothing but its vCPUs or its project known yet: it has only just appeared.
-      if (times.length === 0) {
-        continue;
-      }
-      if (newestMs - Math.max(...times) > OPENSTACK_CEILOMETER_LONGEST_GAP_MS) {
+      if (
+        lastSeen !== undefined &&
+        newestMs - lastSeen > OPENSTACK_CEILOMETER_LONGEST_GAP_MS
+      ) {
         delete state.i[instanceId];
-        for (const [domain, id] of Object.entries(state.d)) {
-          if (id === instanceId) {
-            delete state.d[domain];
-          }
+        expired.add(instanceId);
+      }
+    }
+
+    /*
+     * One instance can have several domain names. Only remove names for
+     * instances we just expired on this exporter, in one pass over its map.
+     */
+    if (expired.size > 0) {
+      for (const [domain, id] of Object.entries(state.d)) {
+        if (expired.has(id)) {
+          delete state.d[domain];
         }
       }
     }

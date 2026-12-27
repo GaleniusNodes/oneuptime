@@ -17,6 +17,7 @@ import {
   jest,
   test,
 } from "@jest/globals";
+import { SpyInstance } from "jest-mock";
 
 /*
  * TIME WITH A MONITOR'S MONITORING OFF IS NO TIME FOR UPTIME (issue #6480).
@@ -156,6 +157,68 @@ describe("UptimeUtil leaves out the time a monitor's monitoring was off", () => 
 
   afterAll(() => {
     jest.useRealTimers();
+  });
+
+  test("interleaved open rows end at their own next change and ties keep the first monitor seen", () => {
+    const rows: Array<MonitorStatusTimeline> = [
+      row({ monitorId: MONITOR_B, status: OPERATIONAL, from: 4 }),
+      row({ status: OPERATIONAL, from: 12 }),
+      row({ status: OPERATIONAL, from: 10 }),
+      row({ status: OFFLINE, from: 5 }),
+      row({ status: OPERATIONAL, from: 8, off: true }),
+      row({
+        monitorId: new ObjectID(MONITOR_B.toString()),
+        status: OFFLINE,
+        from: 10,
+      }),
+      row({ monitorId: MONITOR_B, status: OFFLINE, from: 8, off: true }),
+    ];
+    const original: Array<MonitorStatusTimeline> = [...rows];
+
+    expect(spansOf(UptimeUtil.getMonitorEvents(rows, LAST_30_DAYS))).toEqual([
+      ["Operational", 12, 10],
+      ["Offline", 10, 8],
+      ["Operational", 10, 8],
+      ["Offline", 5, 0],
+      ["Operational", 4, 0],
+    ]);
+    expect(
+      UptimeUtil.getMonitoringOffSpans(rows).map((span: MonitoringOffSpan) => {
+        return [span.monitorId, span.startDate, span.endDate];
+      }),
+    ).toEqual([
+      [MONITOR_B, daysAgo(8), daysAgo(4)],
+      [MONITOR_A, daysAgo(8), daysAgo(5)],
+    ]);
+    expect(totals(rows, LAST_30_DAYS)).toEqual({
+      downtimeDays: 7,
+      periodDays: 9,
+    });
+    expect(rows).toEqual(original);
+  });
+
+  test("a large group does not re-sort the timeline for each monitor", () => {
+    const rows: Array<MonitorStatusTimeline> = [];
+    for (let i: number = 0; i < 100; i++) {
+      const monitorId: ObjectID = new ObjectID(String(i));
+      rows.push(
+        row({ monitorId, status: OFFLINE, from: 1, off: true }),
+        row({ monitorId, status: OPERATIONAL, from: 3 }),
+      );
+    }
+
+    const compare: SpyInstance<
+      typeof UptimeUtil.compareTimelinesChronologically
+    > = jest.spyOn(UptimeUtil, "compareTimelinesChronologically");
+    try {
+      expect(totals(rows, LAST_30_DAYS)).toEqual({
+        downtimeDays: 0,
+        periodDays: 2,
+      });
+      expect(compare.mock.calls.length).toBeLessThan(30 * rows.length);
+    } finally {
+      compare.mockRestore();
+    }
   });
 
   /*

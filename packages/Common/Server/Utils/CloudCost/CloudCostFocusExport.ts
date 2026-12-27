@@ -73,26 +73,22 @@ export class CloudCostFocusExport {
     props: DatabaseCommonInteractionProps;
   }): Promise<Map<string, FocusAccount>> {
     const accounts: Array<CloudAccount> = await readCloudCostAccounts(data);
-    const connectionIds: Array<ObjectID> = [];
+    const connectionIds: Map<string, ObjectID> = new Map();
 
     for (const account of accounts) {
-      if (
-        account.cloudConnectionId &&
-        !connectionIds.some((id: ObjectID): boolean => {
-          return id.toString() === account.cloudConnectionId!.toString();
-        })
-      ) {
-        connectionIds.push(account.cloudConnectionId);
+      const connectionId: ObjectID | undefined = account.cloudConnectionId;
+      if (connectionId && !connectionIds.has(connectionId.toString())) {
+        connectionIds.set(connectionId.toString(), connectionId);
       }
     }
 
     // Only the IDs a connection's settings name are read out of them.
     const connections: Array<CloudConnection> =
-      connectionIds.length > 0
+      connectionIds.size > 0
         ? await CloudConnectionService.findBy({
             query: {
               projectId: data.projectId,
-              _id: new Includes(connectionIds),
+              _id: new Includes(Array.from(connectionIds.values())),
             },
             select: { _id: true, name: true, provider: true, config: true },
             skip: 0,

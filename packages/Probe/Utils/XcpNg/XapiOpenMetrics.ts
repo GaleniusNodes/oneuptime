@@ -1524,15 +1524,28 @@ function computeVmPowerConsumption(
 }
 
 function sortLikeThePlugin(metrics: Array<FormattedMetric>): void {
-  metrics.sort((left: FormattedMetric, right: FormattedMetric): number => {
-    if (left.name !== right.name) {
-      return left.name.localeCompare(right.name);
+  /*
+   * Large RRD families compare the same labels many times. Keep the
+   * plugin's exact JSON key (including label order) only for this sort.
+   */
+  type Entry = { metric: FormattedMetric; labels: string };
+  const entries: Array<Entry> = metrics.map(
+    (metric: FormattedMetric): Entry => {
+      return { metric, labels: JSON.stringify(metric.labels) };
+    },
+  );
+
+  entries.sort((left: Entry, right: Entry): number => {
+    if (left.metric.name !== right.metric.name) {
+      return left.metric.name.localeCompare(right.metric.name);
     }
 
-    return JSON.stringify(left.labels).localeCompare(
-      JSON.stringify(right.labels),
-    );
+    return left.labels.localeCompare(right.labels);
   });
+
+  for (let index: number = 0; index < entries.length; index++) {
+    metrics[index] = entries[index]!.metric;
+  }
 }
 
 /*

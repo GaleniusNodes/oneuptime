@@ -74,6 +74,60 @@ function attributeOf(resource: JSONObject, key: string): unknown {
 }
 
 describe("XCP-ng probe: what it sends is what the XCP-ng Agent sends", () => {
+  it("orders datapoints by escaped labels, preserving ties and input order within each sample", () => {
+    const values: Array<string> = [
+      "z",
+      "a",
+      "a",
+      "a!",
+      'a"',
+      "a\\",
+      "a\n",
+      "π",
+    ];
+    const samples: Array<OpenMetricsSample> = values.map(
+      (value: string, index: number): OpenMetricsSample => {
+        return {
+          name: "xcp_test",
+          family: "xcp_test",
+          type: "gauge",
+          help: "",
+          labels: [
+            ["pool_id", POOL_PRODUCTION],
+            ["zone", "A"],
+            ["empty", ""],
+            ["name", value],
+          ],
+          value: index,
+          timestampSeconds: 100,
+        };
+      },
+    );
+    const before: string = JSON.stringify(samples);
+    const built: XcpNgOtlpBuildResult = XcpNgOtlpBuilder.build({
+      samples,
+      scrapeTimeMs: 100000,
+      target: { host: RECORDED_XO_HOST, port: 443 },
+      scopeVersion: SCOPE.version,
+    });
+    const metric: JSONObject = metricsOf(
+      built.resourceMetrics[0] as JSONObject,
+    )[0]!;
+    const points: Array<JSONObject> = (metric["gauge"] as JSONObject)[
+      "dataPoints"
+    ] as Array<JSONObject>;
+    expect(
+      points.map((point: JSONObject) => {
+        return point["asDouble"];
+      }),
+    ).toEqual([3, 1, 2, 4, 5, 6, 0, 7]);
+    expect(points[0]?.["attributes"]).toEqual([
+      { key: "name", value: { stringValue: "a!" } },
+      { key: "zone", value: { stringValue: "A" } },
+    ]);
+    expect(JSON.stringify(samples)).toBe(before);
+  });
+
   for (const scrape of [1, 2] as const) {
     it(`scrape ${scrape}: equal to the agent's recorded export, but for what only the agent stamps`, () => {
       const built: XcpNgOtlpBuildResult = buildFromScrape(scrape);

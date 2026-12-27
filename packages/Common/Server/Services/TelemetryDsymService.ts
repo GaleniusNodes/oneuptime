@@ -188,24 +188,24 @@ export class Service extends ProjectReferencesService<Model> {
       AppleSymbolTable
     >();
 
-    const debugIds: Array<string> = [];
+    const debugIds: Set<string> = new Set();
 
     for (const value of data.debugIds) {
       const debugId: string | null = normalizeAppleDebugId(value);
 
-      if (debugId && !debugIds.includes(debugId)) {
-        debugIds.push(debugId);
+      if (debugId) {
+        debugIds.add(debugId);
       }
     }
 
-    if (debugIds.length === 0) {
+    if (debugIds.size === 0) {
       return tables;
     }
 
     const rows: Array<Model> = await this.findBy({
       query: {
         projectId: data.projectId,
-        debugId: QueryHelper.any(debugIds),
+        debugId: QueryHelper.any(Array.from(debugIds)),
       },
       select: {
         _id: true,
@@ -217,7 +217,7 @@ export class Service extends ProjectReferencesService<Model> {
       sort: {
         createdAt: SortOrder.Descending,
       },
-      limit: debugIds.length * 2,
+      limit: debugIds.size * 2,
       skip: 0,
       props: {
         isRoot: true,

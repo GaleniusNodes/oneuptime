@@ -1797,42 +1797,48 @@ export class Service extends ProjectReferencesService<Model> {
       },
     );
 
-    const statusPageIds: Array<string> = [];
+    const statusPageIds: Set<string> = new Set();
 
     for (const subscriber of subscribers) {
       const statusPageId: string | undefined =
         subscriber.statusPageId?.toString();
 
-      if (statusPageId && !statusPageIds.includes(statusPageId)) {
-        statusPageIds.push(statusPageId);
+      if (statusPageId) {
+        statusPageIds.add(statusPageId);
       }
     }
 
-    if (statusPageIds.length === 0) {
+    if (statusPageIds.size === 0) {
       return;
     }
 
     const statusPages: Array<StatusPage> = await StatusPageService.findBy({
       query: {
-        _id: QueryHelper.any(statusPageIds),
+        _id: QueryHelper.any(Array.from(statusPageIds)),
       },
       select: {
         _id: true,
         limitSubscribersToPrivateUsers: true,
         allowedSubscriberEmailDomains: true,
       },
-      limit: statusPageIds.length,
+      limit: statusPageIds.size,
       skip: 0,
       props: {
         isRoot: true,
       },
     });
 
+    const pagesById: Map<string | undefined, StatusPage> = new Map();
+    for (const page of statusPages) {
+      const id: string | undefined = page._id?.toString();
+      if (!pagesById.has(id)) {
+        pagesById.set(id, page);
+      }
+    }
+
     for (const subscriber of subscribers) {
-      const statusPage: StatusPage | undefined = statusPages.find(
-        (page: StatusPage): boolean => {
-          return page._id?.toString() === subscriber.statusPageId?.toString();
-        },
+      const statusPage: StatusPage | undefined = pagesById.get(
+        subscriber.statusPageId?.toString(),
       );
 
       if (!statusPage) {
@@ -2245,10 +2251,11 @@ export class Service extends ProjectReferencesService<Model> {
     );
 
     if (carryForward.isUnsubscribed === true) {
+      const updatedIdSet: Set<string> = new Set(updatedIds);
       const cancelledIds: Array<string> =
         carryForward.subscriberIdsBeingUnsubscribed.filter(
           (id: string): boolean => {
-            return updatedIds.includes(id);
+            return updatedIdSet.has(id);
           },
         );
 
@@ -4238,20 +4245,21 @@ export class Service extends ProjectReferencesService<Model> {
   }): Promise<Dictionary<IncidentSubscriberAudienceCounts>> {
     const counts: Dictionary<IncidentSubscriberAudienceCounts> = {};
 
-    const statusPageIds: Array<string> = [];
+    const uniqueIds: Set<string> = new Set();
 
     for (const statusPageId of data.statusPageIds) {
       const id: string = statusPageId.toString().trim().toLowerCase();
 
-      if (id && !statusPageIds.includes(id)) {
-        statusPageIds.push(id);
+      if (id) {
+        uniqueIds.add(id);
       }
     }
 
-    if (statusPageIds.length === 0) {
+    if (uniqueIds.size === 0) {
       return counts;
     }
 
+    const statusPageIds: Array<string> = Array.from(uniqueIds);
     const community: string | null = getCommunitySubscriberPoliciesParameter();
 
     const rows: Array<{
@@ -4683,17 +4691,17 @@ export class Service extends ProjectReferencesService<Model> {
         } as LogAttributes);
         shouldSendNotificationForResource = false;
       } else {
+        const selected: Set<string> = new Set(subscriberResourceIds);
         for (const resource of data.statusPageResources) {
           logger.debug(`Checking resource: ${resource.id}`, {
             statusPageId: data.statusPage?.id?.toString(),
           } as LogAttributes);
-          if (
-            subscriberResourceIds.includes(resource.id?.toString() as string)
-          ) {
+          if (selected.has(resource.id?.toString() as string)) {
             logger.debug("Resource ID matches subscriber's resource ID.", {
               statusPageId: data.statusPage?.id?.toString(),
             } as LogAttributes);
             shouldSendNotificationForResource = true;
+            break;
           }
         }
       }

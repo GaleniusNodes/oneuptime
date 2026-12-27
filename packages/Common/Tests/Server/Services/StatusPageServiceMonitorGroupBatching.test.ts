@@ -176,6 +176,58 @@ describe("StatusPageService monitor-group batching", () => {
       );
     });
 
+    test("keeps repeated direct listings and group rows but appends each new monitor once", async () => {
+      const direct: ObjectID = ObjectID.generate();
+      const shared: ObjectID = ObjectID.generate();
+      const last: ObjectID = ObjectID.generate();
+      const firstGroup: ObjectID = ObjectID.generate();
+      const secondGroup: ObjectID = ObjectID.generate();
+      const emptyGroup: ObjectID = ObjectID.generate();
+      const firstMembers: Array<ObjectID> = [
+        shared,
+        new ObjectID(direct),
+        new ObjectID(shared),
+      ];
+      const secondMembers: Array<ObjectID> = [new ObjectID(shared), last];
+
+      jest
+        .spyOn(MonitorGroupService, "getMonitorIdsInMonitorGroups")
+        .mockResolvedValue({
+          [firstGroup.toString()]: firstMembers,
+          [secondGroup.toString()]: secondMembers,
+        });
+
+      const {
+        monitorsOnStatusPage,
+        monitorsInGroup,
+      }: {
+        monitorsOnStatusPage: Array<ObjectID>;
+        monitorsInGroup: Dictionary<Array<ObjectID>>;
+      } = await StatusPageService.getMonitorIdsOnStatusPage({
+        statusPageId: ObjectID.generate(),
+        statusPageResources: [
+          makeStatusPageResource({ monitorGroupId: firstGroup }),
+          makeStatusPageResource({ monitorId: direct }),
+          makeStatusPageResource({
+            monitorGroupId: new ObjectID(firstGroup),
+          }),
+          makeStatusPageResource({ monitorGroupId: emptyGroup }),
+          makeStatusPageResource({ monitorId: new ObjectID(direct) }),
+          makeStatusPageResource({ monitorGroupId: secondGroup }),
+        ],
+      });
+
+      expect(toStrings(monitorsOnStatusPage)).toEqual(
+        toStrings([direct, direct, shared, last]),
+      );
+      expect(monitorsOnStatusPage[2]).toBe(shared);
+      expect(monitorsInGroup).toEqual({
+        [firstGroup.toString()]: firstMembers,
+        [emptyGroup.toString()]: [],
+        [secondGroup.toString()]: secondMembers,
+      });
+    });
+
     test("without supplied resources it fetches them once itself", async () => {
       const statusPageId: ObjectID = ObjectID.generate();
       const directMonitor: ObjectID = ObjectID.generate();

@@ -7,6 +7,7 @@ import {
   getPrometheusMetricType,
   getPrometheusUnitSuffixes,
   isPrometheusMetricName,
+  promQLNamesOfStoredMetric,
   prometheusSeriesNamesOf,
   resolvePromQLMetricName,
   toPrometheusFamilyName,
@@ -300,6 +301,51 @@ describe("finding a stored metric by its name with the unit", () => {
         ),
       ).toContain(`http.server.request.duration:${suffix}`);
     }
+  });
+
+  test("finds every alias when name words move, repeat or have unusual separators", () => {
+    const catalog: Array<PromQLStoredMetric> = [
+      { name: "total.http.total.bytes", unit: "By", isMonotonic: true },
+      { name: "ratio.cpu.ratio", unit: "1" },
+      { name: "9:rpc..Time-lag", unit: "ms" },
+      { name: "queue__size", unit: "{item}/s" },
+      { name: ".é.", unit: "s" },
+    ];
+
+    for (const metric of catalog) {
+      for (const { name, kind } of promQLNamesOfStoredMetric(metric)) {
+        const seriesName: string = name.toUpperCase();
+        expect(resolvePromQLMetricName(seriesName, catalog)).toContainEqual({
+          storedName: metric.name,
+          kind,
+          seriesName,
+        });
+      }
+    }
+  });
+
+  test("keeps literal requests first, then matching aliases in catalog order", () => {
+    const requests: Array<PromQLMetricRequest> = resolvePromQLMetricName(
+      "rpc_time_seconds_sum",
+      [
+        { name: "rpc.time", unit: "s" },
+        { name: "time.rpc", unit: "s" },
+        "rpc.time.seconds",
+        { name: "rpc-time", unit: "s" },
+        "rpc.time.seconds",
+      ],
+    );
+    expect(
+      requests.map((request: PromQLMetricRequest): string => {
+        return `${request.storedName}:${request.kind}`;
+      }),
+    ).toEqual([
+      "rpc_time_seconds_sum:value",
+      "rpc_time_seconds:sum",
+      "rpc.time:sum",
+      "rpc.time.seconds:sum",
+      "rpc-time:sum",
+    ]);
   });
 
   test("only the unit the catalog has: seconds is no millisecond metric", () => {

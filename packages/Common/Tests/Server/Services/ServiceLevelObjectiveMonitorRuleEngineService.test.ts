@@ -639,6 +639,35 @@ describe("ServiceLevelObjectiveMonitorRuleEngineService.syncMonitorsForSlo", () 
     ).toEqual({ projectId: PROJECT_ID });
   });
 
+  it("keeps manual order while dropping stale and still-attached rule IDs", async () => {
+    const stale: ObjectID = new ObjectID(
+      "ad124c09-9742-411b-9eb3-17a780b20602",
+    );
+    spies.sloFindOneById.mockResolvedValue(
+      fakeSlo({
+        monitors: [MONITOR_C_ID, MONITOR_B_ID, MONITOR_A_ID],
+        autoAddedMonitors: [stale, MONITOR_B_ID],
+      }),
+    );
+    spies.ruleFindBy.mockResolvedValue([]);
+
+    const result: SloMonitorSyncResult = await syncSlo();
+
+    const written: { data: { monitors: Array<Monitor> } } = spies
+      .sloUpdateOneById.mock.calls[0]![0] as {
+      data: { monitors: Array<Monitor> };
+    };
+    expect(
+      written.data.monitors.map((monitor: Monitor): string => {
+        return monitor.id!.toString();
+      }),
+    ).toEqual([MONITOR_C_ID.toString(), MONITOR_A_ID.toString()]);
+    expect(result.monitorIdsRemoved).toEqual([
+      stale.toString(),
+      MONITOR_B_ID.toString(),
+    ]);
+  });
+
   it("gives back every rule-attached monitor once no enabled rule is left, and keeps the manual ones", async () => {
     spies.sloFindOneById.mockResolvedValue(
       fakeSlo({

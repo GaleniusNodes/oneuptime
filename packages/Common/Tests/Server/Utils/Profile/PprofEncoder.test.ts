@@ -256,6 +256,56 @@ describe("PprofEncoder.encodeAndCompress", () => {
     expect(decoded.stringTable[label.str]).toBe("worker-1");
   });
 
+  test("reuses locations across stacks, keeping recursive frames, aliases and per-sample labels", async () => {
+    const frame: string = "read@file:///src/io.ts:12";
+    const decoded: DecodedProfile = decodeProfile(
+      await PprofEncoder.encodeAndCompress({
+        ...profile,
+        samples: [
+          {
+            stacktrace: [frame, frame, "main"],
+            value: 7,
+            labels: { worker: "first" },
+          },
+          {
+            stacktrace: [
+              "read@file:///src/io.ts:13",
+              "read@file:///src/io.ts:012",
+              "main",
+            ],
+            value: 3,
+            labels: { worker: "second" },
+          },
+        ],
+      }),
+    );
+
+    expect(decoded.location).toHaveLength(3);
+    expect(decoded.function).toHaveLength(2);
+    expect(decoded.sample[0]!.locationId).toEqual([1, 1, 2]);
+    expect(decoded.sample[1]!.locationId).toEqual([3, 1, 2]);
+    expect(resolveFrame(decoded, 1)).toEqual({
+      functionName: "read",
+      fileName: "file:///src/io.ts",
+      lineNumber: 12,
+    });
+    expect(resolveFrame(decoded, 3).lineNumber).toBe(13);
+    expect(decoded.stringTable[decoded.sample[0]!.label[0]!.str]).toBe("first");
+    expect(decoded.stringTable[decoded.sample[1]!.label[0]!.str]).toBe(
+      "second",
+    );
+
+    // A second export has its own tables, in its own first-seen order.
+    const other: DecodedProfile = decodeProfile(
+      await PprofEncoder.encodeAndCompress({
+        ...profile,
+        samples: [{ stacktrace: ["main", frame], value: 2, labels: undefined }],
+      }),
+    );
+    expect(other.sample[0]!.locationId).toEqual([1, 2]);
+    expect(resolveFrame(other, 2)).toEqual(resolveFrame(decoded, 1));
+  });
+
   test("sample_type, period_type, and timing metadata match the source profile", async () => {
     const compressed: Buffer = await PprofEncoder.encodeAndCompress(profile);
     const decoded: DecodedProfile = decodeProfile(compressed);

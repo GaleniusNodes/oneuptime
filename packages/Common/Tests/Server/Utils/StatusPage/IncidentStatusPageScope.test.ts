@@ -1047,6 +1047,24 @@ describe("IncidentStatusPageScope.resolvePagesForIncidents, for an episode's inc
     expect(incidentFindBy).toHaveBeenCalledTimes(1);
   });
 
+  test("repeated incidents do not duplicate resources within a page", async () => {
+    storedScopes = [
+      {
+        id: INCIDENT_A,
+        isScopedToStatusPages: true,
+        statusPageIds: [PAGE_WEST],
+      },
+    ];
+    const resolved: ResolvedIncidentStatusPages =
+      await IncidentStatusPageScope.resolvePagesForIncidents({
+        incidents: [
+          incidentOn(INCIDENT_A, [OTHER_MONITOR]),
+          incidentOn(INCIDENT_A, [OTHER_MONITOR]),
+        ],
+      });
+    expect(resolved.statusPageToResources[PAGE_WEST]).toHaveLength(1);
+  });
+
   test("a resource two incidents share is listed once", async () => {
     storedScopes = [
       {

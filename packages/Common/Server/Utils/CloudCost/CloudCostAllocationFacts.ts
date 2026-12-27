@@ -5,6 +5,7 @@ import { ManagedCloudPlatform } from "../../../Types/Cloud/CloudPlatform";
 import {
   CLOUD_PLATFORM_ALL_BILLED_SERVICES,
   CLOUD_PLATFORM_BILLED_SERVICES,
+  CloudPlatformCostApp,
   getCloudPlatformBilledAppName,
 } from "../../../Types/Cloud/CloudPlatformCosts";
 import { CloudResourceKind } from "../../../Types/Cloud/CloudResourceKind";
@@ -122,6 +123,21 @@ export interface CloudCostPlatformResourceRow {
   region: string;
   service: string;
   resourceId: string;
+}
+
+// Keep the first environment with an id, as a lookup in the input order would.
+function environmentsById(
+  environments: Array<CloudCostEnvironmentFact>,
+): Map<string, CloudCostEnvironmentFact> {
+  const byId: Map<string, CloudCostEnvironmentFact> = new Map();
+
+  for (const environment of environments) {
+    if (!byId.has(environment.id)) {
+      byId.set(environment.id, environment);
+    }
+  }
+
+  return byId;
 }
 
 export default class CloudCostAllocationFacts {
@@ -249,52 +265,44 @@ export default class CloudCostAllocationFacts {
       region: string;
     }>,
   ): Array<CloudCostEnvironmentFact> {
-    const known: Array<{
-      id: string;
-      platform: string;
-      accountId: string;
-      region: string;
-    }> = environments.filter(
-      (environment: { id: string; platform: string }): boolean => {
-        return Boolean(environment.id && environment.platform);
-      },
-    );
+    const facts: Array<CloudCostEnvironmentFact> = [];
+    const firstByPlatform: Map<string, CloudCostEnvironmentFact> = new Map();
 
-    return known.map(
-      (environment: {
-        id: string;
-        platform: string;
-        accountId: string;
-        region: string;
-      }): CloudCostEnvironmentFact => {
-        const accountId: string = environment.accountId.trim().toLowerCase();
-        const sameKind: number = known.filter(
-          (other: { platform: string; accountId: string }): boolean => {
-            return (
-              other.platform === environment.platform &&
-              other.accountId.trim().toLowerCase() === accountId
-            );
-          },
-        ).length;
+    for (const environment of environments) {
+      if (!environment.id || !environment.platform) {
+        continue;
+      }
 
-        return {
-          id: environment.id.toLowerCase(),
-          platform: environment.platform,
-          accountId,
-          region: environment.region.trim().toLowerCase(),
-          services: (
-            CLOUD_PLATFORM_BILLED_SERVICES[
-              environment.platform as ManagedCloudPlatform
-            ] || []
-          ).map((service: string): string => {
-            return service.toLowerCase();
-          }),
-          isElasticBeanstalk:
-            environment.platform === ManagedCloudPlatform.AwsElasticBeanstalk,
-          isOnlyOfPlatformInAccount: sameKind === 1,
-        };
-      },
-    );
+      const accountId: string = environment.accountId.trim().toLowerCase();
+      const key: string = JSON.stringify([accountId, environment.platform]);
+      const first: CloudCostEnvironmentFact | undefined =
+        firstByPlatform.get(key);
+      const fact: CloudCostEnvironmentFact = {
+        id: environment.id.toLowerCase(),
+        platform: environment.platform,
+        accountId,
+        region: environment.region.trim().toLowerCase(),
+        services: (
+          CLOUD_PLATFORM_BILLED_SERVICES[
+            environment.platform as ManagedCloudPlatform
+          ] || []
+        ).map((service: string): string => {
+          return service.toLowerCase();
+        }),
+        isElasticBeanstalk:
+          environment.platform === ManagedCloudPlatform.AwsElasticBeanstalk,
+        isOnlyOfPlatformInAccount: !first,
+      };
+
+      if (first) {
+        first.isOnlyOfPlatformInAccount = false;
+      } else {
+        firstByPlatform.set(key, fact);
+      }
+      facts.push(fact);
+    }
+
+    return facts;
   }
 
   // The environment a platform's cost row is of, as CloudPlatformCosts finds it.
@@ -359,11 +367,14 @@ export default class CloudCostAllocationFacts {
       limit: LIMIT_PER_PROJECT,
     });
 
+    const byId: Map<string, CloudCostEnvironmentFact> = environmentsById(
+      data.environments,
+    );
     const needsRows: boolean = apps.some((app: CloudApp): boolean => {
       const environment: CloudCostEnvironmentFact | undefined =
-        data.environments.find((candidate: CloudCostEnvironmentFact) => {
-          return candidate.id === app.cloudResourceId?.toString().toLowerCase();
-        });
+        app.cloudResourceId
+          ? byId.get(app.cloudResourceId.toString().toLowerCase())
+          : undefined;
       return Boolean(environment && !environment.isElasticBeanstalk);
     });
     const rows: Array<CloudCostPlatformResourceRow> = needsRows
@@ -385,75 +396,83 @@ export default class CloudCostAllocationFacts {
   }
 
   public static toAppFacts(data: {
-    apps: Array<{
-      id: string;
-      environmentId: string;
-      name: string;
-      groupName?: string | undefined;
-    }>;
+    apps: Array<CloudPlatformCostApp>;
     environments: Array<CloudCostEnvironmentFact>;
     rows: Array<CloudCostPlatformResourceRow>;
   }): Array<CloudCostAppFact> {
-    return data.apps.map(
-      (app: {
-        id: string;
-        environmentId: string;
-        name: string;
-        groupName?: string | undefined;
-      }): CloudCostAppFact => {
-        const environmentId: string = app.environmentId.toLowerCase();
-        const environment: CloudCostEnvironmentFact | undefined =
-          data.environments.find((candidate: CloudCostEnvironmentFact) => {
-            return candidate.id === environmentId;
-          });
-
-        if (!environment) {
-          return { id: app.id.toLowerCase(), environmentId, resourceIds: [] };
-        }
-
-        if (environment.isElasticBeanstalk) {
-          return {
-            id: app.id.toLowerCase(),
-            environmentId,
-            resourceIds: [],
-            elasticBeanstalkName: (app.groupName || "").trim().toLowerCase(),
-          };
-        }
-
-        const platform: string = environment.platform;
-        const resourceIds: Set<string> = new Set();
-
-        for (const row of data.rows) {
-          const of: CloudCostEnvironmentFact | null =
-            CloudCostAllocationFacts.findEnvironment({
-              row,
-              environments: data.environments,
-            });
-
-          if (!of || of.id !== environmentId) {
-            continue;
-          }
-
-          const name: string | null = getCloudPlatformBilledAppName({
-            platform,
-            resourceId: row.resourceId,
-          });
-
-          if (
-            name &&
-            name.trim().toLowerCase() === app.name.trim().toLowerCase()
-          ) {
-            resourceIds.add(row.resourceId.toLowerCase());
-          }
-        }
-
-        return {
-          id: app.id.toLowerCase(),
-          environmentId,
-          resourceIds: Array.from(resourceIds),
-        };
-      },
+    const byId: Map<string, CloudCostEnvironmentFact> = environmentsById(
+      data.environments,
     );
+    const byAccount: Map<string, Array<CloudCostEnvironmentFact>> = new Map();
+
+    /*
+     * Include even environments without a named app: they can make a
+     * regionless row ambiguous, or be the first match in a region.
+     */
+    for (const environment of data.environments) {
+      const account: Array<CloudCostEnvironmentFact> =
+        byAccount.get(environment.accountId) || [];
+      account.push(environment);
+      byAccount.set(environment.accountId, account);
+    }
+
+    // Only keep resources for the requested names in each environment.
+    const resources: Map<string, Map<string, Set<string>>> = new Map();
+    for (const app of data.apps) {
+      const environment: CloudCostEnvironmentFact | undefined = byId.get(
+        app.environmentId.toLowerCase(),
+      );
+      if (environment && !environment.isElasticBeanstalk) {
+        const names: Map<string, Set<string>> = resources.get(environment.id) ||
+        new Map();
+        names.set(app.name.trim().toLowerCase(), new Set());
+        resources.set(environment.id, names);
+      }
+    }
+
+    for (const row of data.rows) {
+      const environment: CloudCostEnvironmentFact | null =
+        CloudCostAllocationFacts.findEnvironment({
+          row,
+          environments: byAccount.get(row.accountId.trim().toLowerCase()) || [],
+        });
+      if (!environment) {
+        continue;
+      }
+
+      const names: Map<string, Set<string>> | undefined = resources.get(
+        environment.id,
+      );
+      if (names) {
+        const name: string | null = getCloudPlatformBilledAppName({
+          platform: byId.get(environment.id)!.platform,
+          resourceId: row.resourceId,
+        });
+        if (name) {
+          names
+            .get(name.trim().toLowerCase())
+            ?.add(row.resourceId.toLowerCase());
+        }
+      }
+    }
+
+    return data.apps.map((app: CloudPlatformCostApp): CloudCostAppFact => {
+      const environmentId: string = app.environmentId.toLowerCase();
+      const fact: CloudCostAppFact = {
+        id: app.id.toLowerCase(),
+        environmentId,
+        resourceIds: Array.from(
+          resources.get(environmentId)?.get(app.name.trim().toLowerCase()) ||
+            [],
+        ),
+      };
+
+      if (byId.get(environmentId)?.isElasticBeanstalk) {
+        fact.elasticBeanstalkName = (app.groupName || "").trim().toLowerCase();
+      }
+
+      return fact;
+    });
   }
 
   /*

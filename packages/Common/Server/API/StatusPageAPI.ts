@@ -3522,30 +3522,34 @@ export default class StatusPageAPI extends BaseAPI<
         },
       });
 
-    // An event read by two of the reads below is listed once.
-    const addEvents: (events: Array<ScheduledMaintenance>) => void = (
-      events: Array<ScheduledMaintenance>,
-    ): void => {
-      for (const event of events) {
-        const eventId: string | undefined = event.id?.toString();
-
-        if (
-          eventId &&
-          scheduledMaintenanceEvents.some(
-            (listed: ScheduledMaintenance): boolean => {
-              return listed.id?.toString() === eventId;
-            },
-          )
-        ) {
-          continue;
-        }
-
-        scheduledMaintenanceEvents.push(event);
-      }
-    };
-
-    // If there is no scheduledMaintenanceId, then fetch all future scheduled events.
     if (!scheduledMaintenanceId) {
+      /*
+       * Keep the history rows as returned. Later reads can overlap history
+       * and each other, and the first row for an ID wins.
+       */
+      const listedEventIds: Set<string> = new Set<string>();
+      for (const event of scheduledMaintenanceEvents) {
+        const id: string | undefined = event.id?.toString();
+        if (id) {
+          listedEventIds.add(id);
+        }
+      }
+
+      const addEvents: (events: Array<ScheduledMaintenance>) => void = (
+        events: Array<ScheduledMaintenance>,
+      ): void => {
+        for (const event of events) {
+          const id: string | undefined = event.id?.toString();
+          if (id) {
+            if (listedEventIds.has(id)) {
+              continue;
+            }
+            listedEventIds.add(id);
+          }
+          scheduledMaintenanceEvents.push(event);
+        }
+      };
+
       /*
        * Every event still to come: waiting for its start, in the scheduled
        * state or a state of the project's own placed after Scheduled and
@@ -3700,48 +3704,8 @@ export default class StatusPageAPI extends BaseAPI<
         });
     }
 
-    const monitorGroupIds: Array<ObjectID> = statusPageResources
-      .map((resource: StatusPageResource) => {
-        return resource.monitorGroupId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // get monitors in the group.
-    const monitorsInGroup: Dictionary<Array<ObjectID>> = {};
-
-    // get monitor status charts.
-    const monitorsOnStatusPage: Array<ObjectID> = statusPageResources
-      .map((monitor: StatusPageResource) => {
-        return monitor.monitorId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // Batched: one query for all monitor groups instead of one per group.
-    const monitorIdsByGroupId: Dictionary<Array<ObjectID>> =
-      await MonitorGroupService.getMonitorIdsInMonitorGroups(monitorGroupIds);
-
-    for (const monitorGroupId of monitorGroupIds) {
-      // get monitors in the group.
-
-      const monitorsInGroupIds: Array<ObjectID> =
-        monitorIdsByGroupId[monitorGroupId.toString()] || [];
-
-      for (const monitorId of monitorsInGroupIds) {
-        if (
-          !monitorsOnStatusPage.find((item: ObjectID) => {
-            return item.toString() === monitorId.toString();
-          })
-        ) {
-          monitorsOnStatusPage.push(monitorId);
-        }
-      }
-
-      monitorsInGroup[monitorGroupId.toString()] = monitorsInGroupIds;
-    }
+    const monitorsInGroup: Dictionary<Array<ObjectID>> =
+      await StatusPageAPI.getListedMonitorGroups(statusPageResources);
 
     const response: JSONObject = {
       [HISTORY_IN_DAYS_RESPONSE_KEY]: historyInDays,
@@ -3769,6 +3733,32 @@ export default class StatusPageAPI extends BaseAPI<
     };
 
     return response;
+  }
+
+  /*
+   * Maintenance and announcements need the page's group membership only.
+   * Expanding a combined list of monitors here would discard it immediately.
+   */
+  private static async getListedMonitorGroups(
+    resources: Array<StatusPageResource>,
+  ): Promise<Dictionary<Array<ObjectID>>> {
+    const groupIds: Array<ObjectID> = [];
+    for (const resource of resources) {
+      if (resource.monitorGroupId) {
+        groupIds.push(resource.monitorGroupId);
+      }
+    }
+
+    const members: Dictionary<Array<ObjectID>> =
+      await MonitorGroupService.getMonitorIdsInMonitorGroups(groupIds);
+
+    const listed: Dictionary<Array<ObjectID>> = {};
+    for (const groupId of groupIds) {
+      const id: string = groupId.toString();
+      listed[id] = members[id] || [];
+    }
+
+    return listed;
   }
 
   @CaptureSpan()
@@ -3942,48 +3932,8 @@ export default class StatusPageAPI extends BaseAPI<
         }),
       );
 
-    const monitorGroupIds: Array<ObjectID> = statusPageResources
-      .map((resource: StatusPageResource) => {
-        return resource.monitorGroupId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // get monitors in the group.
-    const monitorsInGroup: Dictionary<Array<ObjectID>> = {};
-
-    // get monitor status charts.
-    const monitorsOnStatusPage: Array<ObjectID> = statusPageResources
-      .map((monitor: StatusPageResource) => {
-        return monitor.monitorId!;
-      })
-      .filter((id: ObjectID) => {
-        return Boolean(id); // remove nulls
-      });
-
-    // Batched: one query for all monitor groups instead of one per group.
-    const monitorIdsByGroupId: Dictionary<Array<ObjectID>> =
-      await MonitorGroupService.getMonitorIdsInMonitorGroups(monitorGroupIds);
-
-    for (const monitorGroupId of monitorGroupIds) {
-      // get monitors in the group.
-
-      const monitorsInGroupIds: Array<ObjectID> =
-        monitorIdsByGroupId[monitorGroupId.toString()] || [];
-
-      for (const monitorId of monitorsInGroupIds) {
-        if (
-          !monitorsOnStatusPage.find((item: ObjectID) => {
-            return item.toString() === monitorId.toString();
-          })
-        ) {
-          monitorsOnStatusPage.push(monitorId);
-        }
-      }
-
-      monitorsInGroup[monitorGroupId.toString()] = monitorsInGroupIds;
-    }
+    const monitorsInGroup: Dictionary<Array<ObjectID>> =
+      await StatusPageAPI.getListedMonitorGroups(statusPageResources);
 
     const response: JSONObject = {
       [HISTORY_IN_DAYS_RESPONSE_KEY]: historyInDays,
@@ -8196,19 +8146,33 @@ export default class StatusPageAPI extends BaseAPI<
         },
       });
 
-    const episodeIds: Array<string> = [];
+    const episodeIds: Set<string> = new Set<string>();
+    const episodesByIncident: Map<string, Set<string>> = new Map();
 
     for (const member of members) {
       const episodeId: string | undefined = member.incidentEpisodeId
         ?.toString()
         .toLowerCase();
-
-      if (episodeId && !episodeIds.includes(episodeId)) {
-        episodeIds.push(episodeId);
+      if (!episodeId) {
+        continue;
       }
+      episodeIds.add(episodeId);
+
+      const incidentId: string | undefined = member.incidentId
+        ?.toString()
+        .toLowerCase();
+      if (!incidentId) {
+        continue;
+      }
+      let linked: Set<string> | undefined = episodesByIncident.get(incidentId);
+      if (!linked) {
+        linked = new Set<string>();
+        episodesByIncident.set(incidentId, linked);
+      }
+      linked.add(episodeId);
     }
 
-    if (episodeIds.length === 0) {
+    if (episodeIds.size === 0) {
       return [];
     }
 
@@ -8216,7 +8180,7 @@ export default class StatusPageAPI extends BaseAPI<
       await IncidentEpisodeService.findBy({
         query: StatusPageVisibilityQuery.shownEpisodes({
           _id: QueryHelper.any(
-            episodeIds.map((id: string): ObjectID => {
+            Array.from(episodeIds, (id: string): ObjectID => {
               return new ObjectID(id);
             }),
           ),
@@ -8246,22 +8210,26 @@ export default class StatusPageAPI extends BaseAPI<
         },
       });
 
+    /*
+     * Only the episodes returned by the visibility query get a list.
+     * Append in the scoped read's order, regardless of membership order.
+     */
+    const incidentsByEpisode: Map<string, Array<Incident>> = new Map();
+    for (const episode of episodes) {
+      incidentsByEpisode.set(episode.id!.toString().toLowerCase(), []);
+    }
+
+    for (const incident of incidents) {
+      const incidentId: string = incident.id!.toString().toLowerCase();
+      for (const episodeId of episodesByIncident.get(incidentId) || []) {
+        incidentsByEpisode.get(episodeId)?.push(incident);
+      }
+    }
+
     return episodes.map((episode: IncidentEpisode): JSONObject => {
       const episodeId: string = episode.id!.toString().toLowerCase();
-
-      const incidentsOfEpisode: Array<Incident> = incidents.filter(
-        (incident: Incident): boolean => {
-          const incidentId: string = incident.id!.toString().toLowerCase();
-
-          return members.some((member: IncidentEpisodeMember): boolean => {
-            return (
-              member.incidentEpisodeId?.toString().toLowerCase() ===
-                episodeId &&
-              member.incidentId?.toString().toLowerCase() === incidentId
-            );
-          });
-        },
-      );
+      const incidentsOfEpisode: Array<Incident> =
+        incidentsByEpisode.get(episodeId)!;
 
       return {
         ...BaseModel.toJSON(episode, IncidentEpisode),

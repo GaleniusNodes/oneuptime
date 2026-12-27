@@ -390,6 +390,13 @@ export default class OnCallLeaveNotices {
       OnCallLeaveNotice
     >();
 
+    const ruleById: Map<string, OnCallDutyPolicyEscalationRule> = new Map();
+    for (const rule of data.ruleRows) {
+      if (rule.id && !ruleById.has(keyOf(rule.id))) {
+        ruleById.set(keyOf(rule.id), rule);
+      }
+    }
+
     for (const row of data.rows) {
       const ruleId: ObjectID | undefined = row.onCallDutyPolicyEscalationRuleId;
       const policyId: ObjectID | undefined = row.onCallDutyPolicyId;
@@ -398,10 +405,9 @@ export default class OnCallLeaveNotices {
         continue;
       }
 
-      const ruleRow: OnCallDutyPolicyEscalationRule | undefined =
-        data.ruleRows.find((each: OnCallDutyPolicyEscalationRule): boolean => {
-          return Boolean(each.id) && keyOf(each.id!) === keyOf(ruleId);
-        });
+      const ruleRow: OnCallDutyPolicyEscalationRule | undefined = ruleById.get(
+        keyOf(ruleId),
+      );
 
       if (!ruleRow) {
         continue;

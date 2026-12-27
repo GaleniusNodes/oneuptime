@@ -239,6 +239,20 @@ describe.each(
       await expect(c.findOwners(RESOURCE_ID)).resolves.toEqual([]);
     });
 
+    test("retains direct owners first when team memberships overlap", async () => {
+      stubOwners(c, {
+        directOwners: [MEMBER_OWNER],
+        teamOwners: [TEAM_ID],
+        teamUsers: [TEAM_MEMBER, MEMBER_OWNER, TEAM_MEMBER, PENDING_INVITEE],
+        members: [MEMBER_OWNER, TEAM_MEMBER],
+      });
+
+      expect(ids(await c.findOwners(RESOURCE_ID))).toEqual([
+        MEMBER_OWNER,
+        TEAM_MEMBER,
+      ]);
+    });
+
     test("keeps every owner who is still a member", async () => {
       stubOwners(c, {
         directOwners: [MEMBER_OWNER],

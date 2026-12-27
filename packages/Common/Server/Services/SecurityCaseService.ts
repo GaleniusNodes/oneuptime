@@ -226,7 +226,7 @@ export function normalizeMitreIds(
     return [];
   }
 
-  const ids: Array<string> = [];
+  const ids: Set<string> = new Set();
 
   for (const item of value) {
     if (typeof item !== "string") {
@@ -251,12 +251,12 @@ export function normalizeMitreIds(
           ? trimmed
           : undefined;
 
-    if (id && !ids.includes(id)) {
-      ids.push(id);
+    if (id) {
+      ids.add(id);
     }
   }
 
-  return ids;
+  return Array.from(ids);
 }
 
 export class Service extends ProjectReferencesService<Model> {

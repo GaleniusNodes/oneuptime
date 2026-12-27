@@ -462,6 +462,37 @@ describe("sortPromQLByLabels", () => {
     expect(order(items, ["g"], true)).toEqual([...ascending].reverse());
   });
 
+  test("ties on numeric chunks use later chunks before the original spelling", () => {
+    const expected: Array<string> = [
+      "",
+      "api2:9",
+      "api02:10",
+      "api2:10",
+      "api10:1",
+      "db0002",
+      "db10000000000000000000",
+      "db5",
+      "worker2�",
+      "worker2😀",
+    ];
+    const input: Array<{ labels: PromQLLabels }> = shuffled(
+      expected.map((host: string): { labels: PromQLLabels } => {
+        return { labels: { zone: "zone01", host } };
+      }),
+      seededRandom(12),
+    );
+
+    for (const descending of [false, true]) {
+      expect(
+        sortPromQLByLabels(input, ["zone", "host"], descending).map(
+          (item: { labels: PromQLLabels }): string => {
+            return item.labels["host"]!;
+          },
+        ),
+      ).toEqual(descending ? [...expected].reverse() : expected);
+    }
+  });
+
   test("gives the same order whatever order the items come in", () => {
     for (let seed: number = 1; seed <= 50; seed++) {
       const input: Array<{ labels: PromQLLabels }> = shuffled(

@@ -147,11 +147,9 @@ const numberOf: (value: unknown) => number = (value: unknown): number => {
  * chunk, so no container may straddle two chunks. An engine gives one row
  * each; should it give two, their costs and hours are added up.
  */
-export const collapseByIdentity: (
+function groupByIdentity(
   rows: Array<KubernetesCostAllocationIngestRow>,
-) => Array<KubernetesCostAllocationIngestRow> = (
-  rows: Array<KubernetesCostAllocationIngestRow>,
-): Array<KubernetesCostAllocationIngestRow> => {
+): Map<string, KubernetesCostAllocationIngestRow> {
   const byIdentity: Map<string, KubernetesCostAllocationIngestRow> = new Map<
     string,
     KubernetesCostAllocationIngestRow
@@ -177,8 +175,14 @@ export const collapseByIdentity: (
     }
   }
 
-  return Array.from(byIdentity.values());
-};
+  return byIdentity;
+}
+
+export function collapseByIdentity(
+  rows: Array<KubernetesCostAllocationIngestRow>,
+): Array<KubernetesCostAllocationIngestRow> {
+  return Array.from(groupByIdentity(rows).values());
+}
 
 /*
  * A cost as the fingerprint writes it: to a billionth, so the same figure
@@ -193,21 +197,18 @@ const writeCost: (value: unknown) => string = (value: unknown): string => {
  * equal for two readings that would correct nothing. Independent of the
  * rows' order.
  */
-export const correctionFingerprint: (
-  rows: Array<KubernetesCostAllocationIngestRow>,
-) => string = (rows: Array<KubernetesCostAllocationIngestRow>): string => {
-  const entries: Array<string> = collapseByIdentity(rows).map(
-    (row: KubernetesCostAllocationIngestRow): string => {
-      return [
-        identityOf(row),
-        ...CORRECTION_COST_FIELDS.map(
-          (field: keyof KubernetesCostAllocationIngestRow): string => {
-            return writeCost(row[field]);
-          },
-        ),
-      ].join("\u0000");
-    },
-  );
+function fingerprintOf(
+  byIdentity: Map<string, KubernetesCostAllocationIngestRow>,
+): string {
+  const entries: Array<string> = [];
+
+  for (const [identity, row] of byIdentity) {
+    const parts: Array<string> = [identity];
+    for (const field of CORRECTION_COST_FIELDS) {
+      parts.push(writeCost(row[field]));
+    }
+    entries.push(parts.join("\u0000"));
+  }
 
   // Plain codepoint order, as Shipment.ts sorts: the same on every machine.
   entries.sort((a: string, b: string): number => {
@@ -228,7 +229,35 @@ export const correctionFingerprint: (
   }
 
   return hash.digest("hex").slice(0, 32);
-};
+}
+
+export function correctionFingerprint(
+  rows: Array<KubernetesCostAllocationIngestRow>,
+): string {
+  return fingerprintOf(groupByIdentity(rows));
+}
+
+export interface PreparedCorrection {
+  rows: Array<KubernetesCostAllocationIngestRow>;
+  fingerprint: string;
+}
+
+/*
+ * The poller compares the costs before deciding to ship. Keep the rows and
+ * their fingerprint together so a changed reading can ship without grouping
+ * the same containers and hashing their costs again.
+ */
+export function prepareCorrection(
+  rows: Array<KubernetesCostAllocationIngestRow>,
+): PreparedCorrection {
+  const byIdentity: Map<string, KubernetesCostAllocationIngestRow> =
+    groupByIdentity(rows);
+
+  return {
+    rows: Array.from(byIdentity.values()),
+    fingerprint: fingerprintOf(byIdentity),
+  };
+}
 
 export interface CorrectionScheduleOptions {
   readAgesMs?: ReadonlyArray<number> | undefined;

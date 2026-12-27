@@ -340,14 +340,21 @@ export default class EscalationRuleReach {
         props: { isRoot: true },
       });
 
+      const firstByTeam: Map<string, OnCallDutyPolicyEscalationRuleTeam> =
+        new Map();
+      for (const teamRow of teamRows) {
+        const id: string | undefined = teamRow.teamId?.toString().toLowerCase();
+        if (id !== undefined && !firstByTeam.has(id)) {
+          firstByTeam.set(id, teamRow);
+        }
+      }
+
       for (const membership of memberships) {
+        if (!membership.teamId) {
+          continue;
+        }
         const row: OnCallDutyPolicyEscalationRuleTeam | undefined =
-          teamRows.find((teamRow: OnCallDutyPolicyEscalationRuleTeam) => {
-            return (
-              teamRow.teamId?.toString().toLowerCase() ===
-              membership.teamId?.toString().toLowerCase()
-            );
-          });
+          firstByTeam.get(membership.teamId.toString().toLowerCase());
 
         if (!membership.userId || !row?.id || !row.teamId) {
           continue;

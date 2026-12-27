@@ -147,6 +147,15 @@ describe("findLeefStart - where the message begins", () => {
     expect(findLeefStart(justIn)).toBe(MAX_LEEF_PREFIX_LENGTH);
   });
 
+  it("finds the last allowed marker after a malformed version", () => {
+    const prefix: string = "LEEF:123456| ".padEnd(MAX_LEEF_PREFIX_LENGTH);
+    const message: string = "LEEF:1.0|v|p|1|42|msg=up";
+
+    expect(findLeefStart(prefix + message)).toBe(MAX_LEEF_PREFIX_LENGTH);
+    expect(findLeefStart(prefix + " " + message)).toBe(-1);
+    expect(parseLeef(prefix + message)).toEqual(parseLeef(message));
+  });
+
   it("answers -1 for anything that is not text", () => {
     for (const value of [null, undefined, 1, {}, []]) {
       expect(findLeefStart(value)).toBe(-1);

@@ -485,31 +485,38 @@ export default class LokiPush {
       );
 
       for (const entry of stream.entries) {
-        const metadata: Map<string, string> = new Map<string, string>(
-          entry.structuredMetadata,
-        );
+        const metadata: Map<string, string> | undefined =
+          entry.structuredMetadata.length > 0
+            ? new Map(entry.structuredMetadata)
+            : undefined;
 
-        // Labels, then structured metadata; a name in both keeps the metadata's.
-        const merged: Map<string, string> = new Map<string, string>(labels);
-
-        for (const [name, value] of metadata) {
-          merged.set(name, value);
-        }
-
+        /*
+         * An override keeps the label's position, even when its value is
+         * empty. Emit fresh attributes per record without copying the map.
+         */
         const attributes: Array<OtlpKeyValue> = [];
-
-        for (const [name, value] of merged) {
+        for (const [name, value] of labels) {
           if (name) {
-            attributes.push({ key: name, value: { stringValue: value } });
+            attributes.push({
+              key: name,
+              value: { stringValue: metadata?.get(name) ?? value },
+            });
           }
         }
 
-        let severity: OtlpSeverity = OtlpJson.severityFromWord(
-          LokiPush.firstOf(metadata, LEVEL_LABELS),
-        );
-
-        if (severity === OTLP_SEVERITY_UNSPECIFIED) {
-          severity = labelLevel;
+        let severity: OtlpSeverity = labelLevel;
+        if (metadata) {
+          for (const [name, value] of metadata) {
+            if (name && !labels.has(name)) {
+              attributes.push({ key: name, value: { stringValue: value } });
+            }
+          }
+          const level: OtlpSeverity = OtlpJson.severityFromWord(
+            LokiPush.firstOf(metadata, LEVEL_LABELS),
+          );
+          if (level !== OTLP_SEVERITY_UNSPECIFIED) {
+            severity = level;
+          }
         }
 
         if (severity === OTLP_SEVERITY_UNSPECIFIED) {
@@ -525,21 +532,23 @@ export default class LokiPush {
           attributes: attributes as unknown as JSONObject[],
         };
 
-        const traceId: string = OtlpJson.hexId(
-          LokiPush.firstOf(metadata, TRACE_ID_KEYS),
-          32,
-        );
-        const spanId: string = OtlpJson.hexId(
-          LokiPush.firstOf(metadata, SPAN_ID_KEYS),
-          16,
-        );
+        if (metadata) {
+          const traceId: string = OtlpJson.hexId(
+            LokiPush.firstOf(metadata, TRACE_ID_KEYS),
+            32,
+          );
+          const spanId: string = OtlpJson.hexId(
+            LokiPush.firstOf(metadata, SPAN_ID_KEYS),
+            16,
+          );
 
-        if (traceId) {
-          logRecord["traceId"] = traceId;
-        }
+          if (traceId) {
+            logRecord["traceId"] = traceId;
+          }
 
-        if (spanId) {
-          logRecord["spanId"] = spanId;
+          if (spanId) {
+            logRecord["spanId"] = spanId;
+          }
         }
 
         resource.logRecords.push(logRecord);

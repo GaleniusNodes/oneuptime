@@ -205,19 +205,20 @@ export function buildXoPerPoolTimeFilter(
 
 // The messages among these ids that still exist: `id:|(a b c)`.
 export function buildXoIdFilter(ids: Array<string>): string | null {
-  const valid: Array<string> = [];
+  const seen: Set<string> = new Set();
 
   for (const id of ids) {
     const text: string | null = readText(id);
-    if (text && RAW_FILTER_VALUE.test(text) && !valid.includes(text)) {
-      valid.push(text);
+    if (text && RAW_FILTER_VALUE.test(text)) {
+      seen.add(text);
     }
   }
 
-  if (valid.length === 0) {
+  if (seen.size === 0) {
     return null;
   }
 
+  const valid: Array<string> = Array.from(seen);
   return valid.length === 1 ? `id:${valid[0]}` : `id:|(${valid.join(" ")})`;
 }
 
@@ -833,7 +834,7 @@ export function readXoBackupRun(json: unknown): XcpNgBackupRun | null {
 
   const vms: Array<XcpNgBackupVmResult> = [];
   const seenVms: Set<string> = new Set<string>();
-  const includedPoolIds: Array<string> = [];
+  const includedPoolIds: Set<string> = new Set();
 
   for (const task of readTasks(json["tasks"])) {
     const taskData: Record<string, unknown> = isRecord(task.data)
@@ -857,8 +858,8 @@ export function readXoBackupRun(json: unknown): XcpNgBackupRun | null {
     // A metadata backup's pool: the run is that pool's.
     if (taskData["type"] === "pool") {
       const poolId: string | null = readXoUuid(taskData["id"]);
-      if (poolId && !includedPoolIds.includes(poolId)) {
-        includedPoolIds.push(poolId);
+      if (poolId) {
+        includedPoolIds.add(poolId);
       }
     }
 
@@ -926,11 +927,15 @@ export function readXoBackupRun(json: unknown): XcpNgBackupRun | null {
   }
 
   // The VMs the run included, from its "vms" info: what it was asked to do.
-  const includedVmIds: Array<string> = [];
+  const idLimit: number = XCP_NG_MAX_BACKUP_VMS_PER_RUN * 2;
+  const includedVmIds: Set<string> = new Set();
   const infos: Array<unknown> = Array.isArray(json["infos"])
     ? (json["infos"] as Array<unknown>)
     : [];
   for (const info of infos) {
+    if (includedVmIds.size >= idLimit) {
+      break;
+    }
     if (!isRecord(info) || info["message"] !== "vms") {
       continue;
     }
@@ -940,17 +945,21 @@ export function readXoBackupRun(json: unknown): XcpNgBackupRun | null {
       : undefined;
     if (Array.isArray(listed)) {
       for (const vm of listed) {
+        if (includedVmIds.size >= idLimit) {
+          break;
+        }
         const vmId: string | null = readXoUuid(vm);
-        if (vmId && !includedVmIds.includes(vmId)) {
-          includedVmIds.push(vmId);
+        if (vmId) {
+          includedVmIds.add(vmId);
         }
       }
     }
   }
   for (const vm of vms) {
-    if (!includedVmIds.includes(vm.vmId)) {
-      includedVmIds.push(vm.vmId);
+    if (includedVmIds.size >= idLimit) {
+      break;
     }
+    includedVmIds.add(vm.vmId);
   }
 
   vms.sort((left: XcpNgBackupVmResult, right: XcpNgBackupVmResult): number => {
@@ -964,8 +973,8 @@ export function readXoBackupRun(json: unknown): XcpNgBackupRun | null {
     status: status,
     startedAt: startedAt,
     vms: vms.slice(0, XCP_NG_MAX_BACKUP_VMS_PER_RUN),
-    includedVmIds: includedVmIds.slice(0, XCP_NG_MAX_BACKUP_VMS_PER_RUN * 2),
-    includedPoolIds: includedPoolIds,
+    includedVmIds: Array.from(includedVmIds),
+    includedPoolIds: Array.from(includedPoolIds),
   };
 
   if (vms.length > XCP_NG_MAX_BACKUP_VMS_PER_RUN) {

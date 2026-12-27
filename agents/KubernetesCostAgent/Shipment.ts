@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { correctionFingerprint } from "./EngineCorrections";
+import { PreparedCorrection, correctionFingerprint } from "./EngineCorrections";
 import { KubernetesCostAllocationIngestRow } from "./Types";
 
 /*
@@ -59,6 +59,12 @@ export interface Shipment {
   rows: Array<KubernetesCostAllocationIngestRow>;
 }
 
+export interface ShipmentOptions {
+  correction?: boolean | undefined;
+  // Only for the unchanged rows the poller just compared with its last reading.
+  prepared?: PreparedCorrection | undefined;
+}
+
 /*
  * A correction (#9969) is a later reading of a window whose rows the server
  * holds, and its identity is a hash of its costs too (EngineCorrections'
@@ -69,10 +75,10 @@ export interface Shipment {
  */
 export const buildShipment: (
   rows: Array<KubernetesCostAllocationIngestRow>,
-  options?: { correction?: boolean | undefined },
+  options?: ShipmentOptions,
 ) => Shipment = (
   rows: Array<KubernetesCostAllocationIngestRow>,
-  options?: { correction?: boolean | undefined },
+  options?: ShipmentOptions,
 ): Shipment => {
   const identified: Array<{
     key: string;
@@ -109,7 +115,11 @@ export const buildShipment: (
 
   if (options?.correction) {
     hash.update("correction\n");
-    hash.update(correctionFingerprint(rows));
+    hash.update(
+      options.prepared?.rows === rows
+        ? options.prepared.fingerprint
+        : correctionFingerprint(rows),
+    );
     hash.update("\n");
   }
 

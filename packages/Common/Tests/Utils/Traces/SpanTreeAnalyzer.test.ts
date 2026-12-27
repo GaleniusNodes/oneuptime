@@ -298,6 +298,67 @@ describe("SpanTreeAnalyzer.analyzeTrace — N+1 detection", () => {
     ).toHaveLength(0);
   });
 
+  test("one query can be N+1 and sequential under different parents with independent evidence", () => {
+    const spans: Array<AnalyzableSpan> = [
+      span({ id: "p1", name: "list", start: 0, end: 15 }),
+      span({ id: "p2", name: "checkout", start: 15, end: 30 }),
+    ];
+    const query: string = "SELECT * FROM orders WHERE id = $1";
+    for (let i: number = 11; i >= 0; i--) {
+      spans.push(
+        span({
+          id: `list-${i}`,
+          parent: "p1",
+          name: "query",
+          start: i,
+          end: i + 1,
+          attributes: { "db.statement": query, "db.system": "postgresql" },
+        }),
+      );
+      if (i < 3) {
+        spans.push(
+          span({
+            id: `pay-${i}`,
+            parent: "p2",
+            name: "query",
+            start: 15 + i * 5,
+            end: 20 + i * 5,
+            attributes: { "db.query.text": query, "db.system.name": "sqlite" },
+          }),
+        );
+      }
+    }
+
+    const findings: Array<PerformanceFinding> =
+      SpanTreeAnalyzer.analyzeTrace(spans);
+    expect(findings).toHaveLength(2);
+    expect(findings[0]).toMatchObject({
+      findingType: PerformanceFindingType.SequentialSiblings,
+      parentSpanName: "checkout",
+      normalizedDbStatement: query,
+      dbSystem: "sqlite",
+      combinedDurationMs: 15,
+      implicatedSpans: [
+        { spanId: "pay-0" },
+        { spanId: "pay-1" },
+        { spanId: "pay-2" },
+      ],
+    });
+    expect(findings[1]).toMatchObject({
+      findingType: PerformanceFindingType.NPlusOneQuery,
+      parentSpanName: "list",
+      normalizedDbStatement: query,
+      dbSystem: "postgresql",
+      spanCount: 12,
+    });
+    expect(findings[1]!.implicatedSpans).toHaveLength(10);
+    expect(findings[1]!.implicatedSpans[0]!.spanId).toBe("list-11");
+    expect(findings[1]!.implicatedSpans[9]!.spanId).toBe("list-2");
+    expect(SpanTreeAnalyzer.renderFindingsMarkdown(findings)).toContain(
+      "… and 2 more",
+    );
+  });
+
   test("duration-only spans (no timestamps) still support N+1 detection", () => {
     const spans: Array<AnalyzableSpan> = [
       span({ id: "root", name: "GET /orders", durationMs: 1000 }),

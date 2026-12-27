@@ -149,6 +149,23 @@ describe("parseKeyValuePairs - values", () => {
     });
   });
 
+  it("keeps adjacent escapes at both ends and a final unmatched backslash", () => {
+    const line: string = String.raw`a="\"\\mid\\\"" b='\'\'' c="tail` + "\\";
+
+    expect(parseKeyValuePairs(line)).toEqual({
+      a: '"\\mid\\"',
+      b: "''",
+      c: "tail\\",
+    });
+  });
+
+  it("caps the decoded text and reads past an escaped quote beyond the limit", () => {
+    const fill: string = "x".repeat(MAX_KEY_VALUE_VALUE_LENGTH - 2);
+    const line: string = String.raw`msg="\"${fill}😀\" inner=1" next=2`;
+
+    expect(parseKeyValuePairs(line)).toEqual({ msg: `"${fill}`, next: "2" });
+  });
+
   it("unescapes an escaped backslash, and keeps any other backslash", () => {
     expect(
       parseKeyValuePairs('path="C:\\Users\\admin" esc="a\\\\b" n=1'),
@@ -222,6 +239,22 @@ describe("parseKeyValuePairs - values", () => {
       b: "2",
       c: "3",
       d: "4",
+    });
+  });
+
+  it("recognizes all whitespace while keeping other controls in the value", () => {
+    expect(
+      parseKeyValuePairs(
+        "a=0\u0000x\vb=1\fc=2\u00a0d=3\u2028e=4\u3000f=5\ufeffg=6\u0085x",
+      ),
+    ).toEqual({
+      a: "0\u0000x",
+      b: "1",
+      c: "2",
+      d: "3",
+      e: "4",
+      f: "5",
+      g: "6\u0085x",
     });
   });
 });
@@ -451,6 +484,15 @@ describe("parseKeyValuePairs - configured delimiters", () => {
     ).toEqual({ a: "1", b: "2" });
   });
 
+  it("keeps partial separators and empty values with padded delimiters", () => {
+    expect(
+      parseKeyValuePairs("a=>one |two | b=> | c=>three |", {
+        pairDelimiter: " | ",
+        keyValueDelimiter: "=>",
+      }),
+    ).toEqual({ a: "one |two", b: "", c: "three |" });
+  });
+
   it("recovers a key behind free text when a pair delimiter is configured", () => {
     expect(
       parseKeyValuePairs("Jan 31 host app: a=1, b=2", { pairDelimiter: "," }),
@@ -568,6 +610,10 @@ describe("resolveKeyValueParserOptions", () => {
   });
 
   it("is what parseKeyValuePairs enforces too", () => {
+    expect(() => {
+      return parseKeyValuePairs("unstructured text", { keyValueDelimiter: "" });
+    }).toThrow("Key-value delimiter cannot be empty.");
+
     expect(() => {
       return parseKeyValuePairs("a=1", { pairDelimiter: "=" });
     }).toThrow(BadDataException);

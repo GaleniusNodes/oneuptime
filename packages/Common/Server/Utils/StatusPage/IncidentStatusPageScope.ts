@@ -182,7 +182,7 @@ export default class IncidentStatusPageScope {
     resourceSelect?: Select<StatusPageResource> | undefined;
     includePrivateIncidents?: boolean | undefined;
   }): Promise<ResolvedIncidentStatusPages> {
-    const incidentIds: Array<string> = [];
+    const incidentIds: Set<string> = new Set();
 
     for (const incident of data.incidents) {
       const incidentId: string | undefined = this.getIncidentId(incident);
@@ -193,13 +193,11 @@ export default class IncidentStatusPageScope {
         );
       }
 
-      if (!incidentIds.includes(incidentId)) {
-        incidentIds.push(incidentId);
-      }
+      incidentIds.add(incidentId);
     }
 
     const scopes: Dictionary<Array<string> | null> =
-      await this.getIncidentScopes(incidentIds, {
+      await this.getIncidentScopes(Array.from(incidentIds), {
         includePrivateIncidents: data.includePrivateIncidents === true,
       });
 
@@ -384,7 +382,7 @@ export default class IncidentStatusPageScope {
       });
     }
 
-    const candidateStatusPageIds: Array<string> = [];
+    const candidateStatusPageIds: Set<string> = new Set();
 
     for (const batch of batches) {
       for (const resource of batch.resources) {
@@ -392,13 +390,13 @@ export default class IncidentStatusPageScope {
           resource.statusPageId,
         );
 
-        if (statusPageId && !candidateStatusPageIds.includes(statusPageId)) {
-          candidateStatusPageIds.push(statusPageId);
+        if (statusPageId) {
+          candidateStatusPageIds.add(statusPageId);
         }
       }
     }
 
-    if (candidateStatusPageIds.length === 0) {
+    if (candidateStatusPageIds.size === 0) {
       return {
         statusPages: [],
         statusPageToResources: {},
@@ -409,7 +407,7 @@ export default class IncidentStatusPageScope {
 
     const loadedStatusPages: Array<StatusPage> =
       await StatusPageSubscriberService.getStatusPagesToSendNotification(
-        candidateStatusPageIds.map((id: string): ObjectID => {
+        Array.from(candidateStatusPageIds, (id: string): ObjectID => {
           return new ObjectID(id);
         }),
       );
@@ -433,8 +431,13 @@ export default class IncidentStatusPageScope {
      * that instead.
      */
     const outsideScopedIncidentReach: Set<string> = new Set();
+    const seenByPage: Map<string, Set<string>> = new Map();
 
     for (const batch of batches) {
+      const scoped: Set<string> | null =
+        batch.scopedStatusPageIds === null
+          ? null
+          : new Set(batch.scopedStatusPageIds);
       for (const resource of batch.resources) {
         const statusPageId: string | undefined = this.normalizeId(
           resource.statusPageId,
@@ -456,9 +459,9 @@ export default class IncidentStatusPageScope {
         }
 
         const isInScope: boolean =
-          batch.scopedStatusPageIds === null
+          scoped === null
             ? !this.showsOnlyScopedIncidents(statusPage)
-            : batch.scopedStatusPageIds.includes(statusPageId);
+            : scoped.has(statusPageId);
 
         if (!isInScope) {
           if (batch.scopedStatusPageIds !== null) {
@@ -473,19 +476,20 @@ export default class IncidentStatusPageScope {
 
         const resourceId: string | undefined = this.normalizeId(resource._id);
 
-        const isDuplicate: boolean = resources.some(
-          (existing: StatusPageResource): boolean => {
-            return (
-              resourceId !== undefined &&
-              this.normalizeId(existing._id) === resourceId
-            );
-          },
-        );
-
-        if (!isDuplicate) {
-          resources.push(resource);
+        // Rows without IDs are distinct, even if they name the same monitor.
+        if (resourceId !== undefined) {
+          let seen: Set<string> | undefined = seenByPage.get(statusPageId);
+          if (!seen) {
+            seen = new Set();
+            seenByPage.set(statusPageId, seen);
+          }
+          if (seen.has(resourceId)) {
+            continue;
+          }
+          seen.add(resourceId);
         }
 
+        resources.push(resource);
         reachedResources.set(statusPageId, resources);
       }
     }

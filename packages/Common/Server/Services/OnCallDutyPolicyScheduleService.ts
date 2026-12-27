@@ -2696,20 +2696,29 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
     const scheduleUserIds: Array<ObjectID> = [];
     const seenUserIds: Set<string> = new Set<string>();
 
+    /*
+     * The snapshot already has each layer's people in turn order, including
+     * repeated turns. Only the schedule-wide list of ids is deduplicated.
+     */
+    const usersByLayer: Map<string | undefined, Array<User>> = new Map();
+    for (const row of data.layerUsers) {
+      if (!row.user) {
+        continue;
+      }
+
+      const layerId: string | undefined =
+        row.onCallDutyPolicyScheduleLayerId?.toString();
+      const users: Array<User> | undefined = usersByLayer.get(layerId);
+      if (users) {
+        users.push(row.user);
+      } else {
+        usersByLayer.set(layerId, [row.user]);
+      }
+    }
+
     for (const layer of data.layers) {
-      const usersForLayer: Array<User> = data.layerUsers
-        .filter((layerUser: OnCallDutyPolicyScheduleLayerUser) => {
-          return (
-            layerUser.onCallDutyPolicyScheduleLayerId?.toString() ===
-            layer.id?.toString()
-          );
-        })
-        .map((layerUser: OnCallDutyPolicyScheduleLayerUser) => {
-          return layerUser.user!;
-        })
-        .filter((user: User) => {
-          return Boolean(user);
-        });
+      const layerId: string | undefined = layer.id?.toString();
+      const usersForLayer: Array<User> = usersByLayer.get(layerId) || [];
 
       for (const user of usersForLayer) {
         const idStr: string = user.id?.toString() || "";
@@ -2728,7 +2737,6 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
         timezone: data.scheduleTimezone,
       };
 
-      const layerId: string | undefined = layer.id?.toString();
       if (layerId) {
         props.layerId = layerId;
       }
@@ -3092,8 +3100,9 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
   /*
    * The in-memory twin of fetchOverridesForSchedule: the overrides of this
    * schedule's project that overlap the window, whose overridden user is a
-   * schedule member, scoped to `policyId` (that policy's plus globals) or to
-   * globals only when no policy context is given.
+   * schedule member. Keep database order for the roster, including when a
+   * single policy shares that context with globals. Group other applicable
+   * rows once so each variant need not scan every project's overrides.
    */
   private selectOverridesForSchedule(data: {
     overrides: Array<OnCallDutyPolicyUserOverride>;
@@ -3101,39 +3110,46 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
     scheduleUserIds: Set<string>;
     windowStart: Date;
     windowEnd: Date;
-    policyId: string | undefined;
-  }): Array<OnCallDutyPolicyUserOverride> {
-    return data.overrides.filter((override: OnCallDutyPolicyUserOverride) => {
-      if (override.projectId?.toString() !== data.projectId) {
-        return false;
-      }
+    baseContextPolicyId: string | undefined;
+    policyNames: Map<string, string>;
+  }): {
+    baseOverrideRows: Array<OnCallDutyPolicyUserOverride>;
+    scopedRowsByPolicy: Map<string, Array<OnCallDutyPolicyUserOverride>>;
+  } {
+    const baseOverrideRows: Array<OnCallDutyPolicyUserOverride> = [];
+    const scopedRowsByPolicy: Map<
+      string,
+      Array<OnCallDutyPolicyUserOverride>
+    > = new Map();
 
-      if (!override.startsAt || !override.endsAt) {
-        return false;
-      }
-
+    for (const override of data.overrides) {
       if (
+        override.projectId?.toString() !== data.projectId ||
+        !override.startsAt ||
+        !override.endsAt ||
         OneUptimeDate.isAfter(override.startsAt, data.windowEnd) ||
-        OneUptimeDate.isBefore(override.endsAt, data.windowStart)
-      ) {
-        return false;
-      }
-
-      if (
+        OneUptimeDate.isBefore(override.endsAt, data.windowStart) ||
         !data.scheduleUserIds.has(override.overrideUserId?.toString() || "")
       ) {
-        return false;
+        continue;
       }
 
-      const overridePolicyId: string | undefined =
-        override.onCallDutyPolicyId?.toString() || undefined;
-
-      if (!overridePolicyId) {
-        return true; // global
+      const policyId: string | undefined =
+        override.onCallDutyPolicyId?.toString();
+      if (!policyId || policyId === data.baseContextPolicyId) {
+        baseOverrideRows.push(override);
+      } else if (data.policyNames.has(policyId)) {
+        const rows: Array<OnCallDutyPolicyUserOverride> | undefined =
+          scopedRowsByPolicy.get(policyId);
+        if (rows) {
+          rows.push(override);
+        } else {
+          scopedRowsByPolicy.set(policyId, [override]);
+        }
       }
+    }
 
-      return Boolean(data.policyId) && overridePolicyId === data.policyId;
-    });
+    return { baseOverrideRows, scopedRowsByPolicy };
   }
 
   /*
@@ -3177,16 +3193,16 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
     const attachedPolicies: Array<MaterializedShiftPolicy> =
       this.toAttachedPolicies(data.attachments);
 
-    const distinctPolicyIds: Array<string> = [];
+    const policyNames: Map<string, string> = new Map();
     for (const policy of attachedPolicies) {
-      if (!distinctPolicyIds.includes(policy.policyId)) {
-        distinctPolicyIds.push(policy.policyId);
+      if (!policyNames.has(policy.policyId)) {
+        policyNames.set(policy.policyId, policy.policyName);
       }
     }
 
     // The roster rule: exactly one attached policy => resolve in its context.
     const baseContextPolicyId: string | undefined =
-      distinctPolicyIds.length === 1 ? distinctPolicyIds[0] : undefined;
+      policyNames.size === 1 ? attachedPolicies[0]!.policyId : undefined;
 
     /*
      * 1 + 2 + 3: one engine expansion over the widened window, resolved
@@ -3220,15 +3236,16 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
       }),
     );
 
-    // 4: overrides in the base (roster) context.
-    const baseOverrideRows: Array<OnCallDutyPolicyUserOverride> =
+    // 4: partition the schedule's overrides by policy context.
+    const { baseOverrideRows, scopedRowsByPolicy } =
       this.selectOverridesForSchedule({
         overrides: data.overrides,
         projectId,
         scheduleUserIds: scheduleUserIdSet,
         windowStart: data.expansionStart,
         windowEnd: data.expansionEnd,
-        policyId: baseContextPolicyId,
+        baseContextPolicyId,
+        policyNames,
       });
 
     const baseOverrides: Array<UserOverrideRecord> = baseOverrideRows.map(
@@ -3256,56 +3273,31 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
     // 5: policy variants.
     const policyVariants: Array<ResolvedPolicyVariant> = [];
 
-    if (distinctPolicyIds.length >= 2 && hasEvents) {
-      for (const policyId of distinctPolicyIds) {
-        const scopedRows: Array<OnCallDutyPolicyUserOverride> =
-          this.selectOverridesForSchedule({
-            overrides: data.overrides,
-            projectId,
-            scheduleUserIds: scheduleUserIdSet,
-            windowStart: data.expansionStart,
-            windowEnd: data.expansionEnd,
-            policyId,
-          }).filter((override: OnCallDutyPolicyUserOverride) => {
-            // Only the policy-scoped ones make this context differ.
-            return Boolean(override.onCallDutyPolicyId);
-          });
-
-        if (scopedRows.length === 0) {
+    if (policyNames.size >= 2 && hasEvents) {
+      for (const [policyId, policyName] of policyNames) {
+        const scopedRows: Array<OnCallDutyPolicyUserOverride> | undefined =
+          scopedRowsByPolicy.get(policyId);
+        if (!scopedRows) {
           continue;
         }
 
-        const variantOverrideRows: Array<OnCallDutyPolicyUserOverride> = [
-          ...scopedRows,
-          ...baseOverrideRows,
-        ];
-
-        const variantOverrides: Array<UserOverrideRecord> =
-          variantOverrideRows.map((override: OnCallDutyPolicyUserOverride) => {
-            return this.toUserOverrideRecord(override);
-          });
-
+        const scopedOverrides: Array<UserOverrideRecord> = [];
         for (const row of scopedRows) {
+          const record: UserOverrideRecord = this.toUserOverrideRecord(row);
+          scopedOverrides.push(record);
           participatingOverrideRows.push(row);
-        }
-        for (const record of variantOverrides.slice(0, scopedRows.length)) {
           participatingOverrides.push(record);
         }
 
         const variantSegments: Array<CalendarEvent> =
           this.filterEventsOverlappingWindow(
             ScheduleResolution.resolveExpanded(expansion, {
-              overrides: variantOverrides,
+              overrides: [...scopedOverrides, ...baseOverrides],
               currentOnCallDutyPolicyId: policyId,
             }),
             data.windowStart,
             data.windowEnd,
           );
-
-        const policyName: string =
-          attachedPolicies.find((policy: MaterializedShiftPolicy) => {
-            return policy.policyId === policyId;
-          })?.policyName || "";
 
         policyVariants.push({
           policyId,

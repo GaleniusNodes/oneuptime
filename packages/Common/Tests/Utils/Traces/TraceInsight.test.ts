@@ -681,6 +681,25 @@ describe("what counts as a call", () => {
 });
 
 describe("the request one operation's span stands for", () => {
+  test("visits siblings before grandchildren and stops at a cyclic parent", () => {
+    const spans: Array<TraceInsightSpan> = [
+      span({ id: "root", parent: "leaf", name: "r", start: 0, end: 10 }),
+      span({ id: "a", parent: "root", name: "a", start: 1, end: 8 }),
+      span({ id: "leaf", parent: "a", name: "l", start: 2, end: 5 }),
+      span({ id: "b", parent: "root", name: "b", start: 6, end: 7 }),
+    ];
+    const result: Array<TraceInsightSpan> = getOperationRequestSpans({
+      spans,
+      operationSpanId: "root",
+      serviceId: SERVICE_A,
+    });
+    expect(
+      result.map((item: TraceInsightSpan): string => {
+        return item.spanId;
+      }),
+    ).toEqual(["root", "a", "b", "leaf"]);
+  });
+
   test("is that span and every span under it the service recorded", () => {
     const spans: Array<TraceInsightSpan> = [
       span({ id: "up", name: "GET /", start: 0, end: 3000 }),

@@ -211,6 +211,27 @@ describe("what is, and is not, an RFC 5424 version", () => {
     expect(parse("<34>999 - h a p m - text").version).toBe(999);
   });
 
+  it("accepts padding around the version and preserves field positions", () => {
+    const line: string = "<34>\t\u00a0123\u2003- host app 8 id - message";
+    const parsed: ParsedSyslogMessage = parse(line);
+
+    expect(parsed.version).toBe(123);
+    expect(parsed.layout?.hostname).toEqual({
+      start: line.indexOf("host"),
+      end: line.indexOf("host") + 4,
+    });
+    expect(parsed.message).toBe("message");
+    expect(parse("<34>1").version).toBe(1);
+  });
+
+  it("keeps a numeric prefix attached to a word in the message", () => {
+    const text: string = "123ms elapsed on host app 8 id - message";
+    const parsed: ParsedSyslogMessage = parse("<34> " + text);
+
+    expect(parsed.version).toBeUndefined();
+    expect(parsed.message).toBe(text);
+  });
+
   it("does not take a year for a version", () => {
     // NX-OS writes the year first.
     const line: string =

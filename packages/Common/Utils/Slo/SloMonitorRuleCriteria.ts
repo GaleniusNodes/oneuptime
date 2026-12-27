@@ -122,19 +122,19 @@ type GetSloMonitorRuleLabelIdsFunction = (
 export const getSloMonitorRuleLabelIds: GetSloMonitorRuleLabelIdsFunction = (
   rule: SloMonitorRuleCriteriaCarrier,
 ): Array<string> => {
-  const ids: Array<string> = [];
+  const ids: Set<string> = new Set();
 
   const push: (id: string) => void = (id: string): void => {
     const normalized: string = id.trim();
 
-    if (normalized && !ids.includes(normalized)) {
-      ids.push(normalized);
+    if (normalized) {
+      ids.add(normalized);
     }
   };
 
   if (hasConfiguredCriteria(rule)) {
     if (!isValidRuleCriteria(rule.criteria)) {
-      return ids;
+      return [];
     }
 
     for (const filter of rule.criteria.filters) {
@@ -145,14 +145,14 @@ export const getSloMonitorRuleLabelIds: GetSloMonitorRuleLabelIdsFunction = (
       }
     }
 
-    return ids;
+    return Array.from(ids);
   }
 
   for (const label of rule.monitorLabels || []) {
     push(labelIdOf(label));
   }
 
-  return ids;
+  return Array.from(ids);
 };
 
 type QuoteFunction = (value: string) => string;

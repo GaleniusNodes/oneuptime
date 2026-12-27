@@ -1,3 +1,4 @@
+import appendTeamOwners from "../Utils/TeamMember/AppendTeamOwners";
 import DatabaseConfig from "../DatabaseConfig";
 import ServiceType from "../../Types/Telemetry/ServiceType";
 import MeasurementMetricWriter from "../Utils/Measurement/MeasurementMetricWriter";
@@ -2944,18 +2945,7 @@ ${FeedMarkdown.asMarkdown(scheduledMaintenance.description || "No description pr
       const teamUsers: Array<User> =
         await TeamMemberService.getUsersInTeams(teamIds);
 
-      for (const teamUser of teamUsers) {
-        //check if the user is already added.
-        const isUserAlreadyAdded: User | undefined = users.find(
-          (user: User) => {
-            return user.id!.toString() === teamUser.id!.toString();
-          },
-        );
-
-        if (!isUserAlreadyAdded) {
-          users.push(teamUser);
-        }
-      }
+      appendTeamOwners(users, teamUsers);
     }
 
     const projectId: ObjectID | undefined =

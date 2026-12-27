@@ -498,8 +498,8 @@ export function getOperationRequestSpans(data: {
   const request: Array<TraceInsightSpan> = [];
   const queue: Array<TraceInsightSpan> = [root];
 
-  while (queue.length > 0) {
-    const span: TraceInsightSpan = queue.shift()!;
+  for (let index: number = 0; index < queue.length; index++) {
+    const span: TraceInsightSpan = queue[index]!;
 
     if (seen.has(span.spanId)) {
       continue;
@@ -521,7 +521,9 @@ export function getOperationRequestSpans(data: {
       });
     }
 
-    queue.push(...children);
+    for (const child of children) {
+      queue.push(child);
+    }
   }
 
   return request;

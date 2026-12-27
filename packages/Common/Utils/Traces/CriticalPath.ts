@@ -27,6 +27,13 @@ export interface CriticalPathResult {
   criticalPathDurationUnixNano: number;
 }
 
+interface SpanNode {
+  span: SpanData;
+  children?: SpanData[];
+  weight?: number;
+  next?: SpanNode;
+}
+
 export interface ServiceBreakdown {
   primaryEntityId: string;
   totalDurationUnixNano: number;
@@ -96,6 +103,15 @@ export default class CriticalPathUtil {
       return 0;
     }
 
+    if (children.length === 1) {
+      const start: number = Math.max(
+        children[0]!.startTimeUnixNano,
+        parentStart,
+      );
+      const end: number = Math.min(children[0]!.endTimeUnixNano, parentEnd);
+      return end > start ? end - start : 0;
+    }
+
     // Clamp children to parent boundaries and create intervals
     const intervals: Array<{ start: number; end: number }> = children
       .map((child: SpanData) => {
@@ -159,10 +175,13 @@ export default class CriticalPathUtil {
       };
     }
 
-    // Find total trace duration
     let traceStart: number = spans[0]!.startTimeUnixNano;
     let traceEnd: number = spans[0]!.endTimeUnixNano;
+    const nodes: Map<string, SpanNode> = new Map();
+    const roots: SpanNode[] = [];
+
     for (const span of spans) {
+      nodes.set(span.spanId, { span });
       if (span.startTimeUnixNano < traceStart) {
         traceStart = span.startTimeUnixNano;
       }
@@ -171,107 +190,71 @@ export default class CriticalPathUtil {
       }
     }
 
-    // Build parent -> children index
-    const childrenMap: Map<string, SpanData[]> = new Map();
-    const spanMap: Map<string, SpanData> = new Map();
-    const allSpanIds: Set<string> = new Set();
-
     for (const span of spans) {
-      spanMap.set(span.spanId, span);
-      allSpanIds.add(span.spanId);
-    }
-
-    for (const span of spans) {
-      if (span.parentSpanId && allSpanIds.has(span.parentSpanId)) {
-        const children: SpanData[] = childrenMap.get(span.parentSpanId) || [];
-        children.push(span);
-        childrenMap.set(span.parentSpanId, children);
+      const parent: SpanNode | undefined = span.parentSpanId
+        ? nodes.get(span.parentSpanId)
+        : undefined;
+      if (!parent) {
+        roots.push(nodes.get(span.spanId)!);
+      } else if (parent.children) {
+        parent.children.push(span);
+      } else {
+        parent.children = [span];
       }
     }
 
-    // Find root spans
-    const rootSpans: SpanData[] = spans.filter((span: SpanData) => {
-      return !span.parentSpanId || !allSpanIds.has(span.parentSpanId);
-    });
-
-    if (rootSpans.length === 0) {
-      return {
-        criticalPathSpanIds: [],
-        totalTraceDurationUnixNano: traceEnd - traceStart,
-        criticalPathDurationUnixNano: 0,
-      };
-    }
-
-    // For each span, compute the critical path weight (longest path through this span and descendants)
-    const criticalPathCache: Map<string, { weight: number; path: string[] }> =
-      new Map();
-
-    const computeWeight: (spanId: string) => {
-      weight: number;
-      path: string[];
-    } = (spanId: string): { weight: number; path: string[] } => {
-      const cached: { weight: number; path: string[] } | undefined =
-        criticalPathCache.get(spanId);
-      if (cached) {
-        return cached;
+    /*
+     * Keep only the winning child at each span. Copying an entire path at
+     * every ancestor takes quadratic space on a chain of nested operations.
+     */
+    const computeWeight: (node: SpanNode) => number = (
+      node: SpanNode,
+    ): number => {
+      if (!node.children) {
+        return node.span.durationUnixNano;
+      }
+      if (node.weight !== undefined) {
+        return node.weight;
       }
 
-      const span: SpanData | undefined = spanMap.get(spanId);
-      if (!span) {
-        return { weight: 0, path: [] };
-      }
-
-      const children: SpanData[] = childrenMap.get(spanId) || [];
-
-      if (children.length === 0) {
-        const result: { weight: number; path: string[] } = {
-          weight: span.durationUnixNano,
-          path: [spanId],
-        };
-        criticalPathCache.set(spanId, result);
-        return result;
-      }
-
-      // Find the child with the longest critical path
-      let maxChildWeight: number = 0;
-      let maxChildPath: string[] = [];
-
-      for (const child of children) {
-        const childResult: { weight: number; path: string[] } = computeWeight(
-          child.spanId,
-        );
-        if (childResult.weight > maxChildWeight) {
-          maxChildWeight = childResult.weight;
-          maxChildPath = childResult.path;
+      let bestChildWeight: number = 0;
+      for (const child of node.children) {
+        const candidate: SpanNode = nodes.get(child.spanId)!;
+        const weight: number = computeWeight(candidate);
+        if (weight > bestChildWeight) {
+          bestChildWeight = weight;
+          node.next = candidate;
         }
       }
 
-      // Self time contribution
-      const selfTimes: Map<string, SpanSelfTime> =
-        CriticalPathUtil.computeSelfTimes([span, ...children]);
-      const selfTime: SpanSelfTime | undefined = selfTimes.get(spanId);
-      const selfTimeValue: number = selfTime ? selfTime.selfTimeUnixNano : 0;
-
-      const result: { weight: number; path: string[] } = {
-        weight: selfTimeValue + maxChildWeight,
-        path: [spanId, ...maxChildPath],
-      };
-      criticalPathCache.set(spanId, result);
-      return result;
+      /*
+       * Only this parent's self time contributes here, with overlapping
+       * intervals counted once. Reuse its already indexed direct children.
+       */
+      const covered: number = CriticalPathUtil.computeMergedChildDuration(
+        node.children,
+        node.span.startTimeUnixNano,
+        node.span.endTimeUnixNano,
+      );
+      node.weight =
+        Math.max(0, node.span.durationUnixNano - covered) + bestChildWeight;
+      return node.weight;
     };
 
-    // Find the root with the longest critical path
+    let winner: SpanNode | undefined;
     let maxWeight: number = 0;
-    let criticalPath: string[] = [];
-
-    for (const rootSpan of rootSpans) {
-      const result: { weight: number; path: string[] } = computeWeight(
-        rootSpan.spanId,
-      );
-      if (result.weight > maxWeight) {
-        maxWeight = result.weight;
-        criticalPath = result.path;
+    for (const root of roots) {
+      const weight: number = computeWeight(root);
+      if (weight > maxWeight) {
+        maxWeight = weight;
+        winner = root;
       }
+    }
+
+    const criticalPath: string[] = [];
+    while (winner) {
+      criticalPath.push(winner.span.spanId);
+      winner = winner.next;
     }
 
     return {

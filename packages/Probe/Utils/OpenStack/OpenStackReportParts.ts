@@ -59,6 +59,13 @@ function sizeOfMetric(metric: JSONObject): number {
 export function getOpenStackMetricsSizeInBytes(
   resourceMetrics: JSONArray,
 ): number {
+  return measureMetrics(resourceMetrics);
+}
+
+function measureMetrics(
+  resourceMetrics: JSONArray,
+  sizes?: Map<JSONObject, number>,
+): number {
   let size: number = 0;
 
   for (const resource of resourceMetrics as Array<JSONObject>) {
@@ -68,7 +75,9 @@ export function getOpenStackMetricsSizeInBytes(
       size += sizeOf(scope["scope"] ?? null);
 
       for (const metric of (scope["metrics"] || []) as Array<JSONObject>) {
-        size += sizeOfMetric(metric);
+        const bytes: number = sizeOfMetric(metric);
+        sizes?.set(metric, bytes);
+        size += bytes;
       }
     }
   }
@@ -130,6 +139,14 @@ export function splitOpenStackResourceMetrics(
   resourceMetrics: JSONArray,
   maxBytes: number,
 ): Array<JSONArray> {
+  return splitMetrics(resourceMetrics, maxBytes);
+}
+
+function splitMetrics(
+  resourceMetrics: JSONArray,
+  maxBytes: number,
+  sizes?: ReadonlyMap<JSONObject, number>,
+): Array<JSONArray> {
   const parts: Array<ReportPart> = [new ReportPart()];
   const current: () => ReportPart = (): ReportPart => {
     return parts[parts.length - 1] as ReportPart;
@@ -141,7 +158,7 @@ export function splitOpenStackResourceMetrics(
 
       for (const metric of (scope["metrics"] || []) as Array<JSONObject>) {
         // And the comma between it and the next.
-        const bytes: number = sizeOfMetric(metric) + 1;
+        const bytes: number = (sizes?.get(metric) ?? sizeOfMetric(metric)) + 1;
 
         if (bytes + wrapping <= maxBytes) {
           if (current().bytes + bytes + wrapping > maxBytes) {
@@ -219,14 +236,16 @@ export function splitOpenStackReport(
 ): Array<OpenStackCollectionReport> {
   const resourceMetrics: JSONArray | undefined = report.resourceMetrics;
 
-  if (
-    !resourceMetrics ||
-    getOpenStackMetricsSizeInBytes(resourceMetrics) <= maxBytes
-  ) {
+  /*
+   * Keep only the byte counts from this fit check. A split can then place
+   * whole metrics without serializing every datapoint a second time.
+   */
+  const sizes: Map<JSONObject, number> = new Map();
+  if (!resourceMetrics || measureMetrics(resourceMetrics, sizes) <= maxBytes) {
     return [report];
   }
 
-  return splitOpenStackResourceMetrics(resourceMetrics, maxBytes).map(
+  return splitMetrics(resourceMetrics, maxBytes, sizes).map(
     (part: JSONArray, index: number): OpenStackCollectionReport => {
       return index === 0
         ? { ...report, resourceMetrics: part }

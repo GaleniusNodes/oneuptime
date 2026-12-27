@@ -7,8 +7,10 @@ import {
   CorrectionSchedule,
   CorrectionWindow,
   KUBECOST_HOURLY_RETENTION_MS,
+  PreparedCorrection,
   collapseByIdentity,
   correctionFingerprint,
+  prepareCorrection,
 } from "../EngineCorrections";
 import { KubernetesCostAllocationIngestRow } from "../Types";
 
@@ -342,6 +344,33 @@ test("one row per workload, pod and container: two of one add up their costs and
   assert.strictEqual(collapsed[1]!.podName, "api-def");
   // What it was handed stays as it was.
   assert.strictEqual(rows[0]!.cpuCost, 0.03);
+});
+
+test("a prepared correction adds in engine order and fingerprints the resulting rows", (): void => {
+  const rows: Array<KubernetesCostAllocationIngestRow> = [
+    row({ cpuCost: 1e16, totalCost: 1e16, nodeName: "node-1" }),
+    row({ podName: "aaa", cpuCost: NaN }),
+    row({ cpuCost: -1e16, totalCost: -1e16, nodeName: "node-2" }),
+    row({ cpuCost: 0.125, totalCost: 0.125 }),
+  ];
+  const prepared: PreparedCorrection = prepareCorrection(rows);
+
+  // Sorting the inputs or adding the small charge first can lose it.
+  assert.strictEqual(prepared.rows.length, 2);
+  assert.strictEqual(prepared.rows[0]!.nodeName, "node-1");
+  assert.strictEqual(prepared.rows[0]!.cpuCost, 0.125);
+  assert.strictEqual(prepared.rows[0]!.totalCost, 0.125);
+  assert.strictEqual(prepared.rows[0]!.cpuCoreHours, 3);
+  assert.strictEqual(prepared.rows[1]!.podName, "aaa");
+  assert.strictEqual(rows[0]!.cpuCost, 1e16);
+
+  // The fingerprint stored by the previous agent for this reading.
+  assert.strictEqual(prepared.fingerprint, "9f5ef75e574f82f5860259862fb164fb");
+  assert.strictEqual(prepared.fingerprint, correctionFingerprint(rows));
+  assert.strictEqual(
+    prepared.fingerprint,
+    correctionFingerprint(prepared.rows),
+  );
 });
 
 test("the fingerprint is the costs per container, in any order", (): void => {

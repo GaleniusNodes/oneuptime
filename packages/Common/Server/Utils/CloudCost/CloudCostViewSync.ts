@@ -101,11 +101,6 @@ export function isCloudCostTagViewDue(data: {
 // The reads of a tag's values one run makes, by project, key and limit.
 export type CloudCostTagValueReads = Map<string, Promise<Array<string>>>;
 
-// Whether two keys name the same value: tag values compare as rules do.
-function sameKey(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
-}
-
 // A name the view does not hold yet: the value's, then "(2)", "(3)"...
 export function freeGroupName(data: {
   wanted: string;
@@ -350,22 +345,19 @@ export class CloudCostViewSyncClass {
       skip: 0,
       limit: CLOUD_COST_MAX_GROUPS_PER_VIEW,
     });
-    const takenNames: Set<string> = new Set(
-      existing.map((group: CloudCostGroup): string => {
-        return (group.name || "").trim().toLowerCase();
-      }),
-    );
-    const madeFor: Array<string> = existing
-      .map((group: CloudCostGroup): string => {
-        return group.automaticKey || "";
-      })
-      .filter((key: string): boolean => {
-        return key.length > 0;
-      });
     const room: number = CLOUD_COST_MAX_GROUPS_PER_VIEW - existing.length;
 
     if (room <= 0) {
       return 0;
+    }
+
+    const takenNames: Set<string> = new Set();
+    const madeFor: Set<string> = new Set();
+    for (const group of existing) {
+      takenNames.add((group.name || "").trim().toLowerCase());
+      if (group.automaticKey) {
+        madeFor.add(group.automaticKey.trim().toLowerCase());
+      }
     }
 
     const wanted: Array<{
@@ -413,11 +405,9 @@ export class CloudCostViewSyncClass {
         break;
       }
 
-      if (
-        madeFor.some((key: string): boolean => {
-          return sameKey(key, entry.key);
-        })
-      ) {
+      // Compare as rules do, but keep the original spelling on the group.
+      const key: string = entry.key.trim().toLowerCase();
+      if (madeFor.has(key)) {
         continue;
       }
 
@@ -449,7 +439,7 @@ export class CloudCostViewSyncClass {
           props: { isRoot: true },
         });
         takenNames.add(name.toLowerCase());
-        madeFor.push(entry.key);
+        madeFor.add(key);
         made++;
       } catch (error) {
         logger.error(

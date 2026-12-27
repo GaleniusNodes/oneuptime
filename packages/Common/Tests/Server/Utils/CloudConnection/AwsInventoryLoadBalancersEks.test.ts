@@ -674,6 +674,80 @@ describe("an account's inventory, against a fake AWS", () => {
     );
   });
 
+  test("a page of repeated names does not make the regional inventory incomplete", async () => {
+    const fake: FakeAws = createFakeAws({
+      regions: {
+        "eu-west-1": {
+          metrics: [],
+          eksClusters: [
+            ...Array.from({ length: 200 }, (): JSONObject => {
+              return eksCluster("alpha");
+            }),
+            eksCluster("beta"),
+          ],
+        },
+        "us-east-1": { metrics: [] },
+      },
+    });
+    const result: CloudInventoryResult = await readInventory(fake);
+    const paths: Array<string> = fake.eksCalls
+      .filter((call: { region: string }): boolean => {
+        return call.region === "eu-west-1";
+      })
+      .map((call: { path: string }): string => {
+        return call.path;
+      });
+    expect(paths).toEqual([
+      "/clusters",
+      "/clusters",
+      "/clusters",
+      "/clusters/alpha",
+      "/clusters/beta",
+    ]);
+    expect(result.completelyListed[0]!.resourceTypes).toContain(EKS_CLUSTER);
+  });
+
+  test("stops the regional list once distinct names exceed the description limit", async () => {
+    const fake: FakeAws = createFakeAws({
+      regions: {
+        "eu-west-1": {
+          metrics: [],
+          eksClusters: Array.from(
+            { length: 301 },
+            (_: unknown, index: number): JSONObject => {
+              return eksCluster("c" + String(index));
+            },
+          ),
+        },
+        "us-east-1": { metrics: [] },
+      },
+    });
+    const result: CloudInventoryResult = await readInventory(fake);
+    const paths: Array<string> = fake.eksCalls
+      .filter((call: { region: string }): boolean => {
+        return call.region === "eu-west-1";
+      })
+      .map((call: { path: string }): string => {
+        return call.path;
+      });
+    expect(
+      paths.filter((path: string): boolean => {
+        return path === "/clusters";
+      }),
+    ).toHaveLength(2);
+    expect(paths.slice(2)).toEqual(
+      Array.from(
+        { length: AWS_EKS_MAX_CLUSTERS_PER_REGION },
+        (_: unknown, index: number): string => {
+          return "/clusters/c" + String(index);
+        },
+      ),
+    );
+    expect(result.completelyListed[0]!.resourceTypes).not.toContain(
+      EKS_CLUSTER,
+    );
+  });
+
   test("a Region of more EKS clusters than are described is not listed in full", async () => {
     const fake: FakeAws = createFakeAws({
       regions: {

@@ -786,6 +786,24 @@ describe("PowerMaxPoller: a collection", () => {
     ).toBe("true");
   });
 
+  test("duplicate storage group IDs use the first row to decide whether to fetch SRDF", async () => {
+    const v4: FakeArray = v4Array();
+    v4.storageGroups = [
+      { id: "shared", num_of_rdf_infos: 0 },
+      { id: "shared", num_of_rdf_infos: 2 },
+      { id: "local", num_of_rdf_infos: 0 },
+    ];
+    const unisphere: FakeUnisphere = makeUnisphere({ arrays: [v4] });
+    const report: StorageArrayCollectionReport =
+      await poller(unisphere).poller.collect(collectionJob());
+    expect(report.status).toBe("Succeeded");
+    const requests: Array<RecordedRequest> = unisphere.requestsTo(
+      `/univmax/rest/v1/systems/${ARRAY_V4}/storage-groups`,
+    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.query["filter"]).toBeUndefined();
+  });
+
   test("the 8500's SRDF: group 88 in sync, group 12 suspended and behind", async () => {
     const resource: JSONObject = resourceOf(
       await poller(makeUnisphere()).poller.collect(collectionJob()),
@@ -968,6 +986,36 @@ describe("PowerMaxPoller: a collection", () => {
     expect(pointsOf(resource, M.arrayUsableBytes)[0]!.value).toBe(
       62.87 * 2 ** 40 + 20 * 2 ** 40,
     );
+  });
+
+  test("counts a repeated alert ID once across severity lists", async () => {
+    const v4: FakeArray = v4Array();
+    v4.alerts = [
+      alert({
+        alertId: "repeated",
+        symmetrixId: ARRAY_V4,
+        severity: "CRITICAL",
+      }),
+      alert({
+        alertId: "repeated",
+        symmetrixId: ARRAY_V4,
+        severity: "WARNING",
+      }),
+      alert({
+        alertId: "distinct",
+        symmetrixId: ARRAY_V4,
+        severity: "WARNING",
+      }),
+    ];
+    const unisphere: FakeUnisphere = makeUnisphere({ arrays: [v4] });
+    const report: StorageArrayCollectionReport =
+      await poller(unisphere).poller.collect(collectionJob());
+    expect(pointsOf(resourceOf(report, ARRAY_V4), M.alertOpen)).toHaveLength(2);
+    expect(
+      unisphere.requests.filter((request: RecordedRequest): boolean => {
+        return ALERT_DETAIL_PATH.test(request.path);
+      }),
+    ).toHaveLength(2);
   });
 
   test("an alert is read once: a later collection reads only the alerts raised since", async () => {

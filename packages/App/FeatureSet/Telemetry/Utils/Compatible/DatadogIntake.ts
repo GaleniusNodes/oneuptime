@@ -426,10 +426,12 @@ interface ResourceIdentity {
 }
 
 interface DatadogTags {
-  // Each key's values, in the order first seen, without repeats.
-  values: Map<string, Array<string>>;
-  // Tags with no key, in the order first seen, without repeats.
-  bare: Array<string>;
+  /*
+   * Most keys have a single value. A second distinct value promotes the
+   * key to an insertion-ordered set, so long lists never rescan a prefix.
+   */
+  values: Map<string, string | Set<string>>;
+  bare?: Set<string>;
 }
 
 interface DatadogPoint {
@@ -1799,7 +1801,7 @@ export default class DatadogIntake {
    * colon, or nothing before it, has no key.
    */
   private static parseTags(list: Array<string>): DatadogTags {
-    const tags: DatadogTags = { values: new Map(), bare: [] };
+    const tags: DatadogTags = { values: new Map() };
 
     for (const rawTag of list) {
       const tag: string = rawTag.trim();
@@ -1812,20 +1814,20 @@ export default class DatadogIntake {
       const key: string = separator > 0 ? tag.slice(0, separator).trim() : "";
 
       if (!key) {
-        if (!tags.bare.includes(tag)) {
-          tags.bare.push(tag);
-        }
-
+        tags.bare ??= new Set<string>();
+        tags.bare.add(tag);
         continue;
       }
 
       const value: string = tag.slice(separator + 1).trim();
-      const values: Array<string> | undefined = tags.values.get(key);
+      const values: string | Set<string> | undefined = tags.values.get(key);
 
-      if (!values) {
-        tags.values.set(key, [value]);
-      } else if (!values.includes(value)) {
-        values.push(value);
+      if (values === undefined) {
+        tags.values.set(key, value);
+      } else if (typeof values !== "string") {
+        values.add(value);
+      } else if (values !== value) {
+        tags.values.set(key, new Set([values, value]));
       }
     }
 
@@ -1834,10 +1836,10 @@ export default class DatadogIntake {
 
   // A tag's first value with something in it, or "".
   private static firstTagValue(tags: DatadogTags, key: string): string {
-    const values: Array<string> | undefined = tags.values.get(key);
+    const values: string | Set<string> | undefined = tags.values.get(key);
 
-    if (!values) {
-      return "";
+    if (typeof values === "string" || values === undefined) {
+      return values ?? "";
     }
 
     for (const value of values) {
@@ -1852,19 +1854,21 @@ export default class DatadogIntake {
   private static tagAttributes(tags: DatadogTags): Array<OtlpKeyValue> {
     const attributes: Array<OtlpKeyValue> = [];
 
-    tags.values.forEach((values: Array<string>, key: string): void => {
-      attributes.push({ key: key, value: { stringValue: values.join(",") } });
-    });
+    for (const [key, values] of tags.values) {
+      const value: string =
+        typeof values === "string" ? values : Array.from(values).join(",");
+      attributes.push({ key: key, value: { stringValue: value } });
+    }
 
-    if (tags.bare.length > 0) {
+    // The map already has unique keys. Only the bare tags can collide.
+    if (tags.bare && !tags.values.has("datadog.tags")) {
       attributes.push({
         key: "datadog.tags",
-        value: { stringValue: tags.bare.join(",") },
+        value: { stringValue: Array.from(tags.bare).join(",") },
       });
     }
 
-    // A tag keyed datadog.tags keeps its place; the bare tags give way.
-    return DatadogIntake.mergeAttributes(attributes);
+    return attributes;
   }
 
   // The lists' attributes in order; a key already written is skipped.

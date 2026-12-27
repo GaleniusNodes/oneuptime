@@ -663,6 +663,36 @@ describe("the whole cloud", () => {
     ).toEqual(["busy", "m1.a", "m1.b", "private"]);
   });
 
+  test("numeric names retain stable ties, region precedence and the same rollup order", () => {
+    const snapshot: OpenStackCapacitySnapshot = snapshotOf({
+      flavors: [
+        flavorOf("vm-10", SMALL),
+        flavorOf("vm-02", SMALL),
+        flavorOf("vm-1", SMALL, { regionName: "RegionTwo" }),
+        flavorOf("vm-2", SMALL),
+      ],
+      hosts: [
+        hostOf(
+          "host",
+          { vcpu: 4, memoryMb: 8192, diskGb: 200 },
+          {
+            aggregates: ["rack-11", "rack-3"],
+          },
+        ),
+      ],
+    });
+    expect(
+      snapshot.flavors.map((row: OpenStackCapacityFlavorRow) => {
+        return row.name;
+      }),
+    ).toEqual(["vm-02", "vm-2", "vm-10", "vm-1"]);
+    expect(
+      snapshot.aggregates.map((row: OpenStackCapacityRollup) => {
+        return row.name;
+      }),
+    ).toEqual(["rack-3", "rack-11"]);
+  });
+
   describe("holds no more than it says, however large the cloud", () => {
     const manyHosts: Array<OpenStackCapacityHost> = [];
     for (let index: number = 0; index < 5000; index++) {
@@ -1388,6 +1418,31 @@ describe("bare metal, by resource class", () => {
     });
 
     expect(snapshot.flavors[0]?.fits).toBe(0);
+  });
+
+  test("unnamed regions share a bucket without leaking nodes to named regions or zero requests", () => {
+    const free: { reserved: number; used: number } = { reserved: 0, used: 0 };
+    const snapshot: OpenStackCapacitySnapshot = buildOpenStackCapacitySnapshot({
+      hosts: [],
+      bareMetalProviders: [
+        nodeOf("a", free, { regionName: null }),
+        nodeOf("b", free, { regionName: "" }),
+        nodeOf("c", free, { regionName: "RegionOne" }),
+      ],
+      flavors: [
+        classFlavor(ASKS_FOR_GOLD, { regionName: null }),
+        classFlavor(ASKS_FOR_GOLD),
+        flavorOf("vm", { VCPU: 1, CUSTOM_GOLD: 0 }),
+      ],
+      pools: [],
+      now: NOW,
+    });
+
+    expect(snapshot.flavors).toMatchObject([
+      { regionName: null, fits: 2 },
+      { regionName: "RegionOne", fits: 1 },
+      { name: "vm", fits: 0, isTooLargeForEveryHost: true },
+    ]);
   });
 
   test("a class a real host holds still counts that host", () => {

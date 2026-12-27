@@ -1532,6 +1532,80 @@ describe("aggregations", () => {
     expect(await vector("topk(0, http_requests_total)")).toEqual({});
   });
 
+  test.each(["topk", "bottomk"])(
+    "%s keeps earlier ties across batches in group order",
+    async (operator: string) => {
+      const sign: number = operator === "topk" ? 1 : -1;
+      const data: Array<TestSeries> = [];
+      for (const job of ["z", "a"]) {
+        [NaN, 1, 3, 5, 2, 4, 6, 8, 8, 5, 8, 8, 9].forEach(
+          (value: number, index: number): void => {
+            data.push({
+              labels: { __name__: "rank", job, id: String(index) },
+              samples: [[1, sign * value]],
+            });
+          },
+        );
+      }
+
+      /*
+       * Multiplication makes all winners tie so sort() exposes the order
+       * the aggregation handed to its parent, including ties at the cutoff.
+       */
+      const answer: PromQLQueryResult = await new PromQLEngine(
+        new MemorySource(data),
+      ).instantQuery(`sort(${operator} by (job) (3.9, rank) * 0)`, 1000);
+      if (answer.resultType !== PromQLResultType.Vector) {
+        throw new Error("Expected an instant vector");
+      }
+      expect(
+        answer.samples.map((sample: PromQLVectorResultSample): string => {
+          return `${sample.labels["job"]}:${sample.labels["id"]}`;
+        }),
+      ).toEqual(["z:12", "z:7", "z:8", "a:12", "a:7", "a:8"]);
+    },
+  );
+
+  test.each(["topk", "bottomk"])(
+    "%s keeps NaNs last and the first equal infinities",
+    async (operator: string) => {
+      const best: number = operator === "topk" ? Infinity : -Infinity;
+      const data: Array<TestSeries> = [
+        NaN,
+        NaN,
+        NaN,
+        NaN,
+        best,
+        best,
+        best,
+      ].map((value: number, index: number): TestSeries => {
+        return {
+          labels: { __name__: "rank", id: String(index) },
+          samples: [[1, value]],
+        };
+      });
+      const engine: PromQLEngine = new PromQLEngine(new MemorySource(data));
+      for (const [k, ids] of [
+        [1, ["4"]],
+        [2, ["4", "5"]],
+        [4, ["0", "4", "5", "6"]],
+      ] as Array<[number, Array<string>]>) {
+        const answer: PromQLQueryResult = await engine.instantQuery(
+          `${operator}(${k}, rank)`,
+          1000,
+        );
+        if (answer.resultType !== PromQLResultType.Vector) {
+          throw new Error("Expected an instant vector");
+        }
+        expect(
+          answer.samples.map((sample: PromQLVectorResultSample): string => {
+            return sample.labels["id"]!;
+          }),
+        ).toEqual(ids);
+      }
+    },
+  );
+
   test("count_values writes each value into a label", async () => {
     expect(await vector('count_values("value", build_info)')).toEqual({
       '{value="1"}': 3,
@@ -2067,6 +2141,57 @@ describe("other functions", () => {
     }
   });
 
+  test("label_replace translates each pattern once per query, even before a series appears", async () => {
+    const compiles: SpyInstance<typeof PatternCache.getLinearRegExp> =
+      jest.spyOn(PatternCache, "getLinearRegExp");
+    const source: PromQLEngine = engine().engine;
+    const query: string =
+      'label_replace(label_replace(up, "host", "$host", "instance", "(?P<host>[^:]+):.*"), "port", "$1", "instance", ".*:([0-9]+)")';
+
+    try {
+      for (let run: number = 1; run <= 2; run++) {
+        const result: PromQLQueryResult = await source.rangeQuery(
+          query,
+          0,
+          660000,
+          60000,
+        );
+        expect(result).toEqual({
+          resultType: PromQLResultType.Matrix,
+          series: [
+            {
+              labels: {
+                __name__: "up",
+                instance: "host-1:9100",
+                job: "node",
+                host: "host-1",
+                port: "9100",
+              },
+              points: [
+                { timestampMs: 600000, value: 1 },
+                { timestampMs: 660000, value: 1 },
+              ],
+            },
+          ],
+        });
+        expect(compiles).toHaveBeenCalledTimes(2 * run);
+      }
+    } finally {
+      compiles.mockRestore();
+    }
+  });
+
+  test("label_replace still reports invalid patterns on an empty vector before the destination", async () => {
+    await expect(
+      engine().engine.rangeQuery(
+        'label_replace(missing, "", "$1", "host", "(")',
+        0,
+        60000,
+        15000,
+      ),
+    ).rejects.toThrow('"(" in label_replace() is not a regular expression.');
+  });
+
   test.each([
     [
       'label_replace(up, "host", "$1", "instance", "(")',
@@ -2209,6 +2334,57 @@ describe("other functions", () => {
 });
 
 describe("subqueries", () => {
+  test.each([
+    "count_over_time(vector(time())[150s:1m])",
+    "rate(vector(time() - 175)[150s:1m])",
+    "sum_over_time(vector(time())[150s:1m] offset 15s)",
+    "sum_over_time(vector(time())[150s:1m] @ 300)",
+    "max_over_time(sum_over_time(vector(time())[90s:1m])[150s:30s])",
+  ])(
+    "a fine chart step retains the correct samples and range edges for %s",
+    async (query: string) => {
+      const result: PromQLQueryResult = await engine().engine.rangeQuery(
+        query,
+        300000,
+        420000,
+        5000,
+      );
+      if (result.resultType !== PromQLResultType.Matrix) {
+        throw new Error("Expected a matrix");
+      }
+
+      expect(result.series[0]!.points).toHaveLength(25);
+      for (const point of result.series[0]!.points) {
+        expect(point.value).toBe(await single(query, point.timestampMs / 1000));
+      }
+    },
+  );
+
+  test("reused windows still check the deadline at each inner step", async () => {
+    let nowMs: number = 0;
+    const error: PromQLError = await queryError(() => {
+      return engine({
+        timeoutMs: 1,
+        now: (): number => {
+          nowMs += 2;
+          return nowMs;
+        },
+      }).engine.rangeQuery("sum_over_time(vector(1)[1h:1m])", 0, 1000, 1000);
+    });
+    expect(error.errorType).toBe(PromQLErrorType.Timeout);
+  });
+
+  test("charges samples once for shared windows and counts each newly aligned step", async () => {
+    const query: string = "sum_over_time(vector(1)[3m:1m])";
+    const limited: PromQLEngine = engine({ maxSamples: 3 }).engine;
+    await expect(
+      limited.rangeQuery(query, 0, 30000, 15000),
+    ).resolves.toBeDefined();
+    await expect(limited.rangeQuery(query, 0, 60000, 30000)).rejects.toThrow(
+      "more than 3 samples",
+    );
+  });
+
   test("evaluate the inner query at aligned steps", async () => {
     // Steps 360, 420, 480, 540 and 600 fall in (300s, 600s].
     expect(await single("count_over_time(vector(1)[5m:1m])")).toBe(5);

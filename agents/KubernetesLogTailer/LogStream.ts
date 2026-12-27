@@ -1,5 +1,6 @@
 import * as k8s from "@kubernetes/client-node";
 import { PassThrough } from "stream";
+import { StringDecoder } from "string_decoder";
 import Logger from "./Logger";
 import OTLPBatcher, { LogEntry } from "./OTLPBatcher";
 import {
@@ -16,7 +17,7 @@ import {
  * remainder of that single line until the next newline.
  */
 export const MAX_LINE_BYTES: number = Math.max(
-  LOG_RECOMBINE_MAX_BYTES,
+  LOG_RECOMBINE_MAX_BYTES || 0,
   256 * 1024,
 );
 
@@ -25,7 +26,9 @@ export const MAX_LINE_BYTES: number = Math.max(
  *   2026-04-22T10:12:33.123456789Z Hello world
  * We split off the leading RFC3339Nano timestamp and the rest becomes the body.
  */
-const TS_SPLIT_REGEX: RegExp = /^(\S+)\s(.*)$/s;
+const TS_SPLIT_REGEX: RegExp = /^(\S+)\s/;
+const UTC_TIMESTAMP: RegExp =
+  /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z$/;
 
 /*
  * A line begins a new log record unless it starts with whitespace or a closing
@@ -78,12 +81,15 @@ export class LogStream {
   private reconnectTimer: NodeJS.Timeout | null = null;
   private consecutiveFailures: number = 0;
   private firstStart: boolean = true;
+  private utcSecond: string = "";
+  private epochSecond: string = "";
   /*
    * In-progress multi-line record being recombined, plus the timer that
    * force-flushes it after a period of stream silence. Each LogStream follows
    * exactly one container, so no per-source keying is needed here.
    */
   private pending: LogEntry | null = null;
+  private pendingBytes: number = 0;
   private recombineTimer: NodeJS.Timeout | null = null;
 
   public constructor(
@@ -135,46 +141,79 @@ export class LogStream {
       return;
     }
     const passthrough: PassThrough = new PassThrough();
-    let carry: string = "";
+    let carry: Buffer | null = null;
+    let carryBytes: number = 0;
     let droppingUntilNewline: boolean = false;
 
-    passthrough.on("data", (chunk: Buffer | string): void => {
-      const text: string =
-        typeof chunk === "string" ? chunk : chunk.toString("utf8");
-      let remainder: string = text;
-
+    passthrough.on("data", (chunk: Buffer): void => {
+      /*
+       * Only scan new bytes. Decoding after framing also keeps UTF-8 characters
+       * intact when Kubernetes splits one across two network chunks.
+       */
+      let start: number = 0;
       if (droppingUntilNewline) {
-        const nlIndex: number = remainder.indexOf("\n");
-        if (nlIndex === -1) {
+        const newline: number = chunk.indexOf(0x0a);
+        if (newline === -1) {
           return;
         }
         droppingUntilNewline = false;
-        remainder = remainder.slice(nlIndex + 1);
+        start = newline + 1;
       }
 
-      const combined: string = carry + remainder;
-      const lines: Array<string> = combined.split("\n");
-      // Keep the trailing partial line for the next chunk, capped at MAX_LINE_BYTES.
-      carry = lines.pop() || "";
-      for (const line of lines) {
-        if (line.length === 0) {
+      while (start < chunk.length) {
+        const newline: number = chunk.indexOf(0x0a, start);
+        if (!carry && newline !== -1 && newline - start <= MAX_LINE_BYTES) {
+          // Most lines fit in one chunk and need no intermediate buffer.
+          if (newline > start) {
+            this.emitLine(chunk.toString("utf8", start, newline));
+          }
+          start = newline + 1;
           continue;
         }
-        this.emitLine(
-          line.length > MAX_LINE_BYTES ? line.slice(0, MAX_LINE_BYTES) : line,
+
+        const end: number = newline === -1 ? chunk.length : newline;
+        const length: number = Math.min(
+          end - start,
+          MAX_LINE_BYTES - carryBytes,
         );
-      }
-      if (carry.length > MAX_LINE_BYTES) {
-        this.emitLine(carry.slice(0, MAX_LINE_BYTES));
-        carry = "";
-        droppingUntilNewline = true;
+        const truncated: boolean = start + length < end;
+        /*
+         * Grow geometrically, bounded even for a line arriving one byte
+         * at a time. Release the allocation as soon as the line is done.
+         */
+        const needed: number = carryBytes + length;
+        if (!carry || needed > carry.length) {
+          const capacity: number = Math.min(
+            MAX_LINE_BYTES,
+            Math.max(needed, carryBytes * 2),
+          );
+          const next: Buffer = Buffer.allocUnsafe(capacity);
+          carry?.copy(next, 0, 0, carryBytes);
+          carry = next;
+        }
+        chunk.copy(carry, carryBytes, start, start + length);
+        carryBytes = needed;
+        if (newline === -1 && !truncated) {
+          return;
+        }
+
+        // On truncation, leave an incomplete final character unflushed.
+        this.emitLine(
+          truncated
+            ? new StringDecoder("utf8").write(carry.subarray(0, carryBytes))
+            : carry.toString("utf8", 0, carryBytes),
+        );
+        carry = null;
+        carryBytes = 0;
+        droppingUntilNewline = newline === -1;
+        start = end + 1;
       }
     });
 
     passthrough.on("end", (): void => {
-      if (carry.length > 0) {
-        this.emitLine(carry);
-        carry = "";
+      if (carry) {
+        this.emitLine(carry.toString("utf8", 0, carryBytes));
+        carry = null;
       }
       this.handleClose(null);
     });
@@ -225,35 +264,48 @@ export class LogStream {
     }
   }
 
-  private emitLine(line: string): void {
-    const match: RegExpMatchArray | null = line.match(TS_SPLIT_REGEX);
-    let body: string;
-    let timestampNanos: string;
-    if (match && match[1] && match[2] !== undefined) {
-      const parsedMs: number = Date.parse(match[1]);
-      if (!Number.isNaN(parsedMs)) {
-        // Preserve sub-millisecond precision if available.
-        const subMs: RegExpMatchArray | null = match[1].match(
-          /\.(\d+)(?:Z|[+-]\d{2}:?\d{2})?$/,
-        );
-        let subNanos: bigint = 0n;
-        if (subMs && subMs[1]) {
-          const frac: string = (subMs[1] + "000000000").slice(0, 9);
-          subNanos = BigInt(frac) - BigInt(parsedMs % 1000) * 1000000n;
-          if (subNanos < 0n) {
-            subNanos = 0n;
-          }
-        }
-        timestampNanos = (BigInt(parsedMs) * 1000000n + subNanos).toString();
-        body = match[2];
-      } else {
-        timestampNanos = (BigInt(Date.now()) * 1000000n).toString();
-        body = line;
-      }
-    } else {
-      timestampNanos = (BigInt(Date.now()) * 1000000n).toString();
-      body = line;
+  private parseTimestamp(timestamp: string): string | null {
+    /*
+     * Kubernetes normally sends UTC timestamps. Within a burst only the
+     * fractional digits change. Reuse the validated whole second and keep
+     * the fraction as text so even the last nanosecond stays exact.
+     */
+    const utc: RegExpExecArray | null = UTC_TIMESTAMP.exec(timestamp);
+    if (utc && utc[1] === this.utcSecond) {
+      return this.epochSecond + (utc[2] ?? "").padEnd(9, "0");
     }
+
+    const parsedMs: number = Date.parse(timestamp);
+    if (Number.isNaN(parsedMs)) {
+      return null;
+    }
+    if (utc && parsedMs >= 1000) {
+      // Cache a canonical string independent of the (possibly huge) log line.
+      this.utcSecond = new Date(parsedMs).toISOString().slice(0, 19);
+      this.epochSecond = Math.floor(parsedMs / 1000).toString();
+      return this.epochSecond + (utc[2] ?? "").padEnd(9, "0");
+    }
+
+    const subMs: RegExpMatchArray | null = timestamp.match(
+      /\.(\d+)(?:Z|[+-]\d{2}:?\d{2})?$/,
+    );
+    let subNanos: bigint = 0n;
+    if (subMs && subMs[1]) {
+      const frac: string = (subMs[1] + "000000000").slice(0, 9);
+      subNanos = BigInt(frac) - BigInt(parsedMs % 1000) * 1000000n;
+      if (subNanos < 0n) {
+        subNanos = 0n;
+      }
+    }
+    return (BigInt(parsedMs) * 1000000n + subNanos).toString();
+  }
+
+  private emitLine(line: string): void {
+    const match: RegExpExecArray | null = TS_SPLIT_REGEX.exec(line);
+    const parsed: string | null = match ? this.parseTimestamp(match[1]!) : null;
+    const body: string = match && parsed ? line.slice(match[0].length) : line;
+    const timestampNanos: string =
+      parsed ?? (BigInt(Date.now()) * 1000000n).toString();
 
     /*
      * Kubernetes embeds the stream marker (stdout/stderr) in CRI logs on disk
@@ -291,32 +343,34 @@ export class LogStream {
     }
 
     const startsNewEntry: boolean = FIRST_ENTRY_REGEX.test(entry.body);
-    if (
-      !startsNewEntry &&
-      this.pending &&
-      this.pending.body.length + 1 + entry.body.length <=
-        LOG_RECOMBINE_MAX_BYTES
-    ) {
-      // Continuation line: fold it into the in-progress record.
-      this.pending.body += "\n" + entry.body;
-      return;
+    if (!startsNewEntry && this.pending) {
+      /*
+       * Measure the first line only if it has continuations. Never rescan
+       * the accumulated record to enforce the byte cap.
+       */
+      const combinedBytes: number =
+        (this.pendingBytes || Buffer.byteLength(this.pending.body)) +
+        1 +
+        Buffer.byteLength(entry.body);
+      if (combinedBytes <= LOG_RECOMBINE_MAX_BYTES) {
+        this.pending.body += "\n" + entry.body;
+        this.pendingBytes = combinedBytes;
+        return;
+      }
     }
 
     /*
      * New entry, nothing to merge into, or the record hit the size cap: flush
      * what we have and start a fresh record from this line.
      */
-    this.flushPending();
+    if (this.pending) {
+      this.batcher.enqueue(this.pending);
+    }
     this.pending = entry;
-    this.armRecombineTimer();
-  }
-
-  private armRecombineTimer(): void {
+    this.pendingBytes = 0;
     if (this.recombineTimer) {
-      /*
-       * Already counting down from when this record started; do not reset, so a
-       * record is held at most LOG_RECOMBINE_FLUSH_MS regardless of trickle.
-       */
+      // Restart only for a new record. Continuations never extend its deadline.
+      this.recombineTimer.refresh();
       return;
     }
     this.recombineTimer = setTimeout((): void => {

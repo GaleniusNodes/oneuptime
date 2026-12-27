@@ -21,6 +21,7 @@ import {
   PromQLMatrixResultSeries,
   PromQLQueryResult,
   PromQLRangeSeries,
+  PromQLRangeSource,
   PromQLResultType,
   PromQLSample,
   PromQLSeries,
@@ -37,8 +38,8 @@ import {
   formatPromQLLabels,
   formatPromQLValue,
   promQLLabelValue,
-  promQLLabelsKey,
   promQLMatchSignature,
+  promQLValueLabelKey,
 } from "./PromQLLabels";
 import PromQLLabelSets from "./PromQLLabelSets";
 import {
@@ -83,10 +84,9 @@ interface ResolvedEngineOptions {
   now: () => number;
 }
 
-interface LoadedSeries {
+interface LoadedSeries extends PromQLRangeSource {
   labels: PromQLLabels;
   timestampsMs: Float64Array;
-  values: Float64Array;
   // When it was marked stale (PromQLSeries.staleTimestampsMs), or null.
   staleTimestampsMs: Float64Array | null;
 }
@@ -212,16 +212,32 @@ const unwrapParens: (expression: PromQLExpression) => PromQLExpression = (
   return current;
 };
 
+interface SubquerySample {
+  labels: PromQLLabels;
+  value: number;
+  key: string;
+}
+
+interface SubqueryCache {
+  steps: Map<number, Array<SubquerySample>>;
+  window:
+    | {
+        firstMs: number;
+        lastMs: number;
+        nextMs: number;
+        series: Array<PromQLRangeSeries>;
+      }
+    | undefined;
+}
+
 class PromQLEvaluation {
   private readonly lookbackDeltaMs: number;
   private readonly defaultSubqueryStepMs: number;
   private readonly maxSamples: number;
   private readonly deadline: number;
   private readonly now: () => number;
-  private readonly subqueryCache: Map<
-    PromQLSubquery,
-    Map<number, Array<PromQLSample>>
-  > = new Map();
+  private readonly subqueryCache: Map<PromQLSubquery, SubqueryCache> =
+    new Map();
   private cachedSamples: number = 0;
   private stepsSinceClockCheck: number = 0;
   // What every step works out from the same label sets, worked out once (#12708).
@@ -305,6 +321,8 @@ class PromQLEvaluation {
               labels: loaded.labels,
               timestampsMs: loaded.timestampsMs.subarray(low, high),
               values: loaded.values.subarray(low, high),
+              source: loaded,
+              startIndex: low,
             });
           }
         }
@@ -441,12 +459,25 @@ class PromQLEvaluation {
       firstMs += stepMs;
     }
 
-    let cache: Map<number, Array<PromQLSample>> | undefined =
-      this.subqueryCache.get(node);
+    let cache: SubqueryCache | undefined = this.subqueryCache.get(node);
 
     if (!cache) {
-      cache = new Map();
+      cache = { steps: new Map(), window: undefined };
       this.subqueryCache.set(node, cache);
+    }
+
+    /*
+     * A finer chart step can ask for exactly the same aligned samples.
+     * Reuse only their grouping. Functions like rate still need this
+     * step's actual range edges, and each inner step checks the deadline.
+     */
+    if (
+      cache.window &&
+      (cache.window.firstMs !== firstMs ||
+        referenceMs < cache.window.lastMs ||
+        referenceMs >= cache.window.nextMs)
+    ) {
+      cache.window = undefined;
     }
 
     const bySeries: Map<
@@ -458,13 +489,17 @@ class PromQLEvaluation {
       }
     > = new Map();
 
-    for (
-      let stepTimeMs: number = firstMs;
-      stepTimeMs <= referenceMs;
-      stepTimeMs += stepMs
-    ) {
+    let lastMs: number = -Infinity;
+    let stepTimeMs: number = firstMs;
+    for (; stepTimeMs <= referenceMs; stepTimeMs += stepMs) {
       this.checkDeadline();
-      let samples: Array<PromQLSample> | undefined = cache.get(stepTimeMs);
+      if (cache.window) {
+        continue;
+      }
+
+      lastMs = stepTimeMs;
+      let samples: Array<SubquerySample> | undefined =
+        cache.steps.get(stepTimeMs);
 
       if (!samples) {
         const value: PromQLEvalValue = this.evaluate(
@@ -480,17 +515,28 @@ class PromQLEvaluation {
           );
         }
 
-        samples = value.samples;
-        cache.set(stepTimeMs, samples);
-        this.cachedSamples += samples.length;
+        this.cachedSamples += value.samples.length;
 
         if (this.cachedSamples > this.maxSamples) {
           throw tooManySamplesError(this.maxSamples);
         }
+
+        /*
+         * Every window uses the aligned step time, so keep the series
+         * key in place of the sample's original timestamp.
+         */
+        samples = value.samples.map((sample: PromQLSample): SubquerySample => {
+          return {
+            labels: sample.labels,
+            value: sample.value,
+            key: this.labelSets.keyOf(sample.labels),
+          };
+        });
+        cache.steps.set(stepTimeMs, samples);
       }
 
       for (const sample of samples) {
-        const key: string = this.labelSets.keyOf(sample.labels);
+        const key: string = sample.key;
         let series:
           | {
               labels: PromQLLabels;
@@ -509,9 +555,15 @@ class PromQLEvaluation {
       }
     }
 
+    cache.window ??= {
+      firstMs,
+      lastMs,
+      nextMs: stepTimeMs,
+      series: Array.from(bySeries.values()),
+    };
     return {
       type: PromQLValueType.RangeVector,
-      series: Array.from(bySeries.values()),
+      series: cache.window.series,
       rangeStartMs,
       rangeEndMs: referenceMs,
       rangeMs: node.rangeMs,
@@ -1026,6 +1078,50 @@ const groupingLabels: (
   return kept;
 };
 
+/*
+ * Keep the best k and at most k new contenders. The kth sample of the
+ * last stable sort still beats every later tie, and its rank can only get
+ * worse as we add samples. Only a strictly better sample can displace it.
+ * Each sort handles at most 2k members, so ranking takes O(n log(k + 1)).
+ */
+const rankedMembers: (
+  members: Array<PromQLSample>,
+  count: number,
+  compare: (a: PromQLSample, b: PromQLSample) => number,
+) => Array<PromQLSample> = (
+  members: Array<PromQLSample>,
+  count: number,
+  compare: (a: PromQLSample, b: PromQLSample) => number,
+): Array<PromQLSample> => {
+  const batchSize: number = count * 2;
+  const best: Array<PromQLSample> = members.slice(0, batchSize).sort(compare);
+
+  if (best.length <= count) {
+    return best;
+  }
+
+  best.length = count;
+  for (let index: number = batchSize; index < members.length; index++) {
+    const candidate: PromQLSample = members[index]!;
+
+    if (compare(candidate, best[count - 1]!) < 0) {
+      best.push(candidate);
+
+      if (best.length === batchSize) {
+        best.sort(compare);
+        best.length = count;
+      }
+    }
+  }
+
+  if (best.length > count) {
+    best.sort(compare);
+    best.length = count;
+  }
+
+  return best;
+};
+
 const aggregate: (
   node: PromQLAggregate,
   samples: Array<PromQLSample>,
@@ -1056,41 +1152,50 @@ const aggregate: (
     const grouping: Array<string> = node.without
       ? node.grouping
       : [...node.grouping, valueLabel];
-    const counts: Map<string, { labels: PromQLLabels; count: number }> =
-      new Map();
+    interface ValueGroup {
+      labels: PromQLLabels;
+      key: (value: string) => string;
+    }
+
+    /*
+     * Group once per input label set, reserving the value label's place
+     * even when it replaces an existing label. Only a new count needs a
+     * copy with the actual value. Keep those copies local to this step.
+     */
+    const groupOf: (labels: PromQLLabels) => ValueGroup = labelSets.madeBy(
+      node,
+      valueLabel,
+      (labels: PromQLLabels): ValueGroup => {
+        const withValue: PromQLLabels = copyOwnValues(labels);
+        writeOwnValue(withValue, valueLabel, "0");
+        const kept: PromQLLabels = groupingLabels(
+          withValue,
+          grouping,
+          node.without,
+        );
+        return { labels: kept, key: promQLValueLabelKey(kept, valueLabel) };
+      },
+    );
+    const counts: Map<string, PromQLSample> = new Map();
 
     for (const sample of samples) {
-      /*
-       * As own keys: `{ ...labels, [valueLabel]: value }` compiles to an
-       * Object.assign that dropped a value label named __proto__.
-       */
-      const withValue: PromQLLabels = copyOwnValues(sample.labels);
-      writeOwnValue(withValue, valueLabel, formatPromQLValue(sample.value));
-      const labels: PromQLLabels = groupingLabels(
-        withValue,
-        grouping,
-        node.without,
-      );
-      const key: string = promQLLabelsKey(labels);
-      const existing: { labels: PromQLLabels; count: number } | undefined =
-        counts.get(key);
+      const group: ValueGroup = groupOf(sample.labels);
+      const value: string = formatPromQLValue(sample.value);
+      const key: string = group.key(value);
+      const existing: PromQLSample | undefined = counts.get(key);
 
       if (existing) {
-        existing.count++;
+        existing.value++;
       } else {
-        counts.set(key, { labels, count: 1 });
+        const labels: PromQLLabels = copyOwnValues(group.labels);
+        if (promQLLabelValue(labels, valueLabel)) {
+          writeOwnValue(labels, valueLabel, value);
+        }
+        counts.set(key, { labels, value: 1, timestampMs: timeMs });
       }
     }
 
-    return Array.from(counts.values()).map(
-      (group: { labels: PromQLLabels; count: number }): PromQLSample => {
-        return {
-          labels: group.labels,
-          value: group.count,
-          timestampMs: timeMs,
-        };
-      },
-    );
+    return Array.from(counts.values());
   }
 
   const groups: Map<
@@ -1153,23 +1258,24 @@ const aggregate: (
     const output: Array<PromQLSample> = [];
     const descending: boolean = operator === PromQLAggregateOperator.Topk;
 
+    const compare: (a: PromQLSample, b: PromQLSample) => number = (
+      a: PromQLSample,
+      b: PromQLSample,
+    ): number => {
+      // NaN is never among the top or the bottom while a number is left.
+      if (Number.isNaN(a.value)) {
+        return Number.isNaN(b.value) ? 0 : 1;
+      }
+
+      if (Number.isNaN(b.value)) {
+        return -1;
+      }
+
+      return descending ? b.value - a.value : a.value - b.value;
+    };
+
     for (const group of groups.values()) {
-      const ordered: Array<PromQLSample> = [...group.members].sort(
-        (a: PromQLSample, b: PromQLSample): number => {
-          // NaN is never among the top or the bottom while a number is left.
-          if (Number.isNaN(a.value)) {
-            return Number.isNaN(b.value) ? 0 : 1;
-          }
-
-          if (Number.isNaN(b.value)) {
-            return -1;
-          }
-
-          return descending ? b.value - a.value : a.value - b.value;
-        },
-      );
-
-      for (const member of ordered.slice(0, count)) {
+      for (const member of rankedMembers(group.members, count, compare)) {
         output.push({
           labels: member.labels,
           value: member.value,
@@ -1663,6 +1769,7 @@ export default class PromQLEngine {
           labels: series.labels,
           timestampsMs: toFloat64Array(series.timestampsMs),
           values: toFloat64Array(series.values),
+          counterSamplesScanned: 0,
           staleTimestampsMs:
             series.staleTimestampsMs && series.staleTimestampsMs.length > 0
               ? toFloat64Array(series.staleTimestampsMs)

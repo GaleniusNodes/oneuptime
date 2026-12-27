@@ -89,6 +89,21 @@ function kindsOf(reach: RuleReach, userId: ObjectID): Array<string> {
 }
 
 describe("read: every path that pages each member", () => {
+  test("repeated team rows keep the first escalation path for an accepted member", async () => {
+    world.addMember(ANA, PLATFORM, true);
+    const first: WorldTeamRow = world.nameTeam(PLATFORM);
+    world.nameTeam(PLATFORM);
+    const reach: RuleReach = await EscalationRuleReach.read({
+      ...RULE,
+      withSchedules: false,
+    });
+    expect(
+      EscalationRuleReach.getPaths(reach, ANA).map((path: RulePath): string => {
+        return path.rowId;
+      }),
+    ).toEqual([first.id.toString()]);
+  });
+
   test("named on the rule, and an accepted member of each of its teams", async () => {
     world.addMember(ANA, PLATFORM, true);
     world.addMember(ANA, PAYMENTS_TEAM, true);

@@ -347,6 +347,7 @@ export class CloudCostAllocationClass {
 
     const digits: Array<string> = "0123456789ABCDEF".split("");
     const contexts: Array<PartitionedContext> = [];
+    const byDigit: Map<string, CloudCostQueryFacts> = new Map();
 
     for (let part: number = 0; part < parts; part++) {
       const own: Array<string> = digits.filter(
@@ -354,25 +355,18 @@ export class CloudCostAllocationClass {
           return index % parts === part;
         },
       );
-      const hashes: Array<string> = [];
-      const classes: Array<number> = [];
+      const facts: CloudCostQueryFacts = {
+        ...ctx.facts,
+        resourceHashes: [],
+        resourceClasses: [],
+      };
 
-      ctx.facts.resourceHashes.forEach((hash: string, index: number): void => {
-        if (own.includes(hash.charAt(0))) {
-          hashes.push(hash);
-          classes.push(ctx.facts.resourceClasses[index]!);
-        }
-      });
+      for (const digit of own) {
+        byDigit.set(digit, facts);
+      }
 
       contexts.push({
-        ctx: {
-          ...ctx,
-          facts: {
-            ...ctx.facts,
-            resourceHashes: hashes,
-            resourceClasses: classes,
-          },
-        },
+        ctx: { ...ctx, facts },
         partition: SQL`has(${{
           type: TableColumnType.ArrayText,
           value: own,
@@ -381,6 +375,17 @@ export class CloudCostAllocationClass {
           .append(SQL`, 1))`),
       });
     }
+
+    // Route each hash once, keeping the class at the same position in its part.
+    ctx.facts.resourceHashes.forEach((hash: string, index: number): void => {
+      const facts: CloudCostQueryFacts | undefined = byDigit.get(
+        hash.charAt(0),
+      );
+      if (facts) {
+        facts.resourceHashes.push(hash);
+        facts.resourceClasses.push(ctx.facts.resourceClasses[index]!);
+      }
+    });
 
     return contexts;
   }

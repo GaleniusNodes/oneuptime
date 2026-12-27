@@ -163,6 +163,15 @@ describe("findCefStart - where the message begins", () => {
     expect(findCefStart(justIn)).toBe(MAX_CEF_PREFIX_LENGTH);
   });
 
+  it("finds the last allowed marker after a malformed version", () => {
+    const prefix: string = "CEF:123456| ".padEnd(MAX_CEF_PREFIX_LENGTH);
+    const message: string = "CEF:12|v|p|1|42|Up|2|msg=up";
+
+    expect(findCefStart(prefix + message)).toBe(MAX_CEF_PREFIX_LENGTH);
+    expect(findCefStart(prefix + " " + message)).toBe(-1);
+    expect(parseCef(prefix + message)).toEqual(parseCef(message));
+  });
+
   it("answers -1 for anything that is not text", () => {
     for (const value of [null, undefined, 0, 12, {}, [], true]) {
       expect(findCefStart(value)).toBe(-1);

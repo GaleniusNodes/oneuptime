@@ -17,6 +17,7 @@ import {
   dropMetricName,
   matchesPromQLMatchers,
   promQLLabelsKey,
+  promQLValueLabelKey,
 } from "../../../Utils/PromQL/PromQLLabels";
 import PromQLLabelSets from "../../../Utils/PromQL/PromQLLabelSets";
 import {
@@ -193,6 +194,10 @@ const STEP_MS: number = 60 * 1000;
 
 const EXPRESSIONS: Array<string> = [
   "rate(requests_total[2m])",
+  "increase(requests_total[5m])",
+  "resets(requests_total[4m])",
+  "rate(requests_total[5m]) - rate(requests_total[2m] offset 1m)",
+  "resets(requests_total[3m:30s])",
   "sum by (job) (rate(requests_total[2m]))",
   "sum without (instance) (requests_total)",
   "avg by (zone) (memory_bytes)",
@@ -216,6 +221,9 @@ const EXPRESSIONS: Array<string> = [
   "topk(2, requests_total)",
   "bottomk(1, memory_bytes)",
   'count_values("value", round(memory_bytes / 50))',
+  'count_values by (job, instance, zone) ("instance", requests_total)',
+  'count_values without (instance, zone) ("__proto__", requests_total)',
+  'count_values without (instance, zone) ("zone", requests_total)',
   "max_over_time(rate(requests_total[2m])[5m:1m])",
   "timestamp(memory_bytes)",
   "predict_linear(memory_bytes[5m], 60)",
@@ -232,6 +240,83 @@ const sameValue: (a: number, b: number) => boolean = (
 };
 
 describe("a range query answers at every step what an instant query at that time answers", () => {
+  test("indexed counter windows include a drop only when both samples are inside", async () => {
+    const data: Array<TestSeries> = [
+      {
+        labels: { __name__: "counter" },
+        samples: [
+          [0, 100],
+          [1, 0],
+          [2, 1],
+          [3, 0],
+          [4, 8],
+          [5, NaN],
+          [6, 0],
+          [7, 2],
+          [8, 1],
+        ],
+      },
+    ];
+    const engine: PromQLEngine = new PromQLEngine(new MemorySource(data));
+    const query: string = "resets(counter[3s])";
+    const run: () => Promise<Array<number>> = async (): Promise<
+      Array<number>
+    > => {
+      const result: PromQLQueryResult = await engine.rangeQuery(
+        query,
+        2000,
+        8000,
+        1000,
+      );
+      return Array.from(byKey(result).get("")!.points.values());
+    };
+    expect(await run()).toEqual([1, 1, 1, 0, 0, 0, 1]);
+    // A second query with the same labels reads a new set of counter values.
+    data[0]!.samples[8] = [8, 3];
+    expect(await run()).toEqual([1, 1, 1, 0, 0, 0, 0]);
+  });
+
+  test("adds reset corrections in sample order including non-finite values", async () => {
+    const engine: PromQLEngine = new PromQLEngine(
+      new MemorySource([
+        {
+          labels: { __name__: "counter" },
+          samples: [
+            [0, 1e20],
+            [1, 0],
+            [2, 1],
+            [3, 0],
+            [4, 2],
+            [5, 0],
+            [6, 4],
+            [7, 1],
+            [8, Infinity],
+            [9, 0],
+            [10, NaN],
+          ],
+        },
+      ]),
+    );
+    for (const query of ["rate(counter[7s])", "increase(counter[7s])"]) {
+      const range: PromQLQueryResult = await engine.rangeQuery(
+        query,
+        4000,
+        10000,
+        1000,
+      );
+      for (const [timeMs, value] of byKey(range).get("")!.points) {
+        const instant: PromQLQueryResult = await engine.instantQuery(
+          query,
+          timeMs,
+        );
+        if (instant.resultType !== PromQLResultType.Vector) {
+          throw new Error("Expected an instant vector");
+        }
+        expect(value).toBe(instant.samples[0]!.value);
+      }
+    }
+  });
+
   test.each(EXPRESSIONS)("%s", async (expression: string) => {
     const engine: PromQLEngine = new PromQLEngine(new MemorySource(DATA));
     const range: Map<
@@ -395,6 +480,80 @@ describe("PromQLLabelSets", () => {
     job: "api",
     ["__proto__"]: "p",
   };
+
+  test("a changing value label has the same key as the complete group", () => {
+    const labels: PromQLLabels = { ...LABELS, zone: "euÿwest" };
+    for (const name of Object.keys(labels)) {
+      const key: (value: string) => string = promQLValueLabelKey(labels, name);
+      for (const value of ["0", "NaN", "+Inf", "-Inf", "0.00000015"]) {
+        expect(key(value)).toBe(promQLLabelsKey({ ...labels, [name]: value }));
+      }
+    }
+
+    expect(promQLValueLabelKey(labels, "absent")("1")).toBe(
+      promQLLabelsKey(labels),
+    );
+  });
+
+  test("count_values replaces the destination and only keeps it when grouped", async () => {
+    const engine: PromQLEngine = new PromQLEngine(
+      new MemorySource([
+        {
+          labels: { __name__: "m", state: "a" },
+          samples: [
+            [0, 0],
+            [1, NaN],
+          ],
+        },
+        {
+          labels: { __name__: "m", state: "b" },
+          samples: [
+            [0, -0],
+            [1, NaN],
+          ],
+        },
+        {
+          labels: { __name__: "m", state: "c" },
+          samples: [
+            [0, Infinity],
+            [1, 0],
+          ],
+        },
+      ]),
+    );
+    expect(
+      await engine.rangeQuery(
+        'count_values by (state) ("state", m)',
+        0,
+        1000,
+        1000,
+      ),
+    ).toEqual({
+      resultType: PromQLResultType.Matrix,
+      series: [
+        { labels: { state: "+Inf" }, points: [{ timestampMs: 0, value: 1 }] },
+        {
+          labels: { state: "0" },
+          points: [
+            { timestampMs: 0, value: 2 },
+            { timestampMs: 1000, value: 1 },
+          ],
+        },
+        { labels: { state: "NaN" }, points: [{ timestampMs: 1000, value: 2 }] },
+      ],
+    });
+    for (const destination of ["state", "__name__"]) {
+      expect(
+        await engine.instantQuery(
+          `count_values without (state) ("${destination}", m)`,
+          0,
+        ),
+      ).toEqual({
+        resultType: PromQLResultType.Vector,
+        samples: [{ labels: {}, value: 3, timestampMs: 0 }],
+      });
+    }
+  });
 
   test("a label set's key is promQLLabelsKey's, worked out once", () => {
     const labelSets: PromQLLabelSets = new PromQLLabelSets();

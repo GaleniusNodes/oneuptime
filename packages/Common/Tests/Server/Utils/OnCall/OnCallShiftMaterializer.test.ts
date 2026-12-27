@@ -1082,6 +1082,51 @@ describe("OnCallShiftMaterializer", () => {
       ]);
     });
 
+    test("a long base shift survives several variants and the first different overlap wins", () => {
+      function shift(userId: string, start: number, end: number): OnCallShift {
+        return {
+          userId,
+          start: new Date(start),
+          end: new Date(end),
+          coverageSeconds: (end - start) / 1000,
+        };
+      }
+      const long: OnCallShift = shift("A", 0, 9000);
+      const base: Array<OnCallShift> = [
+        long,
+        shift("B", 4000, 5000),
+        shift("C", 5000, 7000),
+        shift("D", 9000, 10000),
+      ];
+      const first: OnCallShift = shift("X", 0, 4000);
+      const second: OnCallShift = shift("A", 4000, 7000);
+      const last: OnCallShift = shift("X", 9000, 10000);
+      expect(
+        OnCallShiftMaterializer.diffPolicyVariant(base, [
+          first,
+          second,
+          shift("A", 7000, 9000),
+          last,
+        ]),
+      ).toEqual([
+        { shift: first, globalUserId: "A" },
+        { shift: second, globalUserId: "B" },
+        { shift: last, globalUserId: "D" },
+      ]);
+
+      // Neither input has to be sorted. Keep the order supplied for ties.
+      expect(
+        OnCallShiftMaterializer.diffPolicyVariant(
+          [long, base[3]!, base[2]!, base[1]!],
+          [last, second, first],
+        ),
+      ).toEqual([
+        { shift: last, globalUserId: "D" },
+        { shift: second, globalUserId: "C" },
+        { shift: first, globalUserId: "A" },
+      ]);
+    });
+
     test("diffPolicyVariant keeps only intervals where a different person is on call", () => {
       const base: Array<OnCallShift> = [
         {

@@ -630,6 +630,42 @@ describe("CompatibleIngestService.recordCount", () => {
     ).toBe(7);
   });
 
+  test("skips malformed containers while counting every shape and every slot in a leaf array", () => {
+    const metrics: JSONObject = {
+      resourceMetrics: [
+        null,
+        { scopeMetrics: [false, { metrics: "invalid" }] },
+        {
+          scopeMetrics: [
+            {
+              metrics: [
+                null,
+                1,
+                { gauge: { dataPoints: { length: 10 } } },
+                {
+                  sum: { dataPoints: [null, {}] },
+                  histogram: { dataPoints: [{}] },
+                },
+              ],
+            },
+            { metrics: [{ summary: { dataPoints: [{}] } }] },
+          ],
+        },
+      ],
+    } as unknown as JSONObject;
+    expect(
+      CompatibleIngestService.recordCount(metrics, "resourceMetrics"),
+    ).toBe(4);
+
+    const logs: JSONObject = {
+      resourceLogs: [
+        { scopeLogs: [null, { logRecords: [null, false, {}] }] },
+        { scopeLogs: [{ logRecords: "bad" }, { logRecords: [{}] }] },
+      ],
+    } as unknown as JSONObject;
+    expect(CompatibleIngestService.recordCount(logs, "resourceLogs")).toBe(4);
+  });
+
   test("counts spans", () => {
     expect(
       CompatibleIngestService.recordCount(tracesOf(4), "resourceSpans"),

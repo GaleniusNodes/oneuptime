@@ -1864,6 +1864,17 @@ describe("Unsubscribed At follows Is Unsubscribed on every other write", () => {
     expect(writes[0]!.params[1]).toEqual([SUBSCRIBER_ID.toString()]);
   });
 
+  test("an update reaching only the already-cancelled row leaves both dates alone", async () => {
+    jest
+      .spyOn(StatusPageSubscriberService, "findBy")
+      .mockResolvedValue(matchedRows() as never);
+    const onUpdate: OnUpdate<StatusPageSubscriber> = await hooks.onBeforeUpdate(
+      updateBy({ isUnsubscribed: true }),
+    );
+    await hooks.onUpdateSuccess(onUpdate, [ALREADY_CANCELLED_ID]);
+    expect(query).not.toHaveBeenCalled();
+  });
+
   test("a row the update did not reach is not dated", async () => {
     jest
       .spyOn(StatusPageSubscriberService, "findBy")

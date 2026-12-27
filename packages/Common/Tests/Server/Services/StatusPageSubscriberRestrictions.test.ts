@@ -544,6 +544,22 @@ describe("a change of a subscriber", () => {
     expect(privateUserLookup).not.toHaveBeenCalled();
   });
 
+  test("the first matching page still determines the rules for a contact edit", async () => {
+    existing({ email: "reader@acme.com" });
+    pagesForUpdate.mockResolvedValueOnce([
+      page({}, OTHER_PAGE_ID),
+      page({ allowedSubscriberEmailDomains: "acme.com" }),
+      page({}),
+    ] as never);
+    expect(
+      await refusalOf(
+        hooks.onBeforeUpdate(change({ subscriberEmail: "reader@x.org" })),
+      ),
+    ).toBe(
+      "Only email addresses at acme.com can subscribe to this status page.",
+    );
+  });
+
   test("an email changed to one the page does not take is refused", async () => {
     pageSettings = { allowedSubscriberEmailDomains: "acme.com" };
     existing({ email: "a@acme.com" });

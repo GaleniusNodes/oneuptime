@@ -325,6 +325,19 @@ export class Service extends ProjectReferencesService<MonitorGroup> {
     };
   }
 
+  private indexStatuses(
+    statuses: Array<MonitorStatus>,
+  ): Map<string | undefined, MonitorStatus> {
+    const byId: Map<string | undefined, MonitorStatus> = new Map();
+    for (const status of statuses) {
+      const id: string | undefined = status.id?.toString();
+      if (!byId.has(id)) {
+        byId.set(id, status);
+      }
+    }
+    return byId;
+  }
+
   @CaptureSpan()
   public async getCurrentStatus(
     monitorGroupId: ObjectID,
@@ -403,18 +416,15 @@ export class Service extends ProjectReferencesService<MonitorGroup> {
       throw new BadDataException("Operational state not found.");
     }
 
+    const byId: Map<string | undefined, MonitorStatus> =
+      this.indexStatuses(monitorStatuses);
     for (const monitorGroupResource of monitorGroupResources) {
       if (!monitorGroupResource.monitor) {
         continue;
       }
 
-      const monitorStatus: MonitorStatus | undefined = monitorStatuses.find(
-        (monitorStatus: MonitorStatus) => {
-          return (
-            monitorStatus.id?.toString() ===
-            monitorGroupResource.monitor!.currentMonitorStatusId?.toString()
-          );
-        },
+      const monitorStatus: MonitorStatus | undefined = byId.get(
+        monitorGroupResource.monitor.currentMonitorStatusId?.toString(),
       );
 
       if (monitorStatus && currentStatus.priority! < monitorStatus.priority!) {
@@ -725,6 +735,9 @@ export class Service extends ProjectReferencesService<MonitorGroup> {
       data.monitorGroupResources ||
       (await this.getMonitorGroupResourcesByGroupIds(data.monitorGroupIds));
 
+    const byId: Map<string | undefined, MonitorStatus> = this.indexStatuses(
+      data.monitorStatuses,
+    );
     for (const monitorGroupId of data.monitorGroupIds) {
       let currentStatus: MonitorStatus = operationalStatus;
 
@@ -735,13 +748,9 @@ export class Service extends ProjectReferencesService<MonitorGroup> {
           continue;
         }
 
-        const monitorStatus: MonitorStatus | undefined =
-          data.monitorStatuses.find((monitorStatus: MonitorStatus) => {
-            return (
-              monitorStatus.id?.toString() ===
-              monitorGroupResource.monitor!.currentMonitorStatusId?.toString()
-            );
-          });
+        const monitorStatus: MonitorStatus | undefined = byId.get(
+          monitorGroupResource.monitor.currentMonitorStatusId?.toString(),
+        );
 
         if (
           monitorStatus &&

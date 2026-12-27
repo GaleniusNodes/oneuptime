@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import { test } from "node:test";
+import { PreparedCorrection, prepareCorrection } from "../EngineCorrections";
 import { buildShipment, Shipment } from "../Shipment";
 import { KubernetesCostAllocationIngestRow } from "../Types";
 
@@ -154,4 +155,29 @@ test("the same correction sent twice hashes the same, in any row order", (): voi
 
   assert.strictEqual(a.id, b.id);
   assert.deepStrictEqual(a.rows, b.rows);
+});
+
+test("a prepared fingerprint belongs only to its correction's rows", (): void => {
+  const prepared: PreparedCorrection = prepareCorrection([
+    row({ podName: "b" }),
+    row({ podName: "a" }),
+    row({ podName: "b", totalCost: 0.25 }),
+  ]);
+  const changed: Array<KubernetesCostAllocationIngestRow> = [
+    row({ podName: "b", totalCost: 9 }),
+    row({ podName: "a" }),
+  ];
+
+  assert.deepStrictEqual(
+    buildShipment(prepared.rows, { correction: true, prepared }),
+    buildShipment(prepared.rows, { correction: true }),
+  );
+  assert.deepStrictEqual(
+    buildShipment(changed, { correction: true, prepared }),
+    buildShipment(changed, { correction: true }),
+  );
+  assert.deepStrictEqual(
+    buildShipment(prepared.rows, { prepared }),
+    buildShipment(prepared.rows),
+  );
 });

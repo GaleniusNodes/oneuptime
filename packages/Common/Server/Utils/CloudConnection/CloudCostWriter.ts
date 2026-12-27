@@ -242,6 +242,28 @@ function addAmounts(into: CloudCostAmounts, from: CloudCostAmounts): void {
   }
 }
 
+interface SeriesComparison {
+  desired?: CloudCostSeriesPoint;
+  stored?: CloudCostSeriesPoint;
+}
+
+/*
+ * Most series occur once on each side. Only a duplicate needs a new point
+ * to hold its sum, leaving both inputs untouched.
+ */
+function addSeriesPoint(
+  previous: CloudCostSeriesPoint | undefined,
+  point: CloudCostSeriesPoint,
+): CloudCostSeriesPoint {
+  if (!previous) {
+    return point;
+  }
+
+  const sum: CloudCostAmounts = amountsOf(previous);
+  addAmounts(sum, amountsOf(point));
+  return { ...previous, ...keptAmounts(previous.currency, sum) };
+}
+
 const ZERO_AMOUNTS: Readonly<CloudCostAmounts> = {
   amount: 0,
   amortizedAmount: 0,
@@ -489,40 +511,43 @@ export default class CloudCostWriter {
       data.bases && data.bases.length > 0 ? data.bases : CLOUD_COST_BASES;
 
     const totals: Map<string, CloudCostSeriesPoint> = new Map();
-    const desired: Map<string, CloudCostSeriesPoint> = new Map();
+    /*
+     * Insertion order gives desired series first, then any stored-only
+     * cancellations. Whole-service balances are emitted last as before.
+     */
+    const series: Map<string, SeriesComparison> = new Map();
 
-    for (const point of data.desired.filter(inWindow)) {
-      const map: Map<string, CloudCostSeriesPoint> = point.isServiceTotal
-        ? totals
-        : desired;
-      const key: string = point.isServiceTotal
-        ? CloudCostWriter.serviceKey(point)
-        : CloudCostWriter.seriesKey(point);
-      const existing: CloudCostSeriesPoint | undefined = map.get(key);
-
-      if (existing) {
-        const sum: CloudCostAmounts = amountsOf(existing);
-        addAmounts(sum, amountsOf(point));
-        Object.assign(existing, keptAmounts(existing.currency, sum));
-      } else {
-        map.set(key, {
-          ...point,
-          ...keptAmounts(point.currency, amountsOf(point)),
-        });
+    for (const point of data.desired) {
+      if (!inWindow(point)) {
+        continue;
       }
+
+      if (point.isServiceTotal) {
+        const key: string = CloudCostWriter.serviceKey(point);
+        totals.set(key, addSeriesPoint(totals.get(key), point));
+        continue;
+      }
+
+      const key: string = CloudCostWriter.seriesKey(point);
+      const pair: SeriesComparison = series.get(key) || {};
+      pair.desired = addSeriesPoint(pair.desired, point);
+      series.set(key, pair);
     }
 
-    const stored: Map<string, CloudCostSeriesPoint> = new Map();
     // A whole-service figure's stored series: its resources' sums, and the rest's.
     const totalParts: Map<
       string,
       { resources: CloudCostAmounts; rest: CloudCostAmounts }
     > = new Map();
 
-    for (const point of data.stored.filter(inWindow)) {
-      const serviceKey: string = CloudCostWriter.serviceKey(point);
+    for (const point of data.stored) {
+      if (!inWindow(point)) {
+        continue;
+      }
 
-      if (totals.has(serviceKey)) {
+      const serviceKey: string | undefined =
+        totals.size > 0 ? CloudCostWriter.serviceKey(point) : undefined;
+      if (serviceKey && totals.has(serviceKey)) {
         const parts: { resources: CloudCostAmounts; rest: CloudCostAmounts } =
           totalParts.get(serviceKey) || {
             resources: { ...ZERO_AMOUNTS },
@@ -539,18 +564,9 @@ export default class CloudCostWriter {
       }
 
       const key: string = CloudCostWriter.seriesKey(point);
-      const existing: CloudCostSeriesPoint | undefined = stored.get(key);
-
-      if (existing) {
-        const sum: CloudCostAmounts = amountsOf(existing);
-        addAmounts(sum, amountsOf(point));
-        Object.assign(existing, keptAmounts(existing.currency, sum));
-      } else {
-        stored.set(key, {
-          ...point,
-          ...keptAmounts(point.currency, amountsOf(point)),
-        });
-      }
+      const pair: SeriesComparison = series.get(key) || {};
+      pair.stored = addSeriesPoint(pair.stored, point);
+      series.set(key, pair);
     }
 
     // The difference on each basis read, nothing on the others.
@@ -579,14 +595,8 @@ export default class CloudCostWriter {
     };
 
     const deltas: Array<CloudCostSeriesPoint> = [];
-    const keys: Set<string> = new Set<string>([
-      ...Array.from(desired.keys()),
-      ...Array.from(stored.keys()),
-    ]);
 
-    for (const key of keys) {
-      const want: CloudCostSeriesPoint | undefined = desired.get(key);
-      const have: CloudCostSeriesPoint | undefined = stored.get(key);
+    for (const { desired: want, stored: have } of series.values()) {
       const template: CloudCostSeriesPoint = (want || have)!;
       const delta: CloudCostAmounts | null = differenceOf(
         want ? amountsOf(want) : ZERO_AMOUNTS,
@@ -929,13 +939,20 @@ export default class CloudCostWriter {
     const summaries: Map<string, CloudAccountCostSummary> = new Map();
     const thirtyDaysBack: string = toCloudCostDay(addUtcDays(data.now, -29));
 
+    /*
+     * Seed in request order, including accounts with no costs. Append in
+     * storage order so each basis still adds up in the same order.
+     */
+    const byAccount: Map<string, Array<CloudCostSeriesPoint>> = new Map();
     for (const cloudAccountId of data.cloudAccountIds) {
-      const points: Array<CloudCostSeriesPoint> = data.points.filter(
-        (point: CloudCostSeriesPoint): boolean => {
-          return point.cloudAccountId === cloudAccountId;
-        },
-      );
+      byAccount.set(cloudAccountId, []);
+    }
 
+    for (const point of data.points) {
+      byAccount.get(point.cloudAccountId)?.push(point);
+    }
+
+    for (const [cloudAccountId, points] of byAccount) {
       // The currency most of its cost is in: an account is billed in one.
       const byCurrency: Map<string, number> = new Map();
 

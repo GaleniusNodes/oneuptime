@@ -117,7 +117,17 @@ export default class SnappyBlock {
           throw new SnappyDecodeError("it holds more than its declared length");
         }
 
-        output.set(input.subarray(inPos, inPos + length), outPos);
+        /*
+         * Short literals (often just a changed label or timestamp) cost
+         * less to copy directly than to allocate a view for each one.
+         */
+        if (length <= 16) {
+          for (let index: number = 0; index < length; index++) {
+            output[outPos + index] = input[inPos + index]!;
+          }
+        } else {
+          output.set(input.subarray(inPos, inPos + length), outPos);
+        }
         inPos += length;
         outPos += length;
         continue;

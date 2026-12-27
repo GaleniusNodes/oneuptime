@@ -28,6 +28,7 @@ import {
 } from "../../../Server/Utils/Express";
 import Response from "../../../Server/Utils/Response";
 import { INCIDENT_SCOPE_COLUMNS } from "../../../Server/Utils/StatusPage/IncidentStatusPageScope";
+import StatusPageEpisodeIncidents from "../../../Server/Utils/StatusPage/StatusPageEpisodeIncidents";
 import SortOrder from "../../../Types/BaseDatabase/SortOrder";
 import Color from "../../../Types/Color";
 import Dictionary from "../../../Types/Dictionary";
@@ -1035,6 +1036,53 @@ describe("StatusPageAPI groups incidents by episode on the pages that ask for it
     StatusPageAPI.clearOverviewResponseCache();
   });
 
+  it("indexes repeated and shared episode memberships in shown incident order", async () => {
+    const shared: IncidentEpisodeMember = new IncidentEpisodeMember();
+    shared.incidentId = new ObjectID(OUTAGE_DATABASE.toUpperCase());
+    shared.incidentEpisodeId = new ObjectID(EPISODE_MIXED.toUpperCase());
+
+    const byEpisode: Map<
+      string,
+      Array<Incident>
+    > = await StatusPageEpisodeIncidents.getShownIncidentsByEpisode({
+      statusPage: { _id: GROUPED_PAGE, onlyShowScopedIncidents: false },
+      projectId: PROJECT_ID,
+      episodeIds: [
+        EPISODE_MIXED,
+        EPISODE_OUTAGE,
+        EPISODE_MIXED.toUpperCase(),
+        EPISODE_HIDDEN_ONLY,
+      ],
+      monitorsOnStatusPage: PAGE_MONITORS.map((id: string) => {
+        return new ObjectID(id);
+      }),
+      preloadedMembers: [shared, ...members(), shared],
+    });
+
+    expect(IncidentEpisodeMemberService.findBy).not.toHaveBeenCalled();
+    expect(Array.from(byEpisode.keys())).toEqual([
+      EPISODE_MIXED,
+      EPISODE_OUTAGE,
+      EPISODE_HIDDEN_ONLY,
+    ]);
+    expect(idsOf(byEpisode.get(EPISODE_MIXED))).toEqual([
+      MIX_SHOWN,
+      OUTAGE_DATABASE,
+    ]);
+    expect(idsOf(byEpisode.get(EPISODE_OUTAGE))).toEqual([
+      OUTAGE_DATABASE,
+      OUTAGE_API,
+      OUTAGE_WEBSITE,
+    ]);
+    expect(byEpisode.get(EPISODE_HIDDEN_ONLY)).toEqual([]);
+    expect(
+      StatusPageEpisodeIncidents.getMonitorIdsOfIncidents([
+        ...byEpisode.get(EPISODE_MIXED)!,
+        ...byEpisode.get(EPISODE_OUTAGE)!,
+      ]),
+    ).toEqual([DATABASE_MONITOR, API_MONITOR, STOREFRONT_MONITOR]);
+  });
+
   describe("each answer names the page's mode", () => {
     it.each([
       [GROUPED_PAGE, StatusPageIncidentListMode.GroupedByEpisode],
@@ -1558,6 +1606,45 @@ describe("StatusPageAPI groups incidents by episode on the pages that ask for it
           })
           .sort(),
       );
+    });
+
+    it("keeps shared incidents once per visible episode, newest first, without identifying them", async () => {
+      const shared: IncidentEpisodeMember = new IncidentEpisodeMember();
+      shared.incidentId = new ObjectID(OUTAGE_API.toUpperCase());
+      shared.incidentEpisodeId = new ObjectID(EPISODE_MIXED.toUpperCase());
+      jest
+        .spyOn(IncidentEpisodeMemberService, "findBy")
+        .mockResolvedValue([shared, ...members(), shared] as never);
+
+      const overview: JSONObject = await getJson({
+        route: OVERVIEW_ROUTE,
+        params: pageParams(EPISODES_ONLY_PAGE),
+      });
+      const episodes: JSONArray = overview[
+        TIMELINE_EPISODES_RESPONSE_KEY
+      ] as JSONArray;
+      const monitorsFor: (episodeId: string) => Array<Array<string>> = (
+        episodeId: string,
+      ): Array<Array<string>> => {
+        const rows: JSONArray = find(episodes, episodeId)![
+          EPISODE_INCIDENTS_KEY
+        ] as JSONArray;
+        return rows.map((row: JSONObject): Array<string> => {
+          expect(Object.keys(row).sort()).toEqual(["declaredAt", "monitors"]);
+          return idsOf(row["monitors"]);
+        });
+      };
+
+      expect(monitorsFor(EPISODE_MIXED)).toEqual([
+        [DATABASE_MONITOR],
+        [API_MONITOR],
+      ]);
+      expect(monitorsFor(EPISODE_OUTAGE)).toEqual([
+        [DATABASE_MONITOR],
+        [API_MONITOR],
+        [STOREFRONT_MONITOR],
+      ]);
+      expect(find(episodes, HIDDEN_EPISODE)).toBeUndefined();
     });
 
     it("an episodes-only page's day details name no incident: no id, no title, no hidden or private one", async () => {

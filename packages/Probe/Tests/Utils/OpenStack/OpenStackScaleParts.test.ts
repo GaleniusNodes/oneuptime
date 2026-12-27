@@ -746,6 +746,35 @@ describe("an upload that fits", () => {
     expect(parts[0]).toBe(REPORT);
   });
 
+  test("whole metrics are measured once per report, including on a later read", () => {
+    let reads: number = 0;
+    const point: JSONObject = {
+      get asDouble(): number {
+        reads++;
+        return 2;
+      },
+      label: "東京".repeat(100),
+    };
+    const gauge: JSONObject = { name: "g", gauge: { dataPoints: [point] } };
+    const sum: JSONObject = { name: "s", sum: { dataPoints: [point] } };
+    const report: OpenStackCollectionReport = {
+      ...REPORT,
+      resourceMetrics: [resource([gauge, sum])],
+    };
+
+    const parts: Array<OpenStackCollectionReport> = splitOpenStackReport(
+      report,
+      1024,
+    );
+    expect(parts).toHaveLength(2);
+    expect(reads).toBe(2);
+    expect(parts[0]?.resourceMetrics).toEqual([resource([gauge])]);
+    expect(parts[1]?.resourceMetrics).toEqual([resource([sum])]);
+
+    point["label"] = "small";
+    expect(splitOpenStackReport(report, 1024)[0]).toBe(report);
+  });
+
   test("a larger one is cut under the ceiling, and loses nothing", () => {
     const ceiling: number = 40 * 1024;
     const parts: Array<OpenStackCollectionReport> = splitOpenStackReport(

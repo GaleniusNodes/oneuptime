@@ -625,6 +625,27 @@ describe("a new alert and the project's alert incident rules", () => {
       return monitor;
     }
 
+    test("repeated labels still match the rule on both the alert and its monitor", async () => {
+      const stubs: Stubs = stubAll({
+        rules: [
+          newRule({
+            alertLabels: [LABEL_DATABASE, LABEL_PRODUCTION, LABEL_DATABASE],
+            monitorLabels: [LABEL_DATABASE, LABEL_DATABASE],
+          }),
+        ],
+      });
+      stubs.readMonitor.mockResolvedValue(
+        monitorWith(
+          [LABEL_PRODUCTION, LABEL_DATABASE, LABEL_DATABASE],
+          "prod-db",
+        ) as never,
+      );
+      expect(
+        (await AlertIncidentRuleEngineService.applyRulesToAlert(newAlert()))
+          .outcome,
+      ).toBe(AlertIncidentRuleOutcome.Declared);
+    });
+
     test("a monitor that carries one of the rule's monitor labels matches", async () => {
       const stubs: Stubs = stubAll({
         rules: [newRule({ monitorLabels: [LABEL_PRODUCTION] })],

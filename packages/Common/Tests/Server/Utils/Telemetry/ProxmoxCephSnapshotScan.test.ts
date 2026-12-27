@@ -636,6 +636,33 @@ describe("ProxmoxCephSnapshotScan - Proxmox cluster extras derive", () => {
     expect(extras).toEqual({});
   });
 
+  test("an up guest cannot mask zero online nodes or supply its own missing identity series", () => {
+    const buffers: ProxmoxBuffers = proxmoxBuffers();
+    feedProxmox(
+      buffers,
+      "pve_up",
+      datapoint({ value: 1, labels: { id: "qemu/100" } }),
+    );
+    feedProxmox(
+      buffers,
+      "pve_up",
+      datapoint({ value: 0, labels: { id: "node/pve1" } }),
+    );
+    feedProxmox(
+      buffers,
+      "pve_node_info",
+      datapoint({ value: 1, labels: { id: "node/pve2", name: "pve2" } }),
+    );
+
+    expect(proxmoxEntries(buffers)).toHaveLength(3);
+    expect(
+      deriveProxmoxClusterSnapshotExtras(
+        proxmoxEntries(buffers),
+        buffers.clusterBuffer.get(CLUSTER),
+      ),
+    ).toStrictEqual({ nodeCount: 2, onlineNodeCount: 0 });
+  });
+
   test("guest-only batch writes guestCount without touching node counts", () => {
     const buffers: ProxmoxBuffers = proxmoxBuffers();
     feedProxmox(

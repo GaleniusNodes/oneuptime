@@ -77,6 +77,8 @@ interface NormalizedSpan {
   attributes: Record<string, string>;
 }
 
+type SiblingGroups = Map<string, Array<NormalizedSpan>>;
+
 export default class SpanTreeAnalyzer {
   /*
    * Collapse the variable parts of a span name so repeated operations with
@@ -131,9 +133,6 @@ export default class SpanTreeAnalyzer {
 
     for (const span of normalized) {
       spansById.set(span.spanId, span);
-    }
-
-    for (const span of normalized) {
       if (!span.parentSpanId) {
         continue;
       }
@@ -147,6 +146,21 @@ export default class SpanTreeAnalyzer {
       }
     }
 
+    /*
+     * Both sibling detectors use the same normalized name and SQL. Build
+     * those groups once, only for parents that could meet either threshold.
+     */
+    const groupsByParent: Map<string, SiblingGroups> = new Map();
+    const statements: Map<string, string> = new Map();
+    for (const [parentId, siblings] of childrenByParent) {
+      if (
+        siblings.length >=
+        Math.min(N_PLUS_ONE_MIN_SIBLINGS, SEQUENTIAL_MIN_SIBLINGS)
+      ) {
+        groupsByParent.set(parentId, this.groupSiblings(siblings, statements));
+      }
+    }
+
     const findings: Array<PerformanceFinding> = [];
 
     /*
@@ -157,7 +171,7 @@ export default class SpanTreeAnalyzer {
 
     findings.push(
       ...this.detectNPlusOne(
-        childrenByParent,
+        groupsByParent,
         spansById,
         traceDurationMs,
         groupsReportedAsNPlusOne,
@@ -174,7 +188,7 @@ export default class SpanTreeAnalyzer {
 
     findings.push(
       ...this.detectSequentialSiblings(
-        childrenByParent,
+        groupsByParent,
         spansById,
         traceDurationMs,
         groupsReportedAsNPlusOne,
@@ -253,6 +267,7 @@ export default class SpanTreeAnalyzer {
     spans: Array<AnalyzableSpan>,
   ): Array<NormalizedSpan> {
     const normalized: Array<NormalizedSpan> = [];
+    const names: Map<string, string> = new Map();
 
     for (const span of spans) {
       if (!span.spanId || !span.name) {
@@ -279,11 +294,17 @@ export default class SpanTreeAnalyzer {
         durationMs = 0;
       }
 
+      let normalizedName: string | undefined = names.get(span.name);
+      if (normalizedName === undefined) {
+        normalizedName = this.normalizeSpanName(span.name);
+        names.set(span.name, normalizedName);
+      }
+
       normalized.push({
         spanId: span.spanId,
         parentSpanId: span.parentSpanId || null,
         name: span.name,
-        normalizedName: this.normalizeSpanName(span.name),
+        normalizedName,
         startMs,
         endMs,
         durationMs,
@@ -376,14 +397,23 @@ export default class SpanTreeAnalyzer {
    */
   private static groupSiblings(
     siblings: Array<NormalizedSpan>,
-  ): Map<string, Array<NormalizedSpan>> {
-    const groups: Map<string, Array<NormalizedSpan>> = new Map();
+    statements: Map<string, string>,
+  ): SiblingGroups {
+    const groups: SiblingGroups = new Map();
 
     for (const span of siblings) {
       const statement: string | null = this.getDbStatement(span);
-      const key: string = `${span.normalizedName}\u0000${
-        statement ? this.normalizeDbStatement(statement) : ""
-      }`;
+      let normalizedStatement: string = "";
+      if (statement) {
+        const cached: string | undefined = statements.get(statement);
+        if (cached === undefined) {
+          normalizedStatement = this.normalizeDbStatement(statement);
+          statements.set(statement, normalizedStatement);
+        } else {
+          normalizedStatement = cached;
+        }
+      }
+      const key: string = `${span.normalizedName}\u0000${normalizedStatement}`;
       const group: Array<NormalizedSpan> | undefined = groups.get(key);
       if (group) {
         group.push(span);
@@ -396,17 +426,17 @@ export default class SpanTreeAnalyzer {
   }
 
   private static detectNPlusOne(
-    childrenByParent: Map<string, Array<NormalizedSpan>>,
+    groupsByParent: Map<string, SiblingGroups>,
     spansById: Map<string, NormalizedSpan>,
     traceDurationMs: number,
     groupsReportedAsNPlusOne: Set<string>,
   ): Array<PerformanceFinding> {
     const findings: Array<PerformanceFinding> = [];
 
-    for (const [parentSpanId, siblings] of childrenByParent) {
+    for (const [parentSpanId, groups] of groupsByParent) {
       const parent: NormalizedSpan | undefined = spansById.get(parentSpanId);
 
-      for (const [groupKey, group] of this.groupSiblings(siblings)) {
+      for (const [groupKey, group] of groups) {
         if (group.length < N_PLUS_ONE_MIN_SIBLINGS) {
           continue;
         }
@@ -584,14 +614,14 @@ export default class SpanTreeAnalyzer {
   }
 
   private static detectSequentialSiblings(
-    childrenByParent: Map<string, Array<NormalizedSpan>>,
+    groupsByParent: Map<string, SiblingGroups>,
     spansById: Map<string, NormalizedSpan>,
     traceDurationMs: number,
     groupsReportedAsNPlusOne: Set<string>,
   ): Array<PerformanceFinding> {
     const findings: Array<PerformanceFinding> = [];
 
-    for (const [parentSpanId, siblings] of childrenByParent) {
+    for (const [parentSpanId, groups] of groupsByParent) {
       const parent: NormalizedSpan | undefined = spansById.get(parentSpanId);
 
       // Percent-of-parent needs a parent with a real duration.
@@ -599,7 +629,7 @@ export default class SpanTreeAnalyzer {
         continue;
       }
 
-      for (const [groupKey, group] of this.groupSiblings(siblings)) {
+      for (const [groupKey, group] of groups) {
         if (group.length < SEQUENTIAL_MIN_SIBLINGS) {
           continue;
         }

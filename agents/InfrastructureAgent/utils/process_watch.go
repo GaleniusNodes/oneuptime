@@ -1,6 +1,8 @@
 package utils
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -79,10 +81,15 @@ type commNamer interface {
 // watchSearch is what is still looked for: the values no process found so far
 // has.
 type watchSearch struct {
-	names, commands, pids map[string]bool
+	names, commands map[string]bool
+	pids            map[int32]bool
+	sortedNames     []string
 }
 
 func valueSet(values []string) map[string]bool {
+	if len(values) == 0 {
+		return nil
+	}
 	set := make(map[string]bool, len(values))
 	for _, value := range values {
 		set[value] = true
@@ -96,12 +103,28 @@ func newWatchSearch(watch *model.WatchedProcesses, reported []*model.ServerProce
 	search := &watchSearch{
 		names:    valueSet(watch.Names),
 		commands: valueSet(watch.Commands),
-		pids:     valueSet(watch.PIDs),
+	}
+	// Parse the handful of watched PIDs once. Only the exact decimal
+	// spelling matches a reported PID: "+12" and "012" do not match 12.
+	if len(watch.PIDs) > 0 {
+		search.pids = make(map[int32]bool, len(watch.PIDs))
+		for _, value := range watch.PIDs {
+			if pid, err := strconv.ParseInt(value, 10, 32); err == nil && strconv.FormatInt(pid, 10) == value {
+				search.pids[int32(pid)] = true
+			}
+		}
 	}
 	for _, p := range reported {
-		delete(search.names, normalizedProcessValue(p.Name))
-		delete(search.commands, normalizedProcessValue(p.Command))
-		delete(search.pids, strconv.Itoa(int(p.Pid)))
+		if search.done() {
+			break
+		}
+		if len(search.names) > 0 {
+			delete(search.names, normalizedProcessValue(p.Name))
+		}
+		if len(search.commands) > 0 {
+			delete(search.commands, normalizedProcessValue(p.Command))
+		}
+		delete(search.pids, p.Pid)
 	}
 	return search
 }
@@ -110,38 +133,39 @@ func (s *watchSearch) done() bool {
 	return len(s.names) == 0 && len(s.commands) == 0 && len(s.pids) == 0
 }
 
-// watchedValue is a value a process has, of the set it was looked for in.
-type watchedValue struct {
-	set   map[string]bool
-	value string
-}
-
-// valuesOf is what p has of the values still looked for.
-func (s *watchSearch) valuesOf(p runningProcess) []watchedValue {
-	var found []watchedValue
-
-	if len(s.pids) > 0 {
-		if pid := strconv.Itoa(int(p.PID())); s.pids[pid] {
-			found = append(found, watchedValue{s.pids, pid})
-		}
-	}
-
+// reportIfWatched reports a process once for all the values it matches.
+func (s *watchSearch) reportIfWatched(r rankedProcess, totalMemory uint64) *model.ServerProcess {
+	p := r.process
+	pidMatches := len(s.pids) > 0 && s.pids[p.PID()]
+	var name, command string
+	var nameMatches, commandMatches bool
 	if len(s.names) > 0 {
-		if name, ok := s.nameOf(p); ok && s.names[name] {
-			found = append(found, watchedValue{s.names, name})
-		}
+		var ok bool
+		name, ok = s.nameOf(p)
+		nameMatches = ok && s.names[name]
 	}
-
 	if len(s.commands) > 0 {
 		if cmdline, err := p.Cmdline(); err == nil {
-			command := normalizedProcessValue(truncateCmdline(cmdline, MaxProcessCmdlineBytes))
-			if s.commands[command] {
-				found = append(found, watchedValue{s.commands, command})
-			}
+			command = normalizedProcessValue(truncateCmdline(cmdline, MaxProcessCmdlineBytes))
+			commandMatches = s.commands[command]
 		}
 	}
-
-	return found
+	if !pidMatches && !nameMatches && !commandMatches {
+		return nil
+	}
+	proc := reportedProcess(r, totalMemory)
+	if proc == nil {
+		// It could not be named. Keep looking for another process with the value.
+		return nil
+	}
+	delete(s.pids, proc.Pid)
+	if nameMatches {
+		delete(s.names, name)
+	}
+	if commandMatches {
+		delete(s.commands, command)
+	}
+	return proc
 }
 
 // nameOf is p's name, normalized, when it may be one looked for. A name its
@@ -170,19 +194,21 @@ func (s *watchSearch) nameOf(p runningProcess) (string, bool) {
 }
 
 func (s *watchSearch) someNameStartsWith(prefix string) bool {
-	for name := range s.names {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
+	// Only a cut name needs a prefix search. The remaining set only
+	// shrinks, so its size tells us when the sorted copy needs refreshing.
+	if len(s.sortedNames) != len(s.names) {
+		s.sortedNames = slices.AppendSeq(s.sortedNames[:0], maps.Keys(s.names))
+		slices.Sort(s.sortedNames)
 	}
-	return false
+	i, _ := slices.BinarySearch(s.sortedNames, prefix)
+	return i < len(s.sortedNames) && strings.HasPrefix(s.sortedNames[i], prefix)
 }
 
 // watchedProcesses are the processes of rest - the ones not reported - that
 // have a value watch names, each reported as the top ones are: one process for
 // each value, the first found, in rest's order.
 func watchedProcesses(watch *model.WatchedProcesses, reported []*model.ServerProcess, rest []rankedProcess, totalMemory uint64) []*model.ServerProcess {
-	if watch == nil || len(rest) == 0 {
+	if watch == nil || len(rest) == 0 || len(watch.Names)+len(watch.Commands)+len(watch.PIDs) == 0 {
 		return nil
 	}
 
@@ -192,19 +218,8 @@ func watchedProcesses(watch *model.WatchedProcesses, reported []*model.ServerPro
 		if search.done() {
 			break
 		}
-		values := search.valuesOf(r.process)
-		if len(values) == 0 {
-			continue
-		}
-		proc := reportedProcess(r, totalMemory)
-		if proc == nil {
-			// It could not be named, so it is not reported: another process
-			// may still have the value.
-			continue
-		}
-		found = append(found, proc)
-		for _, v := range values {
-			delete(v.set, v.value)
+		if proc := search.reportIfWatched(r, totalMemory); proc != nil {
+			found = append(found, proc)
 		}
 	}
 	return found

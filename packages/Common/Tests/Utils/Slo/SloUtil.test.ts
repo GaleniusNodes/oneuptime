@@ -136,6 +136,35 @@ describe("SloUtil", () => {
    * silently erases the 10:30-11:00 half of it.
    */
   describe("the union correctness case: A Offline 10:00-11:00, B Operational 10:30-12:00", () => {
+    test("duplicate and missing status IDs never duplicate downtime", () => {
+      const row: MonitorStatusTimeline = offline(
+        MONITOR_A_ID,
+        "2026-07-18T10:00:00.000Z",
+        "2026-07-18T11:00:00.000Z",
+      );
+      const copy: MonitorStatus = new MonitorStatus();
+      copy.id = new ObjectID(OFFLINE_STATUS_ID.toString());
+      const rows: Array<MonitorStatusTimeline> = [
+        row,
+        operational(
+          MONITOR_A_ID,
+          "2026-07-18T11:00:00.000Z",
+          "2026-07-18T12:00:00.000Z",
+        ),
+      ];
+      expect(
+        SloUtil.getDowntimeIntervalsForMonitor(
+          MONITOR_A_ID,
+          rows,
+          [new MonitorStatus(), copy, offlineStatus],
+          window,
+        ),
+      ).toEqual([{ startDate: row.startsAt, endDate: row.endsAt }]);
+      expect(
+        SloUtil.getDowntimeIntervalsForMonitor(MONITOR_A_ID, rows, [], window),
+      ).toEqual([]);
+    });
+
     const window: UptimeWindow = {
       startDate: new Date("2026-07-18T10:00:00.000Z"),
       endDate: new Date("2026-07-18T13:00:00.000Z"),

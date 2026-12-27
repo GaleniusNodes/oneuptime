@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -25,10 +26,10 @@ import (
 // rank the processes are all in it, and so is the name. gopsutil's Process
 // read that file for the start and again for the CPU time, statm for the
 // memory, and the host's boot time (/proc/stat, or /proc/uptime in a
-// container) with each of the first two. What only a reported process needs -
-// its command line, status, threads and user - is read through gopsutil, of
-// the reported processes alone, and a user's name is looked up once an hour,
-// not again for every process (usernameOf).
+// container) with each of the first two. Command lines are read only as far
+// as a report or watch needs. Status, threads and user are read through
+// gopsutil for reported processes, with user names cached for an hour
+// (usernameOf).
 
 // procRoot is /proc, or where HOST_PROC says the host's is, as gopsutil reads
 // it.
@@ -73,13 +74,22 @@ func parseProcStat(content []byte) (procStat, error) {
 	if open < 0 || end < open || end+2 > len(content) {
 		return procStat{}, errors.New("malformed stat file: no command name")
 	}
-	// The fields after the name: proc(5) numbers them from 3, the state.
-	fields := strings.Fields(string(content[end+2:]))
-	if len(fields) < 24-2 {
-		return procStat{}, fmt.Errorf("malformed stat file: %d fields after the command name, want at least 22", len(fields))
+	// proc(5) numbers the fields after the name from 3 (state). Stop at
+	// 24 (rss) rather than copying and splitting the whole line for every PID.
+	var fields [24 - 2][]byte
+	n := 0
+	for value := range bytes.FieldsSeq(content[end+2:]) {
+		fields[n] = value
+		n++
+		if n == len(fields) {
+			break
+		}
+	}
+	if n < len(fields) {
+		return procStat{}, fmt.Errorf("malformed stat file: %d fields after the command name, want at least 22", n)
 	}
 	field := func(number int) string {
-		return fields[number-3]
+		return string(fields[number-3])
 	}
 
 	stat := procStat{comm: string(content[open+1 : end])}
@@ -188,8 +198,48 @@ func (p *procfsProcess) commName() (string, bool, bool) {
 	return stat.comm, len(stat.comm) < 15, true
 }
 
+// Cmdline returns the same prefix the report and process filters use. A
+// classpath can be many kilobytes long even when only 512 bytes are needed.
 func (p *procfsProcess) Cmdline() (string, error) {
-	return p.gopsutilProcess().Cmdline()
+	file, err := os.Open(filepath.Join(procRoot(), strconv.Itoa(int(p.pid)), "cmdline"))
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	return readProcCmdline(file)
+}
+
+func readProcCmdline(file *os.File) (string, error) {
+	// Like gopsutil, join nonempty NUL-separated arguments with one space.
+	// A run of NULs can cross reads, so add the space only at the next
+	// argument. Allow for both that space and its first byte past the cap.
+	command := make([]byte, 0, MaxProcessCmdlineBytes+2)
+	var chunk [MaxProcessCmdlineBytes + 1]byte
+	separator := false
+	for {
+		n, err := file.Read(chunk[:])
+		if err != nil && err != io.EOF {
+			return "", err
+		}
+		for _, c := range chunk[:n] {
+			if c == 0 {
+				separator = len(command) > 0
+				continue
+			}
+			if separator {
+				command = append(command, ' ')
+				separator = false
+			}
+			command = append(command, c)
+			// truncateCmdline needs the next byte to detect a split rune.
+			if len(command) > MaxProcessCmdlineBytes {
+				return truncateCmdline(string(command), MaxProcessCmdlineBytes), nil
+			}
+		}
+		if err == io.EOF {
+			return string(command), nil
+		}
+	}
 }
 
 func (p *procfsProcess) Status() ([]string, error) {

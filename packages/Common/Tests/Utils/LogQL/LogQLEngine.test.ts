@@ -445,6 +445,125 @@ describe("unwrapped range aggregations", () => {
 });
 
 describe("a metric query over a range", () => {
+  test.each([
+    ["count_over_time", [1, 2, 3, 2, 1, 1]],
+    ["rate", [1 / 20, 2 / 20, 3 / 20, 2 / 20, 1 / 20, 1 / 20]],
+    ["bytes_over_time", [1, 3, 9, 7, 4, 4]],
+    ["bytes_rate", [1 / 20, 3 / 20, 9 / 20, 7 / 20, 4 / 20, 4 / 20]],
+  ] as Array<[string, Array<number>]>)(
+    "%s follows overlapping windows, counting the rewritten UTF-8 lines",
+    async (operation: string, expected: Array<number>) => {
+      const source: HeldLogs = new HeldLogs(
+        [
+          log(45, { ...API, message: "done" }, "original"),
+          log(10, { ...API, message: "€" }, "original", 1),
+          log(0, { ...API, message: "a" }, "original"),
+          log(20, { ...API, message: "🙂" }, "original"),
+          log(10, { ...API, message: "é" }, "original"),
+        ],
+        false,
+      );
+      const result: LogQLResult = await new LogQLEngine(source).rangeQuery({
+        query: `${operation}({job="api"} | line_format "{{.message}}" | keep job [20s] offset 10s)`,
+        startMs: T0_MS + 10000,
+        endMs: T0_MS + 70000,
+        stepMs: 10000,
+        limit: 100,
+        direction: LogQLDirection.Backward,
+      });
+
+      /*
+       * The window ending at 30s includes the line one nanosecond past
+       * 10s. The next window is empty, with no point even for bytes_rate.
+       */
+      expect(
+        result.resultType === "metric" &&
+          result.result.resultType === PromQLResultType.Matrix &&
+          result.result.series[0]!.points,
+      ).toEqual(
+        [10, 20, 30, 40, 60, 70].map((second: number, index: number) => {
+          return { timestampMs: T0_MS + second * 1000, value: expected[index] };
+        }),
+      );
+    },
+  );
+
+  test("absence follows all streams through gaps, offsets and filtered lines", async () => {
+    const source: HeldLogs = new HeldLogs(
+      [
+        log(40, WEB, "ok=yes"),
+        log(30, API, "ok=no"),
+        log(10, API, "ok=yes", 1),
+        log(10, WEB, "ok=yes"),
+      ],
+      false,
+    );
+    const result: LogQLResult = await new LogQLEngine(source).rangeQuery({
+      query:
+        'absent_over_time({env="prod"} | logfmt | ok="yes" [10s] offset 5s)',
+      startMs: T0_MS + 5000,
+      endMs: T0_MS + 55000,
+      stepMs: 10000,
+      limit: 100,
+      direction: LogQLDirection.Backward,
+    });
+
+    expect(
+      result.resultType === "metric" &&
+        result.result.resultType === PromQLResultType.Matrix &&
+        result.result.series,
+    ).toEqual([
+      {
+        labels: { env: "prod" },
+        points: [5, 35, 55].map((second: number) => {
+          return { timestampMs: T0_MS + second * 1000, value: 1 };
+        }),
+      },
+    ]);
+  });
+
+  test.each([
+    ["sum_over_time", [4, 1, -2]],
+    ["rate", [4 / 20, 1 / 20, -2 / 20]],
+    ["avg_over_time", [2, 0.5, -2]],
+    ["first_over_time", [1, 3, -2]],
+    ["last_over_time", [3, -2, -2]],
+    ["min_over_time", [1, -2, -2]],
+    ["max_over_time", [3, 3, -2]],
+    ["stdvar_over_time", [1, 6.25, 0]],
+    ["stddev_over_time", [1, 2.5, 0]],
+  ] as Array<[string, Array<number>]>)(
+    "%s reads only the current unwrapped values after a large value expires",
+    async (operation: string, expected: Array<number>) => {
+      const source: HeldLogs = new HeldLogs(
+        [
+          log(30, API, "value=-2"),
+          log(0, API, "value=1e16"),
+          log(20, API, "value=3"),
+          log(10, API, "value=1"),
+        ],
+        false,
+      );
+      const result: LogQLResult = await new LogQLEngine(source).rangeQuery({
+        query: `${operation}({job="api"} | logfmt | unwrap value [20s])`,
+        startMs: T0_MS + 10000,
+        endMs: T0_MS + 40000,
+        stepMs: 10000,
+        limit: 100,
+        direction: LogQLDirection.Backward,
+      });
+      expect(
+        result.resultType === "metric" &&
+          result.result.resultType === PromQLResultType.Matrix &&
+          result.result.series[0]!.points.slice(1).map(
+            (point: { value: number }) => {
+              return point.value;
+            },
+          ),
+      ).toEqual(expected);
+    },
+  );
+
   test.each([true, false])(
     "each step's window, the same counted at the source or here (%s)",
     async (countsAtSource: boolean) => {
@@ -536,6 +655,78 @@ describe("a metric query over a range", () => {
         timeMs: T0_MS + 60000,
       }),
     ).rejects.toThrow("the query reads more than 3 log lines");
+  });
+});
+
+describe("sparse buckets counted at the source", () => {
+  test.each([
+    "count_over_time",
+    "rate",
+    "bytes_over_time",
+    "bytes_rate",
+    "absent_over_time",
+  ])(
+    "%s agrees with the lines for unsorted buckets and collapsed labels",
+    async (operation: string) => {
+      const rows: Array<LogQLLogRow> = [
+        log(201, API, "late"),
+        log(4, WEB, "€"),
+        log(4, API, "a"),
+        log(5, WEB, ""),
+        log(73, API, "between steps"),
+        log(145, WEB, "later"),
+      ];
+
+      /*
+       * Drop job to combine two counts in the same bucket. A 13s window
+       * overlaps at 7s steps and skips intervening buckets at 19s steps.
+       */
+      for (const stepMs of [7000, 19000]) {
+        const request: Parameters<LogQLEngine["rangeQuery"]>[0] = {
+          query: `${operation}({env="prod"} | drop job [13s] offset 3s)`,
+          startMs: T0_MS,
+          endMs: T0_MS + 220000,
+          stepMs,
+          limit: 100,
+          direction: LogQLDirection.Backward,
+        };
+        const source: HeldLogs = new HeldLogs(rows, true);
+        const byBucket: LogQLResult = await new LogQLEngine(source).rangeQuery(
+          request,
+        );
+        const byLine: LogQLResult = await new LogQLEngine(
+          new HeldLogs(rows, false),
+        ).rangeQuery(request);
+        expect(byBucket).toEqual(byLine);
+      }
+    },
+  );
+
+  test("absence across unrelated series includes empty steps before and after the logs", async () => {
+    const source: HeldLogs = new HeldLogs(
+      [log(25, WEB, "web"), log(5, API, "api")],
+      true,
+    );
+    const result: LogQLResult = await new LogQLEngine(source).rangeQuery({
+      query: 'absent_over_time({env="prod"}[10s])',
+      startMs: T0_MS,
+      endMs: T0_MS + 40000,
+      stepMs: 10000,
+      limit: 100,
+      direction: LogQLDirection.Backward,
+    });
+    expect(
+      result.resultType === "metric" &&
+        result.result.resultType === PromQLResultType.Matrix &&
+        result.result.series,
+    ).toEqual([
+      {
+        labels: { env: "prod" },
+        points: [0, 20, 40].map((second: number) => {
+          return { timestampMs: T0_MS + second * 1000, value: 1 };
+        }),
+      },
+    ]);
   });
 });
 

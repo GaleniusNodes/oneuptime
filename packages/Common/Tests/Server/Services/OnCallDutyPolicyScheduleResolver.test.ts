@@ -1,3 +1,5 @@
+import type User from "../../../Models/DatabaseModels/User";
+import type { LayerProps } from "../../../Types/OnCallDutyPolicy/Layer";
 import OnCallDutyPolicyScheduleService, {
   ResolvedPolicyVariant,
   ResolvedShiftSegments,
@@ -288,6 +290,39 @@ describe("OnCallDutyPolicyScheduleService shift resolver", () => {
           (segment as unknown as Record<string, unknown>)["layerName"],
         ).toBe("Primary");
       }
+    });
+
+    test("keeps repeated turns and empty layers while listing each schedule member once", async () => {
+      const db: FakeDb = baseDb();
+      dailyLayer(db, { layerId: "empty", order: 2, users: [] });
+      dailyLayer(db, {
+        layerId: "backup",
+        order: 3,
+        users: ["C", "A", "C", "D"],
+      });
+      db.layerUsers.push(
+        makeLayerUser({
+          id: "missing-user",
+          scheduleId: SCHEDULE,
+          layerId: "backup",
+          projectId: PROJECT,
+          userId: "missing",
+          order: 5,
+        }),
+      );
+      db.layerUsers[db.layerUsers.length - 1]!["user"] = null;
+      db.layerUsers.reverse();
+
+      const result: ResolvedShiftSegments = await resolve(db);
+
+      expect(
+        result.layerProps.map((layer: LayerProps) => {
+          return layer.users.map((user: User) => {
+            return user.id!.toString();
+          });
+        }),
+      ).toEqual([["A", "B"], [], ["C", "A", "C", "D"]]);
+      expect(result.scheduleUserIds).toEqual(["A", "B", "C", "D"]);
     });
 
     test("omits the timezone key for a legacy schedule without one", async () => {
@@ -749,6 +784,82 @@ describe("OnCallDutyPolicyScheduleService shift resolver", () => {
       expect(
         coveringSegment(resolved.segments, at("2026-03-04T11:00:00Z"))!.title,
       ).toBe("G");
+    });
+
+    test("orders variants by attachment and keeps only participating rows in selection order", async () => {
+      const db: FakeDb = twoPolicyDb();
+      const lastChange: Date = at("2026-09-01T10:00:00Z");
+      const atNoon: Date = at("2026-03-03T12:00:00Z");
+      const onCall: string = coveringSegment(
+        (await resolve(db)).segments,
+        atNoon,
+      )!.title;
+      const window: {
+        projectId: string;
+        overrideUserId: string;
+        startsAt: Date;
+        endsAt: Date;
+      } = {
+        projectId: PROJECT,
+        overrideUserId: onCall,
+        startsAt: OVERRIDE_START,
+        endsAt: OVERRIDE_END,
+      };
+
+      db.overrides.push(
+        makeOverride({
+          ...window,
+          id: "p1",
+          policyId: "P1",
+          routeAlertsToUserId: "First",
+        }),
+        makeOverride({
+          ...window,
+          id: "global",
+          routeAlertsToUserId: "Global",
+        }),
+        makeOverride({
+          ...window,
+          id: "p2",
+          policyId: "P2",
+          routeAlertsToUserId: "Second",
+          updatedAt: lastChange,
+        }),
+        makeOverride({
+          ...window,
+          id: "p1-again",
+          policyId: "P1",
+          routeAlertsToUserId: "Later",
+        }),
+        makeOverride({
+          ...window,
+          id: "other",
+          policyId: "P3",
+          routeAlertsToUserId: "Other",
+          updatedAt: at("2026-10-01T10:00:00Z"),
+        }),
+      );
+
+      const resolved: ResolvedShiftSegments = await resolve(db);
+      expect(coveringSegment(resolved.segments, atNoon)!.title).toBe("Global");
+      expect(
+        resolved.policyVariants.map((variant: ResolvedPolicyVariant) => {
+          return [
+            variant.policyId,
+            variant.policyName,
+            coveringSegment(variant.segments, atNoon)!.title,
+          ];
+        }),
+      ).toEqual([
+        ["P2", "Checkout", "Second"],
+        ["P1", "Payments", "First"],
+      ]);
+      expect(
+        resolved.overrides.map((row: UserOverrideRecord) => {
+          return row.routeAlertsToUserId;
+        }),
+      ).toEqual(["Global", "Second", "First", "Later"]);
+      expect(resolved.lastModifiedAt).toEqual(lastChange);
     });
 
     test("scoped overrides for a non-member do not create a variant", async () => {

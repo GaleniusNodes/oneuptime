@@ -795,17 +795,17 @@ export function pickSeverity<
 function idsOf(
   items: ReadonlyArray<{ id?: ObjectID | null } | null | undefined>,
 ): Array<string> {
-  const ids: Array<string> = [];
+  const ids: Set<string> = new Set();
 
   for (const item of items) {
     const id: string = idText(item?.id);
 
-    if (id && !ids.includes(id)) {
-      ids.push(id);
+    if (id) {
+      ids.add(id);
     }
   }
 
-  return ids;
+  return Array.from(ids);
 }
 
 /*
@@ -3444,22 +3444,15 @@ export class WhoIsToldService {
       string,
       Array<string>
     >();
-    const order: Array<string> = [];
-
-    const namedIds: Array<string> = data.namedPolicyIds
-      .map((id: ObjectID | string | null | undefined): string => {
-        return idText(id);
-      })
-      .filter((id: string): boolean => {
-        // A policy that is gone, or another project's, is never paged.
-        return Boolean(id) && data.context.policyNames.has(id);
-      });
-
-    for (const id of namedIds) {
-      if (!order.includes(id)) {
-        order.push(id);
+    const namedIds: Set<string> = new Set();
+    for (const id of data.namedPolicyIds) {
+      const key: string = idText(id);
+      // A deleted policy or a policy from another project must stay out.
+      if (key && data.context.policyNames.has(key)) {
+        namedIds.add(key);
       }
     }
+    const order: Set<string> = new Set(namedIds);
 
     const rules: Array<WhoIsToldRule> = [];
 
@@ -3476,14 +3469,13 @@ export class WhoIsToldService {
           continue;
         }
 
-        if (!order.includes(policyId)) {
-          order.push(policyId);
+        order.add(policyId);
+        const ids: Array<string> | undefined = ruleIdsByPolicy.get(policyId);
+        if (ids) {
+          ids.push(ruleId);
+        } else {
+          ruleIdsByPolicy.set(policyId, [ruleId]);
         }
-
-        ruleIdsByPolicy.set(policyId, [
-          ...(ruleIdsByPolicy.get(policyId) || []),
-          ruleId,
-        ]);
       }
     }
 
@@ -3493,12 +3485,12 @@ export class WhoIsToldService {
 
     // A holiday is outside a rule's working hours, as the engines read it (#12639).
     const holidays: OnCallRuleHolidays =
-      order.length > 0
+      order.size > 0
         ? await HolidayService.getHolidaysOfRules(data.rules)
         : new Map();
 
     for (const policyId of order) {
-      const isNamed: boolean = namedIds.includes(policyId);
+      const isNamed: boolean = namedIds.has(policyId);
 
       const policy: WhoIsToldPolicy = await this.resolvePolicy({
         context: data.context,
@@ -3510,12 +3502,13 @@ export class WhoIsToldService {
         isEpisode: data.isEpisode,
       });
 
+      const matchingRules: Set<string> = new Set(policy.ruleIds);
       policies.push({
         ...policy,
         pagesAtOnce: this.isPolicyPagedAtOnce({
           isNamed: isNamed,
           rules: data.rules.filter((rule: PagingRule): boolean => {
-            return policy.ruleIds.includes(idText(rule.id));
+            return matchingRules.has(idText(rule.id));
           }),
           now: now,
           holidays: holidays,
@@ -3548,7 +3541,7 @@ export class WhoIsToldService {
     const matches: Array<WhoIsToldOwnerMatch> = [];
 
     for (const rule of data.rules) {
-      const ownerNames: Array<string> = [];
+      const ownerNames: Set<string> = new Set();
 
       for (const id of AlertOnCallRuleEngineService.getOwnersMakingRuleMatch({
         rule: rule,
@@ -3560,13 +3553,16 @@ export class WhoIsToldService {
             ? data.context.teamNames.get(key)
             : data.context.userNames.get(key)) || "";
 
-        if (name && !ownerNames.includes(name)) {
-          ownerNames.push(name);
+        if (name) {
+          ownerNames.add(name);
         }
       }
 
-      if (ownerNames.length > 0) {
-        matches.push({ ruleId: idText(rule.id), ownerNames: ownerNames });
+      if (ownerNames.size > 0) {
+        matches.push({
+          ruleId: idText(rule.id),
+          ownerNames: Array.from(ownerNames),
+        });
       }
     }
 
@@ -4578,18 +4574,18 @@ export class WhoIsToldService {
   }
 
   private static namesOf(users: Array<User>): Array<string> {
-    const names: Array<string> = [];
+    const names: Set<string> = new Set();
 
     for (const user of users) {
       const name: string =
         user.name?.toString() || user.email?.toString() || "";
 
-      if (name && !names.includes(name)) {
-        names.push(name);
+      if (name) {
+        names.add(name);
       }
     }
 
-    return names;
+    return Array.from(names);
   }
 
   // People's names (or emails), in the order of their ids, each read once.
@@ -4683,17 +4679,17 @@ export class WhoIsToldService {
     ids: Array<string>,
     names: Map<string, string>,
   ): Array<string> {
-    const inOrder: Array<string> = [];
+    const inOrder: Set<string> = new Set();
 
     for (const id of ids) {
       const name: string = names.get(id.toLowerCase()) || "";
 
-      if (name && !inOrder.includes(name)) {
-        inOrder.push(name);
+      if (name) {
+        inOrder.add(name);
       }
     }
 
-    return inOrder;
+    return Array.from(inOrder);
   }
 
   private static async readIncidentSeverities(

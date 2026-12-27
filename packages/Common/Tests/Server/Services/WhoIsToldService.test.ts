@@ -1779,6 +1779,18 @@ describe("WhoIsToldService", () => {
     });
   });
 
+  test("repeated owner IDs preserve the first occurrence of each displayed name", async () => {
+    world.monitorSteps = opensIncidents(
+      incidentTemplate({
+        ownerUserIds: ids([BEN, ANA, BEN, ANA]),
+        ownerTeamIds: ids([PLATFORM_TEAM, PLATFORM_TEAM]),
+      }),
+    );
+    const event: WhoIsToldEvent = firstEvent(await resolve());
+    expect(event.owners.userNames).toEqual(["Ben Ito", "Ana Lopez"]);
+    expect(event.owners.teamNames).toEqual(["Platform"]);
+  });
+
   test("owners the criteria names are emailed instead of the project's, in the order it names them", async () => {
     world.monitorSteps = opensIncidents(
       incidentTemplate({
@@ -2091,6 +2103,26 @@ describe("WhoIsToldService", () => {
         return [policy.id, policy.isNamedByCriteria, policy.ruleIds];
       }),
     ).toEqual([[PRIMARY, true, []]]);
+  });
+
+  test("keeps named policies first without repeating one shared by several rules", async () => {
+    world.monitorSteps = opensIncidents(
+      incidentTemplate({ onCallPolicyIds: ids([SECONDARY, SECONDARY]) }),
+    );
+    world.incidentRules = [
+      rule(RULE, "First", [PRIMARY, SECONDARY]),
+      rule("68101111-0000-4000-8000-000000000075", "Second", [PRIMARY]),
+    ];
+    const event: WhoIsToldEvent = firstEvent(await resolve());
+    expect(
+      event.policies.map((policy: WhoIsToldPolicy): string => {
+        return policy.id;
+      }),
+    ).toEqual([SECONDARY, PRIMARY]);
+    expect(event.policies[1]!.ruleIds).toEqual([
+      RULE,
+      "68101111-0000-4000-8000-000000000075",
+    ]);
   });
 
   test("a policy both the criteria and a rule run is shown once, with the rule", async () => {

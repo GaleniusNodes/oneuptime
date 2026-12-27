@@ -155,6 +155,61 @@ describe("A stale marker's metric row", () => {
     expect(row["zeroCount"]).toBe(0);
   });
 
+  test("keeps repeated valid quantiles before appending each otherwise missing marker quantile", () => {
+    const quantileValues: Array<JSONObject> = [
+      { quantile: 0.9, value: "NaN" },
+      { quantile: 0.5, value: 3 },
+      { quantile: "0.5", value: 4 },
+      { quantile: 0.9, value: "NaN" },
+      { quantile: "bad", value: 1 },
+      { value: "NaN" },
+      { quantile: 0.5, value: "NaN" },
+    ];
+    expect(
+      rowOf(MetricPointType.Summary, { flags: 1, quantileValues }),
+    ).toMatchObject({
+      summaryQuantiles: [0.5, 0.5, 0.9, 0],
+      summaryValues: [],
+    });
+    expect(rowOf(MetricPointType.Summary, { quantileValues })).toMatchObject({
+      summaryQuantiles: [0.5, 0.5],
+      summaryValues: [3, 4],
+    });
+  });
+
+  test("retains finite bounds and offsets while clearing only stale counts", () => {
+    const distribution: JSONObject = {
+      explicitBounds: ["-2", "NaN", 0, "4.5", "Infinity"],
+      bucketCounts: ["3", "bad", 0, "7"],
+      positive: { offset: "-4", bucketCounts: [1, "Infinity", "8"] },
+      negative: { offset: 2, bucketCounts: ["0", 5] },
+    };
+    const shape: JSONObject = {
+      explicitBounds: [-2, 0, 4.5],
+      positiveOffset: -4,
+      negativeOffset: 2,
+    };
+    expect(
+      rowOf(MetricPointType.ExponentialHistogram, distribution),
+    ).toMatchObject({
+      ...shape,
+      bucketCounts: [3, 0, 0, 7],
+      positiveBucketCounts: [1, 0, 8],
+      negativeBucketCounts: [0, 5],
+    });
+    expect(
+      rowOf(MetricPointType.ExponentialHistogram, {
+        ...distribution,
+        flags: 1,
+      }),
+    ).toMatchObject({
+      ...shape,
+      bucketCounts: [],
+      positiveBucketCounts: [],
+      negativeBucketCounts: [],
+    });
+  });
+
   test("a marker that carries a value anyway is a marker: the flag says the value is not one", () => {
     expect(
       readingOf(rowOf(MetricPointType.Gauge, { flags: 1, asDouble: 7 })),

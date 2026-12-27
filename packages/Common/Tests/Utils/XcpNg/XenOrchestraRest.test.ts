@@ -41,6 +41,7 @@ import {
   readXoUuid,
 } from "../../../Utils/XcpNg/XenOrchestraRest";
 import {
+  XCP_NG_MAX_BACKUP_VMS_PER_RUN,
   XcpNgBackupJobInfo,
   XcpNgBackupRun,
   XcpNgBackupStatus,
@@ -153,6 +154,12 @@ describe("filters OneUptime sends", () => {
       ]),
     ).toBeNull();
     expect(buildXoPerPoolTimeFilter([])).toBeNull();
+  });
+
+  test("message IDs keep their first valid order after trimming", () => {
+    expect(buildXoIdFilter([" b-2 ", "a1", "bad id", "b-2", "a1", "c3"])).toBe(
+      "id:|(b-2 a1 c3)",
+    );
   });
 
   test("ids: deduplicated, only what goes in a filter unquoted", () => {
@@ -615,6 +622,51 @@ describe("backups", () => {
         startedAt: new Date(1794999601000).toISOString(),
       },
     ]);
+  });
+
+  test("the ID limit counts distinct VMs across lists before extra task IDs", () => {
+    const ids: Array<string> = Array.from(
+      { length: XCP_NG_MAX_BACKUP_VMS_PER_RUN * 2 },
+      (_: unknown, i: number): string => {
+        return "11111111-2222-4333-be99-" + String(i).padStart(12, "0");
+      },
+    );
+    const run: XcpNgBackupRun | null = readXoBackupRun({
+      id: "1",
+      jobId: "j",
+      status: "success",
+      start: 1,
+      infos: [
+        { message: "vms", data: { vms: [ids[0], ...ids, DB_01] } },
+        { message: "vms", data: { vms: [WEB_01] } },
+      ],
+      tasks: [{ data: { type: "VM", id: APP_02 }, status: "success" }],
+    });
+    expect(run?.includedVmIds).toEqual(ids);
+    expect(run?.vms[0]?.vmId).toBe(APP_02);
+  });
+
+  test("the run lists requested VMs before task-only VMs and each pool once", () => {
+    const run: XcpNgBackupRun | null = readXoBackupRun({
+      id: "1",
+      jobId: "j",
+      status: "success",
+      start: 1,
+      infos: [
+        { message: "vms", data: { vms: [DB_01, WEB_01, DB_01.toUpperCase()] } },
+      ],
+      tasks: [
+        { data: { type: "pool", id: LAB_POOL_PRODUCTION }, status: "success" },
+        {
+          data: { type: "pool", id: LAB_POOL_PRODUCTION.toUpperCase() },
+          status: "success",
+        },
+        { data: { type: "VM", id: APP_02 }, status: "success" },
+        { data: { type: "VM", id: WEB_01 }, status: "success" },
+      ],
+    });
+    expect(run?.includedVmIds).toEqual([DB_01, WEB_01, APP_02]);
+    expect(run?.includedPoolIds).toEqual([LAB_POOL_PRODUCTION]);
   });
 
   test("a metadata backup's pool task names its pool", () => {
