@@ -235,6 +235,7 @@ export default class WorkspaceRecordOwners {
         start + OWNER_READ_BATCH_SIZE,
       );
 
+      const seen: Map<string, Set<string>> = new Map();
       for (const owner of [
         { service: tables.userService, column: "userId" },
         { service: tables.teamService, column: "teamId" },
@@ -257,7 +258,24 @@ export default class WorkspaceRecordOwners {
           const ownerId: string = readId(row, owner.column);
           const list: Array<string> | undefined = owners.get(recordId);
 
-          if (list && ownerId && !list.includes(ownerId)) {
+          if (!list || !ownerId) {
+            continue;
+          }
+
+          // Most records have only a few owners. Build an index only for longer lists.
+          if (list.length < 8) {
+            if (!list.includes(ownerId)) {
+              list.push(ownerId);
+            }
+            continue;
+          }
+          let ids: Set<string> | undefined = seen.get(recordId);
+          if (!ids) {
+            ids = new Set(list);
+            seen.set(recordId, ids);
+          }
+          if (!ids.has(ownerId)) {
+            ids.add(ownerId);
             list.push(ownerId);
           }
         }

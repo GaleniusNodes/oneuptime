@@ -329,6 +329,65 @@ describe("Reading a record's owners", () => {
 });
 
 describe("Reading the owners of a summary's records", () => {
+  test("keeps earlier owners when a long list repeats across both tables", async () => {
+    const kind: OwnedKind = KINDS[0]!;
+    const recordId: ObjectID = ObjectID.generate();
+    const ids: Array<ObjectID> = Array.from({ length: 25 }, (): ObjectID => {
+      return ObjectID.generate();
+    });
+    givenOwnerRows({
+      kind,
+      users: ids.slice(0, 20).map((id: ObjectID): [ObjectID, ObjectID] => {
+        return [recordId, id];
+      }),
+      teams: ids.map((id: ObjectID): [ObjectID, ObjectID] => {
+        return [recordId, id];
+      }),
+    });
+    expect(
+      await WorkspaceRecordOwners.getOwnerIds({
+        recordKey: kind.recordKey,
+        recordId,
+      }),
+    ).toEqual(
+      ids.map((id: ObjectID): string => {
+        return id.toString();
+      }),
+    );
+  });
+
+  test("deduplicates users and teams within each record independently", async () => {
+    const kind: OwnedKind = KINDS[0]!;
+    const first: ObjectID = ObjectID.generate();
+    const second: ObjectID = ObjectID.generate();
+    const shared: ObjectID = ObjectID.generate();
+    const team: ObjectID = ObjectID.generate();
+    givenOwnerRows({
+      kind,
+      users: [
+        [first, shared],
+        [second, shared],
+      ],
+      teams: [
+        [first, shared],
+        [first, team],
+        [first, team],
+      ],
+    });
+    const result: Map<
+      string,
+      Array<string>
+    > = await WorkspaceRecordOwners.getOwnerIdsByRecord({
+      recordKey: kind.recordKey,
+      recordIds: [first, second],
+    });
+    expect(result.get(first.toString())).toEqual([
+      shared.toString(),
+      team.toString(),
+    ]);
+    expect(result.get(second.toString())).toEqual([shared.toString()]);
+  });
+
   test("reads every record's owners at once, by record id in lower case", async () => {
     const kind: OwnedKind = KINDS[1]!;
     const first: ObjectID = ObjectID.generate();
