@@ -228,3 +228,77 @@ func TestNormalizeWatchedProcesses(t *testing.T) {
 		t.Errorf("pids %#v, want an empty list: OneUptime named none, and the report says none was looked for", got.PIDs)
 	}
 }
+
+func TestWatchedPIDsMatchOnlyTheirDecimalSpelling(t *testing.T) {
+	rest := []rankedProcess{
+		{process: fakeProcess{pid: 12, name: "worker"}},
+		{process: fakeProcess{pid: 123, name: "worker"}},
+		{process: fakeProcess{pid: 2147483647, name: "worker"}},
+	}
+	watch := watching(nil, nil, []string{"012", "+12", "4294967308", "invalid", " 123 ", "2147483647"})
+	got := watchedProcesses(watch, nil, rest, 0)
+	if pids := fmt.Sprint(pidsOf(got)); pids != "[123 2147483647]" {
+		t.Errorf("reported %s, want only the two decimal PID matches", pids)
+	}
+}
+
+func TestWatchedNamesSharingAPrefixAreRemovedOnlyAfterReporting(t *testing.T) {
+	reads := readCounts{}
+	const prefix = "example-service"
+	process := func(pid int32, name string, err error) rankedProcess {
+		return rankedProcess{process: cutCounted{
+			countedProcess: countedProcess{fakeProcess: fakeProcess{pid: pid, name: name, nameErr: err}, reads: reads},
+			comm:           prefix,
+		}}
+	}
+	rest := []rankedProcess{
+		process(1, prefix+"-a", nil),
+		process(2, prefix+"-b", accessDenied),
+		process(3, prefix+"-b", nil),
+		process(4, prefix+"-a", nil),
+	}
+	watch := watching([]string{prefix + "-b", "other", prefix + "-a"}, nil, []string{"1", "2"})
+	got := watchedProcesses(watch, nil, rest, 0)
+	if pids := fmt.Sprint(pidsOf(got)); pids != "[1 3]" {
+		t.Errorf("reported %s, want the first readable process for each name", pids)
+	}
+	if calls := reads.of(4, "Name"); calls != 0 {
+		t.Errorf("read another full name %d times after both matching names were found", calls)
+	}
+	if names := strings.Join(watch.Names, ","); names != "example-service-b,other,example-service-a" {
+		t.Errorf("changed the report's watch order to %q", names)
+	}
+}
+
+func BenchmarkWatchedProcesses(b *testing.B) {
+	reported := make([]*model.ServerProcess, 100)
+	for i := range reported {
+		reported[i] = &model.ServerProcess{Pid: int32(i + 100), Name: "worker", Command: "java -Xmx1G -jar app.jar"}
+	}
+	rest := make([]rankedProcess, 10000)
+	for i := range rest {
+		comm := fmt.Sprintf("worker-%08d", i)
+		rest[i].process = cutProcess{fakeProcess: fakeProcess{pid: int32(i + 1000), name: comm + "-main"}, comm: comm}
+	}
+	names := make([]string, maxWatchedValuesPerKind)
+	for i := range names {
+		names[i] = fmt.Sprintf("service-%08d-main", i)
+	}
+	for _, tc := range []struct {
+		name  string
+		watch *model.WatchedProcesses
+	}{
+		{"empty", watching(nil, nil, nil)},
+		{"missing PID", watching(nil, nil, []string{"20000"})},
+		{"one name", watching(names[:1], nil, nil)},
+		{"50 names", watching(names, nil, nil)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				if got := watchedProcesses(tc.watch, reported, rest, 0); len(got) != 0 {
+					b.Fatalf("unexpected matches: %v", got)
+				}
+			}
+		})
+	}
+}
