@@ -212,16 +212,32 @@ const unwrapParens: (expression: PromQLExpression) => PromQLExpression = (
   return current;
 };
 
+interface SubquerySample {
+  labels: PromQLLabels;
+  value: number;
+  key: string;
+}
+
+interface SubqueryCache {
+  steps: Map<number, Array<SubquerySample>>;
+  window:
+    | {
+        firstMs: number;
+        lastMs: number;
+        nextMs: number;
+        series: Array<PromQLRangeSeries>;
+      }
+    | undefined;
+}
+
 class PromQLEvaluation {
   private readonly lookbackDeltaMs: number;
   private readonly defaultSubqueryStepMs: number;
   private readonly maxSamples: number;
   private readonly deadline: number;
   private readonly now: () => number;
-  private readonly subqueryCache: Map<
-    PromQLSubquery,
-    Map<number, Array<PromQLSample>>
-  > = new Map();
+  private readonly subqueryCache: Map<PromQLSubquery, SubqueryCache> =
+    new Map();
   private cachedSamples: number = 0;
   private stepsSinceClockCheck: number = 0;
   // What every step works out from the same label sets, worked out once (#12708).
@@ -443,12 +459,25 @@ class PromQLEvaluation {
       firstMs += stepMs;
     }
 
-    let cache: Map<number, Array<PromQLSample>> | undefined =
-      this.subqueryCache.get(node);
+    let cache: SubqueryCache | undefined = this.subqueryCache.get(node);
 
     if (!cache) {
-      cache = new Map();
+      cache = { steps: new Map(), window: undefined };
       this.subqueryCache.set(node, cache);
+    }
+
+    /*
+     * A finer chart step can ask for exactly the same aligned samples.
+     * Reuse only their grouping. Functions like rate still need this
+     * step's actual range edges, and each inner step checks the deadline.
+     */
+    if (
+      cache.window &&
+      (cache.window.firstMs !== firstMs ||
+        referenceMs < cache.window.lastMs ||
+        referenceMs >= cache.window.nextMs)
+    ) {
+      cache.window = undefined;
     }
 
     const bySeries: Map<
@@ -460,13 +489,17 @@ class PromQLEvaluation {
       }
     > = new Map();
 
-    for (
-      let stepTimeMs: number = firstMs;
-      stepTimeMs <= referenceMs;
-      stepTimeMs += stepMs
-    ) {
+    let lastMs: number = -Infinity;
+    let stepTimeMs: number = firstMs;
+    for (; stepTimeMs <= referenceMs; stepTimeMs += stepMs) {
       this.checkDeadline();
-      let samples: Array<PromQLSample> | undefined = cache.get(stepTimeMs);
+      if (cache.window) {
+        continue;
+      }
+
+      lastMs = stepTimeMs;
+      let samples: Array<SubquerySample> | undefined =
+        cache.steps.get(stepTimeMs);
 
       if (!samples) {
         const value: PromQLEvalValue = this.evaluate(
@@ -482,17 +515,28 @@ class PromQLEvaluation {
           );
         }
 
-        samples = value.samples;
-        cache.set(stepTimeMs, samples);
-        this.cachedSamples += samples.length;
+        this.cachedSamples += value.samples.length;
 
         if (this.cachedSamples > this.maxSamples) {
           throw tooManySamplesError(this.maxSamples);
         }
+
+        /*
+         * Every window uses the aligned step time, so keep the series
+         * key in place of the sample's original timestamp.
+         */
+        samples = value.samples.map((sample: PromQLSample): SubquerySample => {
+          return {
+            labels: sample.labels,
+            value: sample.value,
+            key: this.labelSets.keyOf(sample.labels),
+          };
+        });
+        cache.steps.set(stepTimeMs, samples);
       }
 
       for (const sample of samples) {
-        const key: string = this.labelSets.keyOf(sample.labels);
+        const key: string = sample.key;
         let series:
           | {
               labels: PromQLLabels;
@@ -511,9 +555,15 @@ class PromQLEvaluation {
       }
     }
 
+    cache.window ??= {
+      firstMs,
+      lastMs,
+      nextMs: stepTimeMs,
+      series: Array.from(bySeries.values()),
+    };
     return {
       type: PromQLValueType.RangeVector,
-      series: Array.from(bySeries.values()),
+      series: cache.window.series,
       rangeStartMs,
       rangeEndMs: referenceMs,
       rangeMs: node.rangeMs,
