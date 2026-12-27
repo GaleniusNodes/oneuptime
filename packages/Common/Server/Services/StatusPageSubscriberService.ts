@@ -4683,17 +4683,17 @@ export class Service extends ProjectReferencesService<Model> {
         } as LogAttributes);
         shouldSendNotificationForResource = false;
       } else {
+        const selected: Set<string> = new Set(subscriberResourceIds);
         for (const resource of data.statusPageResources) {
           logger.debug(`Checking resource: ${resource.id}`, {
             statusPageId: data.statusPage?.id?.toString(),
           } as LogAttributes);
-          if (
-            subscriberResourceIds.includes(resource.id?.toString() as string)
-          ) {
+          if (selected.has(resource.id?.toString() as string)) {
             logger.debug("Resource ID matches subscriber's resource ID.", {
               statusPageId: data.statusPage?.id?.toString(),
             } as LogAttributes);
             shouldSendNotificationForResource = true;
+            break;
           }
         }
       }
