@@ -381,21 +381,26 @@ export function getOpenStackCapacityFlavorRow(data: {
   now: Date;
 }): OpenStackCapacityFlavorRow {
   const { flavor } = data;
-  const nodesItCanAskFor: Array<OpenStackCapacityHost> = (
-    data.bareMetalProviders || []
-  ).filter((provider: OpenStackCapacityHost): boolean => {
-    return Object.keys(flavor.request.resources).some(
+  let nodesItCanAskFor: Array<OpenStackCapacityHost> = [];
+  if (data.bareMetalProviders?.length) {
+    const classes: Array<string> = Object.keys(flavor.request.resources).filter(
       (resourceClass: string): boolean => {
-        return (
-          (flavor.request.resources[resourceClass] as number) > 0 &&
-          provider.inventories[resourceClass] !== undefined
-        );
+        return (flavor.request.resources[resourceClass] as number) > 0;
       },
     );
-  });
+    nodesItCanAskFor = data.bareMetalProviders.filter(
+      (provider: OpenStackCapacityHost): boolean => {
+        return classes.some((resourceClass: string): boolean => {
+          return provider.inventories[resourceClass] !== undefined;
+        });
+      },
+    );
+  }
   const fit: OpenStackFlavorFit = getOpenStackFlavorFit({
     resources: flavor.request.resources,
-    hosts: [...data.hosts, ...nodesItCanAskFor],
+    hosts: nodesItCanAskFor.length
+      ? [...data.hosts, ...nodesItCanAskFor]
+      : data.hosts,
   });
   const answer: (OpenStackPlacementAnswer & { askedAt: string }) | null =
     isAnswerTrusted(flavor.placementAnswer, data.now)
@@ -440,6 +445,14 @@ export function getOpenStackCapacityFlavorRow(data: {
  * ---------------------------------------------------------------------------
  */
 
+/*
+ * Flavors and rollups use the same natural name order. Reuse its
+ * collator for every comparison when sorting large catalogs.
+ */
+const nameOrder: Intl.Collator = new Intl.Collator(undefined, {
+  numeric: true,
+});
+
 // What people run first, then what they can ask for, then the rest. Flavor names are free text.
 function compareFlavors(
   first: OpenStackCapacityFlavor,
@@ -449,7 +462,7 @@ function compareFlavors(
     second.instanceCount - first.instanceCount ||
     Number(second.isPublic === true) - Number(first.isPublic === true) ||
     (first.regionName || "").localeCompare(second.regionName || "") ||
-    first.name.localeCompare(second.name, undefined, { numeric: true })
+    nameOrder.compare(first.name, second.name)
   );
 }
 
@@ -463,7 +476,7 @@ function compareRollups(
 ): number {
   return (
     (first.regionName || "").localeCompare(second.regionName || "") ||
-    first.name.localeCompare(second.name, undefined, { numeric: true })
+    nameOrder.compare(first.name, second.name)
   );
 }
 
@@ -591,6 +604,18 @@ export function buildOpenStackCapacitySnapshot(data: {
   const bareMetalProviders: ReadonlyArray<OpenStackCapacityHost> =
     data.bareMetalProviders || [];
 
+  /*
+   * A flavor only sees its own region. Preserve the providers' order
+   * there without scanning every other region once per shown flavor.
+   */
+  const nodesByRegion: Map<string, Array<OpenStackCapacityHost>> = new Map();
+  for (const node of bareMetalProviders) {
+    const key: string = regionKey(node.regionName);
+    const nodes: Array<OpenStackCapacityHost> = nodesByRegion.get(key) || [];
+    nodes.push(node);
+    nodesByRegion.set(key, nodes);
+  }
+
   for (const host of data.hosts) {
     const key: string = regionKey(host.regionName);
     const hosts: Array<OpenStackCapacityHost> = hostsByRegion.get(key) || [];
@@ -699,13 +724,7 @@ export function buildOpenStackCapacitySnapshot(data: {
         return getOpenStackCapacityFlavorRow({
           flavor,
           hosts: hostsByRegion.get(regionKey(flavor.regionName)) || [],
-          bareMetalProviders: bareMetalProviders.filter(
-            (provider: OpenStackCapacityHost): boolean => {
-              return (
-                regionKey(provider.regionName) === regionKey(flavor.regionName)
-              );
-            },
-          ),
+          bareMetalProviders: nodesByRegion.get(regionKey(flavor.regionName)),
           now: data.now,
         });
       },
@@ -1029,7 +1048,7 @@ export function getOpenStackCapacityShortages(data: {
         first.days - second.days ||
         SHORTAGE_ORDER.indexOf(first.kind) -
           SHORTAGE_ORDER.indexOf(second.kind) ||
-        first.name.localeCompare(second.name, undefined, { numeric: true })
+        nameOrder.compare(first.name, second.name)
       );
     },
   );
