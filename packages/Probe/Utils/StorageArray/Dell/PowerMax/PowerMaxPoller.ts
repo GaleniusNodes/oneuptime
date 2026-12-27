@@ -747,6 +747,7 @@ export class PowerMaxPoller implements StorageArrayPoller {
     );
     if (groupsPage) {
       const groups: Array<PowerMaxStorageGroup> = [];
+      const firstGroupById: Map<string, PowerMaxStorageGroup> = new Map();
       for (const item of groupsPage.items) {
         const group: PowerMaxStorageGroup | null = readStorageGroup(
           item,
@@ -754,6 +755,9 @@ export class PowerMaxPoller implements StorageArrayPoller {
         );
         if (group) {
           groups.push(group);
+          if (!firstGroupById.has(group.id)) {
+            firstGroupById.set(group.id, group);
+          }
         }
       }
       if (groupsPage.isTruncated) {
@@ -762,17 +766,23 @@ export class PowerMaxPoller implements StorageArrayPoller {
           `Only the first ${groups.length} of ${groupsPage.total} storage groups of ${symmetrixId} are listed.`,
         );
       }
-      const replicated: Array<PowerMaxStorageGroup> = groups.filter(
-        (group: PowerMaxStorageGroup): boolean => {
-          const item: JSONObject | undefined = groupsPage.items.find(
-            (entry: JSONObject): boolean => {
-              return entry["id"] === group.id;
-            },
-          );
-          return Number(item?.["num_of_rdf_infos"] ?? 0) > 0;
+      // Only the first raw row with a matching string ID determined replication.
+      const checkedIds: Set<string> = new Set();
+      const hasReplicatedGroup: boolean = groupsPage.items.some(
+        (item: JSONObject): boolean => {
+          const id: unknown = item["id"];
+          if (
+            typeof id !== "string" ||
+            !firstGroupById.has(id) ||
+            checkedIds.has(id)
+          ) {
+            return false;
+          }
+          checkedIds.add(id);
+          return Number(item["num_of_rdf_infos"] ?? 0) > 0;
         },
       );
-      if (replicated.length > 0) {
+      if (hasReplicatedGroup) {
         const rdfPage: UnispherePage | null = await this.part(
           warnings,
           "the SRDF states of its storage groups",
@@ -793,12 +803,13 @@ export class PowerMaxPoller implements StorageArrayPoller {
             item,
             realtimeGroups,
           );
-          const group: PowerMaxStorageGroup | undefined = groups.find(
-            (entry: PowerMaxStorageGroup): boolean => {
-              return entry.id === withStates?.id;
-            },
+          if (!withStates) {
+            continue;
+          }
+          const group: PowerMaxStorageGroup | undefined = firstGroupById.get(
+            withStates.id,
           );
-          if (group && withStates) {
+          if (group) {
             group.srdfStates = withStates.srdfStates;
             group.srdfModes = withStates.srdfModes;
             group.srdfGroups = withStates.srdfGroups;
