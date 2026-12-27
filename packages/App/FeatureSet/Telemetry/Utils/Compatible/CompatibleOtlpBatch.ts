@@ -59,14 +59,14 @@ export const COMPATIBLE_RESOURCE_KEYS: Record<
   profiles: "resourceProfiles",
 };
 
-// The datapoints of every shape an OTLP metric can carry them in.
-const METRIC_SHAPES: ReadonlyArray<string> = [
-  "gauge",
-  "sum",
-  "histogram",
-  "exponentialHistogram",
-  "summary",
-];
+const RECORD_LISTS: Record<CompatibleResourceKey, [string, string]> = {
+  resourceLogs: ["scopeLogs", "logRecords"],
+  resourceMetrics: ["scopeMetrics", "metrics"],
+  resourceSpans: ["scopeSpans", "spans"],
+  resourceProfiles: ["scopeProfiles", "profiles"],
+};
+
+const EMPTY_LIST: ReadonlyArray<unknown> = [];
 
 export default class CompatibleOtlpBatches {
   // Whether an export request holds anything: a non-empty resource list.
@@ -91,46 +91,36 @@ export default class CompatibleOtlpBatches {
     payload: JSONObject,
     resourceKey: CompatibleResourceKey,
   ): number {
+    const [scopeKey, recordKey] = RECORD_LISTS[resourceKey];
     let count: number = 0;
 
-    for (const resource of CompatibleOtlpBatches.objectsOf(
-      payload[resourceKey],
-    )) {
-      if (resourceKey === "resourceLogs") {
-        for (const scope of CompatibleOtlpBatches.objectsOf(
-          resource["scopeLogs"],
-        )) {
-          count += CompatibleOtlpBatches.lengthOf(scope["logRecords"]);
+    /*
+     * Walk the original arrays. Filtering each level into a temporary copy
+     * costs an extra array per resource and per metric scope.
+     */
+    for (const resource of CompatibleOtlpBatches.list(payload, resourceKey)) {
+      for (const scope of CompatibleOtlpBatches.list(resource, scopeKey)) {
+        const records: ReadonlyArray<unknown> = CompatibleOtlpBatches.list(
+          scope,
+          recordKey,
+        );
+        if (resourceKey !== "resourceMetrics") {
+          count += records.length;
+          continue;
         }
-      } else if (resourceKey === "resourceSpans") {
-        for (const scope of CompatibleOtlpBatches.objectsOf(
-          resource["scopeSpans"],
-        )) {
-          count += CompatibleOtlpBatches.lengthOf(scope["spans"]);
-        }
-      } else if (resourceKey === "resourceProfiles") {
-        for (const scope of CompatibleOtlpBatches.objectsOf(
-          resource["scopeProfiles"],
-        )) {
-          count += CompatibleOtlpBatches.lengthOf(scope["profiles"]);
-        }
-      } else {
-        for (const scope of CompatibleOtlpBatches.objectsOf(
-          resource["scopeMetrics"],
-        )) {
-          for (const metric of CompatibleOtlpBatches.objectsOf(
-            scope["metrics"],
-          )) {
-            for (const shape of METRIC_SHAPES) {
-              const data: unknown = metric[shape];
 
-              if (data && typeof data === "object") {
-                count += CompatibleOtlpBatches.lengthOf(
-                  (data as JSONObject)["dataPoints"],
-                );
-              }
-            }
+        for (const metric of records) {
+          if (!metric || typeof metric !== "object") {
+            continue;
           }
+          // Count all present shapes, even on a metric with more than one.
+          const item: JSONObject = metric as JSONObject;
+          count +=
+            CompatibleOtlpBatches.pointCount(item["gauge"]) +
+            CompatibleOtlpBatches.pointCount(item["sum"]) +
+            CompatibleOtlpBatches.pointCount(item["histogram"]) +
+            CompatibleOtlpBatches.pointCount(item["exponentialHistogram"]) +
+            CompatibleOtlpBatches.pointCount(item["summary"]);
         }
       }
     }
@@ -138,19 +128,19 @@ export default class CompatibleOtlpBatches {
     return count;
   }
 
-  private static objectsOf(value: unknown): Array<JSONObject> {
-    if (!Array.isArray(value)) {
-      return [];
+  private static pointCount(shape: unknown): number {
+    if (!shape || typeof shape !== "object") {
+      return 0;
     }
-
-    return (value as Array<unknown>).filter(
-      (item: unknown): item is JSONObject => {
-        return Boolean(item) && typeof item === "object";
-      },
-    );
+    const points: unknown = (shape as JSONObject)["dataPoints"];
+    return Array.isArray(points) ? points.length : 0;
   }
 
-  private static lengthOf(value: unknown): number {
-    return Array.isArray(value) ? value.length : 0;
+  private static list(parent: unknown, key: string): ReadonlyArray<unknown> {
+    if (!parent || typeof parent !== "object") {
+      return EMPTY_LIST;
+    }
+    const value: unknown = (parent as JSONObject)[key];
+    return Array.isArray(value) ? value : EMPTY_LIST;
   }
 }
