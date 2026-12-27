@@ -141,6 +141,63 @@ describe("the cloud's records as points", () => {
 });
 
 describe("the differences on each basis", () => {
+  test("merges duplicates without mutating either side and writes desired, cancellations, then whole services", () => {
+    const first: CloudCostSeriesPoint = point({
+      resourceId: "first",
+      amount: 10,
+      amortizedAmount: undefined,
+      netAmount: 7,
+    });
+    const total: CloudCostSeriesPoint = point({
+      service: "S3",
+      isServiceTotal: true,
+    });
+    const old: CloudCostSeriesPoint = point({
+      resourceId: "first",
+      amount: 3,
+      amortizedAmount: 4,
+      netAmount: 2,
+    });
+    const desired: Array<CloudCostSeriesPoint> = [
+      first,
+      total,
+      point({ resourceId: "new" }),
+      first,
+      total,
+      point({ resourceId: "outside", day: "2026-11-21" }),
+    ];
+    const stored: Array<CloudCostSeriesPoint> = [
+      point({ resourceId: "gone" }),
+      old,
+      point({ resourceId: "bucket", service: "S3" }),
+      old,
+      point({ resourceId: "gone" }),
+      point({ resourceId: "outside", day: "2026-11-12" }),
+    ];
+    for (const entry of [...desired, ...stored]) {
+      Object.freeze(entry);
+    }
+
+    expect(
+      CloudCostWriter.computeDeltas({ desired, stored, window: WINDOW }),
+    ).toEqual([
+      point({
+        resourceId: "first",
+        amount: 14,
+        amortizedAmount: 12,
+        netAmount: 10,
+      }),
+      point({ resourceId: "new" }),
+      point({
+        resourceId: "gone",
+        amount: -20,
+        amortizedAmount: -20,
+        netAmount: -20,
+      }),
+      point({ service: "S3" }),
+    ]);
+  });
+
   test("a first read writes all three", () => {
     expect(
       CloudCostWriter.computeDeltas({
