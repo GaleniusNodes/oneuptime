@@ -273,6 +273,24 @@ describe("the tables ingest reads", () => {
     ]);
   });
 
+  test("the lookup limit counts distinct normalized UUIDs across repeated frames", async () => {
+    const findBy: jest.SpiedFunction<typeof TelemetryDsymService.findBy> = jest
+      .spyOn(TelemetryDsymService, "findBy")
+      .mockResolvedValue([]);
+    await TelemetryDsymService.getSymbolTables({
+      projectId: PROJECT_ID,
+      debugIds: [
+        APP_UUID,
+        APP_UUID.toLowerCase(),
+        FRAMEWORK_UUID,
+        FRAMEWORK_UUID,
+        "invalid",
+      ],
+    });
+    expect(findBy).toHaveBeenCalledTimes(1);
+    expect(findBy.mock.calls[0]![0].limit).toBe(4);
+  });
+
   test("no UUID, no read", async () => {
     const findBy: jest.SpiedFunction<typeof TelemetryDsymService.findBy> =
       jest.spyOn(TelemetryDsymService, "findBy");
