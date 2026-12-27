@@ -1008,6 +1008,35 @@ describe("ScheduleOnCallHours - inside and outside the hours", () => {
     ).toEqual(["0-5", "25-30", "40-45", "46-50"]);
   });
 
+  test("overlapping gaps reuse the same hours and touching endpoints add no coverage", () => {
+    const gaps: Array<OnCallHoursWindow> = [
+      minutes(20, 40),
+      minutes(5, 15),
+      minutes(0, 30),
+      minutes(40, 45),
+    ];
+    const hours: Array<OnCallHoursWindow> = [
+      minutes(30, 40),
+      minutes(10, 20),
+      minutes(45, 50),
+      minutes(-10, 0),
+    ];
+    const before: string = JSON.stringify([gaps, hours]);
+    expect(asMinutes(ScheduleOnCallHours.clip(gaps, hours))).toEqual([
+      "10-20",
+      "10-15",
+      "30-40",
+    ]);
+    expect(asMinutes(ScheduleOnCallHours.outside(gaps, hours))).toEqual([
+      "0-10",
+      "20-30",
+      "5-10",
+      "20-30",
+      "40-45",
+    ]);
+    expect(JSON.stringify([gaps, hours])).toBe(before);
+  });
+
   test("inside and outside together are the gaps given, for any hours", () => {
     let seed: number = 12654;
     const random: () => number = (): number => {
