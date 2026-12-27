@@ -883,89 +883,106 @@ export default class LogQLEngine {
       }),
     });
 
-    const series: Map<
-      string,
-      { labels: PromQLLabels; counts: Float64Array; bytes: Float64Array }
-    > = new Map();
+    interface BucketTotal {
+      bucket: number;
+      count: number;
+      bytes: number;
+    }
+    interface BucketSeries {
+      labels: PromQLLabels;
+      totals: Map<number, BucketTotal>;
+    }
+
+    /*
+     * A series can have just one log across thousands of buckets. Keep only
+     * occupied buckets and combine counts that drop/keep puts in the same one.
+     */
+    const series: Map<string, BucketSeries> = new Map();
+    const absent: BucketSeries | undefined =
+      range.operation === LogQLRangeOperation.AbsentOverTime
+        ? { labels: equalityLabels(range.selector.matchers), totals: new Map() }
+        : undefined;
+    if (absent) {
+      // All streams answer one question, even when there are no logs at all.
+      series.set("", absent);
+    }
 
     for (const group of counted.groups) {
-      if (group.bucket < 1 || group.bucket > data.buckets) {
+      if (
+        !Number.isInteger(group.bucket) ||
+        group.bucket < 1 ||
+        group.bucket > data.buckets
+      ) {
         continue;
       }
 
-      const labels: PromQLLabels =
-        labelPipeline.run({ line: "", labels: group.labels })?.labels ||
-        group.labels;
-      const key: string = promQLLabelsKey(labels);
-      let entry:
-        | { labels: PromQLLabels; counts: Float64Array; bytes: Float64Array }
-        | undefined = series.get(key);
-
+      let entry: BucketSeries | undefined = absent;
       if (!entry) {
-        entry = {
-          labels,
-          counts: new Float64Array(data.buckets + 1),
-          bytes: new Float64Array(data.buckets + 1),
-        };
-        series.set(key, entry);
+        const labels: PromQLLabels =
+          labelPipeline.run({ line: "", labels: group.labels })?.labels ||
+          group.labels;
+        const key: string = promQLLabelsKey(labels);
+        entry = series.get(key);
+        if (!entry) {
+          entry = { labels, totals: new Map() };
+          series.set(key, entry);
+        }
       }
 
-      entry.counts[group.bucket]! += group.count;
-      entry.bytes[group.bucket]! += group.bytes;
+      const total: BucketTotal | undefined = entry.totals.get(group.bucket);
+      if (total) {
+        total.count += group.count;
+        total.bytes += group.bytes;
+      } else {
+        entry.totals.set(group.bucket, {
+          bucket: group.bucket,
+          count: group.count,
+          bytes: group.bytes,
+        });
+      }
     }
 
     const rangeBuckets: number = Math.round(range.rangeMs / data.bucketMs);
     const stepBuckets: number =
       data.stepMs > 0 ? Math.round(data.stepMs / data.bucketMs) : 0;
     const rangeSeconds: number = range.rangeMs / 1000;
-
-    // Prefix sums, so each window is a difference.
-    const windowsOf: (counts: Float64Array) => Array<number> = (
-      counts: Float64Array,
-    ): Array<number> => {
-      const prefix: Float64Array = new Float64Array(counts.length);
-
-      for (let bucket: number = 1; bucket < counts.length; bucket++) {
-        prefix[bucket] = prefix[bucket - 1]! + counts[bucket]!;
-      }
-
-      return data.steps.map((_step: number, index: number): number => {
-        const last: number = index * stepBuckets + rangeBuckets;
-        return prefix[last]! - prefix[last - rangeBuckets]!;
-      });
-    };
-
-    if (range.operation === LogQLRangeOperation.AbsentOverTime) {
-      const total: Float64Array = new Float64Array(data.buckets + 1);
-
-      for (const entry of series.values()) {
-        entry.counts.forEach((count: number, bucket: number): void => {
-          total[bucket]! += count;
-        });
-      }
-
-      return [
-        {
-          labels: equalityLabels(range.selector.matchers),
-          values: windowsOf(total).map((count: number): number => {
-            return count === 0 ? 1 : NaN;
-          }),
-        },
-      ].filter((window: WindowSamples): boolean => {
-        return window.values.some((value: number): boolean => {
-          return !Number.isNaN(value);
-        });
-      });
-    }
-
     const windows: Array<WindowSamples> = [];
 
     for (const entry of series.values()) {
-      const counts: Array<number> = windowsOf(entry.counts);
-      const bytes: Array<number> = windowsOf(entry.bytes);
-      const values: Array<number> = counts.map(
-        (count: number, index: number): number => {
-          if (count === 0) {
+      /*
+       * Prefix sums at occupied buckets only. The prefix at any other
+       * bucket is the one at the last occupied bucket before it.
+       */
+      const totals: Array<BucketTotal> = Array.from(entry.totals.values()).sort(
+        (a: BucketTotal, b: BucketTotal): number => {
+          return a.bucket - b.bucket;
+        },
+      );
+      for (let i: number = 1; i < totals.length; i++) {
+        totals[i]!.count += totals[i - 1]!.count;
+        totals[i]!.bytes += totals[i - 1]!.bytes;
+      }
+
+      let low: number = 0;
+      let high: number = 0;
+      const values: Array<number> = data.steps.map(
+        (_step: number, index: number): number => {
+          const first: number = index * stepBuckets;
+          const last: number = first + rangeBuckets;
+          while (high < totals.length && totals[high]!.bucket <= last) {
+            high++;
+          }
+          while (low < high && totals[low]!.bucket <= first) {
+            low++;
+          }
+
+          const end: BucketTotal | undefined = totals[high - 1];
+          const start: BucketTotal | undefined = totals[low - 1];
+          const count: number = (end?.count ?? 0) - (start?.count ?? 0);
+          if (absent) {
+            return count === 0 ? 1 : NaN;
+          }
+          if (!end || count === 0) {
             return NaN;
           }
 
@@ -973,9 +990,9 @@ export default class LogQLEngine {
             case LogQLRangeOperation.Rate:
               return count / rangeSeconds;
             case LogQLRangeOperation.BytesOverTime:
-              return bytes[index]!;
+              return end.bytes - (start?.bytes ?? 0);
             case LogQLRangeOperation.BytesRate:
-              return bytes[index]! / rangeSeconds;
+              return (end.bytes - (start?.bytes ?? 0)) / rangeSeconds;
             default:
               return count;
           }

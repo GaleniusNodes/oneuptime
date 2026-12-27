@@ -658,6 +658,78 @@ describe("a metric query over a range", () => {
   });
 });
 
+describe("sparse buckets counted at the source", () => {
+  test.each([
+    "count_over_time",
+    "rate",
+    "bytes_over_time",
+    "bytes_rate",
+    "absent_over_time",
+  ])(
+    "%s agrees with the lines for unsorted buckets and collapsed labels",
+    async (operation: string) => {
+      const rows: Array<LogQLLogRow> = [
+        log(201, API, "late"),
+        log(4, WEB, "€"),
+        log(4, API, "a"),
+        log(5, WEB, ""),
+        log(73, API, "between steps"),
+        log(145, WEB, "later"),
+      ];
+
+      /*
+       * Drop job to combine two counts in the same bucket. A 13s window
+       * overlaps at 7s steps and skips intervening buckets at 19s steps.
+       */
+      for (const stepMs of [7000, 19000]) {
+        const request: Parameters<LogQLEngine["rangeQuery"]>[0] = {
+          query: `${operation}({env="prod"} | drop job [13s] offset 3s)`,
+          startMs: T0_MS,
+          endMs: T0_MS + 220000,
+          stepMs,
+          limit: 100,
+          direction: LogQLDirection.Backward,
+        };
+        const source: HeldLogs = new HeldLogs(rows, true);
+        const byBucket: LogQLResult = await new LogQLEngine(source).rangeQuery(
+          request,
+        );
+        const byLine: LogQLResult = await new LogQLEngine(
+          new HeldLogs(rows, false),
+        ).rangeQuery(request);
+        expect(byBucket).toEqual(byLine);
+      }
+    },
+  );
+
+  test("absence across unrelated series includes empty steps before and after the logs", async () => {
+    const source: HeldLogs = new HeldLogs(
+      [log(25, WEB, "web"), log(5, API, "api")],
+      true,
+    );
+    const result: LogQLResult = await new LogQLEngine(source).rangeQuery({
+      query: 'absent_over_time({env="prod"}[10s])',
+      startMs: T0_MS,
+      endMs: T0_MS + 40000,
+      stepMs: 10000,
+      limit: 100,
+      direction: LogQLDirection.Backward,
+    });
+    expect(
+      result.resultType === "metric" &&
+        result.result.resultType === PromQLResultType.Matrix &&
+        result.result.series,
+    ).toEqual([
+      {
+        labels: { env: "prod" },
+        points: [0, 20, 40].map((second: number) => {
+          return { timestampMs: T0_MS + second * 1000, value: 1 };
+        }),
+      },
+    ]);
+  });
+});
+
 describe("a log query", () => {
   const run: (
     query: string,
