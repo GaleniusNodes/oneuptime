@@ -113,17 +113,15 @@ export default class ShownImages {
 
   // The image tokens a row names in these columns, each once.
   public static readTokens(row: Row, columns: Array<string>): Array<string> {
-    const tokens: Array<string> = [];
+    const tokens: Set<string> = new Set();
 
     for (const column of columns) {
       for (const token of readImageTokens(row[column])) {
-        if (!tokens.includes(token)) {
-          tokens.push(token);
-        }
+        tokens.add(token);
       }
     }
 
-    return tokens;
+    return Array.from(tokens);
   }
 
   // A record's project, as a row names it: its tenant column.
@@ -196,7 +194,7 @@ export default class ShownImages {
         return;
       }
 
-      const recordIds: Array<string> = [];
+      const recordIds: Set<string> = new Set();
       const projectIds: Array<string> = [];
 
       for (const row of data.rows) {
@@ -204,15 +202,15 @@ export default class ShownImages {
         const recordId: string = this.readRecordId(values);
         const projectId: string = this.readProjectId(data.model, values);
 
-        if (recordId && projectId && !recordIds.includes(recordId)) {
-          recordIds.push(recordId);
+        if (recordId && projectId && !recordIds.has(recordId)) {
+          recordIds.add(recordId);
           projectIds.push(projectId);
         }
       }
 
       await this.record({
         tableName: data.model.tableName || "",
-        recordIds: recordIds,
+        recordIds: Array.from(recordIds),
         projectIds: projectIds,
         tokens: tokens,
       });
