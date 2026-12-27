@@ -280,6 +280,30 @@ describe("ShownImages.afterUpdate", () => {
     ]);
   });
 
+  test("uses each record's first valid project and keeps token order across columns", async () => {
+    await ShownImages.afterUpdate({
+      model: new Incident(),
+      written: { description: address(TOKEN), rootCause: address(TOKEN) },
+      rows: [
+        { _id: RECORD_ID },
+        { _id: OTHER_RECORD_ID, projectId: OTHER_PROJECT_ID },
+        { _id: RECORD_ID, projectId: PROJECT_ID },
+        { _id: RECORD_ID, projectId: OTHER_PROJECT_ID },
+      ],
+    });
+    expect(sent).toEqual([
+      {
+        sql: RECORD_SHOWN_IMAGES_SQL,
+        parameters: [
+          "Incident",
+          [OTHER_RECORD_ID, RECORD_ID],
+          [OTHER_PROJECT_ID, PROJECT_ID],
+          [TOKEN],
+        ],
+      },
+    ]);
+  });
+
   test("an update that writes no image column sends nothing, whatever the records hold", async () => {
     await ShownImages.afterUpdate({
       model: new Incident(),
