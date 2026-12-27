@@ -2067,6 +2067,57 @@ describe("other functions", () => {
     }
   });
 
+  test("label_replace translates each pattern once per query, even before a series appears", async () => {
+    const compiles: SpyInstance<typeof PatternCache.getLinearRegExp> =
+      jest.spyOn(PatternCache, "getLinearRegExp");
+    const source: PromQLEngine = engine().engine;
+    const query: string =
+      'label_replace(label_replace(up, "host", "$host", "instance", "(?P<host>[^:]+):.*"), "port", "$1", "instance", ".*:([0-9]+)")';
+
+    try {
+      for (let run: number = 1; run <= 2; run++) {
+        const result: PromQLQueryResult = await source.rangeQuery(
+          query,
+          0,
+          660000,
+          60000,
+        );
+        expect(result).toEqual({
+          resultType: PromQLResultType.Matrix,
+          series: [
+            {
+              labels: {
+                __name__: "up",
+                instance: "host-1:9100",
+                job: "node",
+                host: "host-1",
+                port: "9100",
+              },
+              points: [
+                { timestampMs: 600000, value: 1 },
+                { timestampMs: 660000, value: 1 },
+              ],
+            },
+          ],
+        });
+        expect(compiles).toHaveBeenCalledTimes(2 * run);
+      }
+    } finally {
+      compiles.mockRestore();
+    }
+  });
+
+  test("label_replace still reports invalid patterns on an empty vector before the destination", async () => {
+    await expect(
+      engine().engine.rangeQuery(
+        'label_replace(missing, "", "$1", "host", "(")',
+        0,
+        60000,
+        15000,
+      ),
+    ).rejects.toThrow('"(" in label_replace() is not a regular expression.');
+  });
+
   test.each([
     [
       'label_replace(up, "host", "$1", "instance", "(")',
