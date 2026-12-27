@@ -709,7 +709,7 @@ pub struct PlatformDomainState {
     /// `A4-T3-08`): defaults to [`CommunityEditionFeatures`] (all Enterprise features off)
     /// until wired by `ou-app` with [`Self::with_enterprise_features`].
     pub enterprise_features: Arc<dyn EnterpriseFeatures>,
-    community_status_page_credit_hidden: bool,
+    pub(crate) community_status_page_credit_hidden: bool,
     /// The server's Microsoft Teams app, which the project and its people
     /// connect with (`MICROSOFT_TEAMS_APP_*`): none set up where no server
     /// composed it.

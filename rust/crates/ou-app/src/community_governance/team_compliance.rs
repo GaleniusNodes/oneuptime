@@ -30,7 +30,8 @@ enum Channel {
     MicrosoftTeams,
     Mattermost,
     Webhook,
-    CustomChannel,
+    #[serde(rename = "CustomChannel")]
+    Custom,
 }
 
 #[derive(Clone, Copy)]
@@ -285,7 +286,7 @@ fn evaluate_rule(
             .filter(|channel| !settings.disabled.contains(channel))
             .collect();
         if custom_configured && (settings.allow_fallback || !covered.is_empty()) {
-            covered.insert(Channel::CustomChannel);
+            covered.insert(Channel::Custom);
         }
         if rule.channels.is_empty() && covered.is_empty() {
             failures.push(
@@ -297,7 +298,7 @@ fn evaluate_rule(
                 continue;
             }
             let reason = if settings.disabled.contains(channel)
-                || (*channel == Channel::CustomChannel && !custom_configured)
+                || (*channel == Channel::Custom && !custom_configured)
             {
                 "channelUnavailable"
             } else {
@@ -668,8 +669,20 @@ mod tests {
     }
 
     #[test]
+    fn custom_channel_keeps_its_policy_and_response_name() -> Result<(), String> {
+        let raw = json!({
+            (TEAM.to_string()): [{"type": "HasIncidentOnCallRules", "channels": ["CustomChannel"]}]
+        })
+        .to_string();
+        let rules = team_rules(Some(&raw), TEAM)?;
+        assert_eq!(rules[0].channels, [Channel::Custom]);
+        assert_eq!(json!(rules[0].channels), json!(["CustomChannel"]));
+        Ok(())
+    }
+
+    #[test]
     fn custom_channel_requires_the_event_and_fallback_or_a_live_paging_assignment() {
-        let rule = incident_rule(vec![Channel::CustomChannel]);
+        let rule = incident_rule(vec![Channel::Custom]);
         let default = DeliverySettings::default();
         let fallback = DeliverySettings {
             allow_fallback: true,

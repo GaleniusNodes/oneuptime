@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use ou_db_pg::PgService;
-use serde_json::{json, Value};
+use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder, Transaction};
 use uuid::Uuid;
 
@@ -15,8 +15,17 @@ mod side_effects;
 
 use side_effects::Effects;
 
-const RESOURCE_COLUMNS: &str =
-    r#""id", "name", "externalId", "subjectId", "attributes", "createdAt", "updatedAt""#;
+// Keep the projection in ResourceRow order for both SELECT and RETURNING.
+macro_rules! resource_sql {
+    ($prefix:literal, $suffix:literal $(,)?) => {
+        concat!(
+            $prefix,
+            r#""id", "name", "externalId", "subjectId", "attributes", "createdAt", "updatedAt""#,
+            $suffix
+        )
+    };
+}
+
 type ResourceRow = (
     Uuid,
     String,
@@ -73,26 +82,27 @@ impl<'a> Directory<'a> {
     }
 
     async fn target_project(&self, conn: &mut PgConnection, write: bool) -> Result<Uuid, Problem> {
-        let (sql, id, message) = match *self.target {
+        let (sql, id, conditions, message) = match *self.target {
             Target::Project { project_id, .. } => (
-                r#"SELECT "_id" FROM "Project" WHERE "_id" = $1 AND "deletedAt" IS NULL AND NOT "isBlocked""#,
+                r#"SELECT "_id" FROM "Project" WHERE "_id" = "#,
                 project_id,
+                r#" AND "deletedAt" IS NULL AND NOT "isBlocked""#,
                 "The provisioning project is unavailable.",
             ),
             Target::StatusPage(page) => (
-                r#"SELECT "projectId" FROM "StatusPage"
-                   WHERE "_id" = $1 AND "deletedAt" IS NULL AND NOT "isPublicStatusPage" AND NOT "isArchived""#,
+                r#"SELECT "projectId" FROM "StatusPage" WHERE "_id" = "#,
                 page,
+                r#" AND "deletedAt" IS NULL AND NOT "isPublicStatusPage" AND NOT "isArchived""#,
                 "The private status page is unavailable.",
             ),
         };
-        let query = if write {
-            format!("{sql} FOR SHARE")
-        } else {
-            sql.to_owned()
-        };
-        sqlx::query_scalar(&query)
-            .bind(id)
+        let mut query = QueryBuilder::<Postgres>::new(sql);
+        query.push_bind(id).push(conditions);
+        if write {
+            query.push(" FOR SHARE");
+        }
+        query
+            .build_query_scalar::<Uuid>()
             .fetch_optional(conn)
             .await?
             .ok_or_else(|| Problem::not_found(message))
@@ -135,22 +145,17 @@ impl<'a> Directory<'a> {
         let rows: Vec<Resource> = if count == 0 || start > total.0 {
             Vec::new()
         } else {
-            filtered(
-                &format!("SELECT {RESOURCE_COLUMNS}"),
-                &self.scope,
-                kind,
-                filter,
-            )
-            .push(r#" ORDER BY "id" OFFSET "#)
-            .push_bind(start - 1)
-            .push(" LIMIT ")
-            .push_bind(count)
-            .build_query_as::<ResourceRow>()
-            .fetch_all(&mut *tx)
-            .await?
-            .into_iter()
-            .map(|row| resource(row, kind))
-            .collect::<Result<_, _>>()?
+            filtered(resource_sql!("SELECT ", ""), &self.scope, kind, filter)
+                .push(r#" ORDER BY "id" OFFSET "#)
+                .push_bind(start - 1)
+                .push(" LIMIT ")
+                .push_bind(count)
+                .build_query_as::<ResourceRow>()
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .map(|row| resource(row, kind))
+                .collect::<Result<_, _>>()?
         };
         tx.commit().await?;
         Ok((rows, total.0))
@@ -202,12 +207,12 @@ impl<'a> Directory<'a> {
 }
 
 fn filtered(
-    select: &str,
+    select: &'static str,
     scope: &str,
     kind: Kind,
     filter: Option<&Filter>,
 ) -> QueryBuilder<Postgres> {
-    let mut query = QueryBuilder::new(select.to_owned());
+    let mut query = QueryBuilder::new(select);
     query
         .push(r#" FROM "CommunityScimResource" WHERE "connection" = "#)
         .push_bind(scope)
@@ -249,8 +254,9 @@ async fn read_resource(
     kind: Kind,
     id: Uuid,
 ) -> Result<Resource, Problem> {
-    let row = sqlx::query_as::<_, ResourceRow>(&format!(
-        r#"SELECT {RESOURCE_COLUMNS} FROM "CommunityScimResource"
+    let row = sqlx::query_as::<_, ResourceRow>(resource_sql!(
+        "SELECT ",
+        r#" FROM "CommunityScimResource"
            WHERE "connection" = $1 AND "kind" = $2 AND "id" = $3"#,
     ))
     .bind(scope)
@@ -298,8 +304,9 @@ impl Work<'_> {
         kind: Kind,
         data: &ResourceData,
     ) -> Result<Option<Resource>, Problem> {
-        let row = sqlx::query_as::<_, ResourceRow>(&format!(
-            r#"SELECT {RESOURCE_COLUMNS} FROM "CommunityScimResource"
+        let row = sqlx::query_as::<_, ResourceRow>(resource_sql!(
+            "SELECT ",
+            r#" FROM "CommunityScimResource"
                WHERE "connection" = $1 AND "kind" = $2 AND "name" = $3"#,
         ))
         .bind(self.scope)
@@ -374,7 +381,7 @@ impl Work<'_> {
         subject: Option<Uuid>,
         data: ResourceData,
     ) -> Result<Resource, Problem> {
-        let row: ResourceRow = sqlx::query_as(&format!(
+        let row: ResourceRow = sqlx::query_as(resource_sql!(
             r#"INSERT INTO "CommunityScimResource" ("connection", "id", "kind", "name", "externalId", "attributes", "subjectId")
                VALUES ($1, $2, $3, $4, $5, $6, $7)
                ON CONFLICT ("connection", "id") DO UPDATE
@@ -382,7 +389,7 @@ impl Work<'_> {
                    "attributes" = EXCLUDED."attributes", "subjectId" = EXCLUDED."subjectId",
                    "updatedAt" = clock_timestamp()
                WHERE "CommunityScimResource"."kind" = EXCLUDED."kind"
-               RETURNING {RESOURCE_COLUMNS}"#,
+               RETURNING "#, "",
         ))
         .bind(self.scope).bind(id).bind(kind.name()).bind(data.name).bind(data.external_id)
         .bind(Value::Object(data.attributes)).bind(subject).fetch_one(&mut *self.conn).await?;

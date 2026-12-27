@@ -4,8 +4,8 @@ use fred::{
     clients::Client,
     prelude::ClientLike,
     types::{
-        ClusterHash, Config, ConnectionConfig, CustomCommand, PerformanceConfig,
-        Value as RedisValue,
+        config::{Config, ConnectionConfig, PerformanceConfig},
+        ClusterHash, CustomCommand, Value as RedisValue,
     },
 };
 use ou_config::EnvSource;

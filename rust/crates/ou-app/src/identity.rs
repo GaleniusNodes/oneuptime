@@ -44,7 +44,7 @@ use sqlx::PgPool;
 use ou_frontend_host::spa::issues_free_custom_domain_certificates;
 
 use crate::database::subscription_plans_from_env;
-use crate::enterprise::{self, EnterpriseContext, EnterpriseModule};
+use crate::enterprise::{EnterpriseContext, EnterpriseModule};
 use crate::features::{Context, WiringParts};
 use crate::keys::encryption_secret;
 use crate::licensing::LicensingRelay;
