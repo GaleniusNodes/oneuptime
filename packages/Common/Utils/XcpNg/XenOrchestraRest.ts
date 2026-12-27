@@ -205,19 +205,20 @@ export function buildXoPerPoolTimeFilter(
 
 // The messages among these ids that still exist: `id:|(a b c)`.
 export function buildXoIdFilter(ids: Array<string>): string | null {
-  const valid: Array<string> = [];
+  const seen: Set<string> = new Set();
 
   for (const id of ids) {
     const text: string | null = readText(id);
-    if (text && RAW_FILTER_VALUE.test(text) && !valid.includes(text)) {
-      valid.push(text);
+    if (text && RAW_FILTER_VALUE.test(text)) {
+      seen.add(text);
     }
   }
 
-  if (valid.length === 0) {
+  if (seen.size === 0) {
     return null;
   }
 
+  const valid: Array<string> = Array.from(seen);
   return valid.length === 1 ? `id:${valid[0]}` : `id:|(${valid.join(" ")})`;
 }
 

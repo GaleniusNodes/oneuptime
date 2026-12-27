@@ -156,6 +156,12 @@ describe("filters OneUptime sends", () => {
     expect(buildXoPerPoolTimeFilter([])).toBeNull();
   });
 
+  test("message IDs keep their first valid order after trimming", () => {
+    expect(buildXoIdFilter([" b-2 ", "a1", "bad id", "b-2", "a1", "c3"])).toBe(
+      "id:|(b-2 a1 c3)",
+    );
+  });
+
   test("ids: deduplicated, only what goes in a filter unquoted", () => {
     expect(buildXoIdFilter(["a1", "a1", "b-2"])).toBe("id:|(a1 b-2)");
     expect(buildXoIdFilter(["only"])).toBe("id:only");
