@@ -194,6 +194,44 @@ describe("ProfileAggregationService.getFunctionFocus", () => {
     assertTreeInvariants(callees);
   });
 
+  test("the same frame on both sides of the focus keeps each occurrence's type and value", async () => {
+    const shared: string = "dispatch@src/app.ts:8";
+    const target: string = "target@src/app.ts:15";
+    stubFocusQueries({
+      stackRows: [
+        {
+          stacktrace: [shared, target, shared],
+          frameTypes: ["native", "v8js", "v8js"],
+          totalValue: 11,
+        },
+        { stacktrace: [target, shared], totalValue: 5 },
+        { stacktrace: [target], totalValue: 2 },
+      ],
+      windowTotal: 18,
+    });
+
+    const focus: FunctionFocusResult =
+      await ProfileAggregationService.getFunctionFocus({
+        projectId: ObjectID.generate(),
+        functionName: "target",
+        fileName: "src/app.ts",
+      });
+    expect(focus.callers).toMatchObject({
+      selfValue: 2,
+      children: [
+        { functionName: "dispatch", frameType: "v8js", selfValue: 16 },
+      ],
+    });
+    expect(focus.callees).toMatchObject({
+      selfValue: 7,
+      children: [
+        { functionName: "dispatch", frameType: "native", selfValue: 11 },
+      ],
+    });
+    assertTreeInvariants(focus.callers);
+    assertTreeInvariants(focus.callees);
+  });
+
   test("matches occurrences on functionName + fileName, ignoring line numbers", async () => {
     /*
      * Line numbers shift across deploys (and with inlining), so the same

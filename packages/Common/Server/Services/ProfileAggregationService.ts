@@ -500,6 +500,38 @@ export interface StackShareResult {
   sharePercent: number;
 }
 
+interface KeyedProfileFrame extends ParsedProfileFrame {
+  key: string;
+}
+
+/*
+ * Grouped stacks still share most of their frames. Parse each spelling
+ * once per read, including the line in the lookup but leaving it out of
+ * the function key. Frame type and tree position belong to the occurrence.
+ */
+class ProfileFrameIndex {
+  private static readonly MAX_FRAMES: number = 8192;
+  private readonly frames: Map<string, KeyedProfileFrame> = new Map();
+
+  public get(raw: string): KeyedProfileFrame {
+    const cached: KeyedProfileFrame | undefined = this.frames.get(raw);
+    if (cached) {
+      return cached;
+    }
+
+    const frame: ParsedProfileFrame = parseProfileFrame(raw);
+    const keyed: KeyedProfileFrame = {
+      ...frame,
+      key: getProfileFunctionKey(frame.functionName, frame.fileName),
+    };
+    // Bound the extra storage even when every stack has different frames.
+    if (this.frames.size < ProfileFrameIndex.MAX_FRAMES) {
+      this.frames.set(raw, keyed);
+    }
+    return keyed;
+  }
+}
+
 // --- Service ---
 
 export class ProfileAggregationService {
@@ -718,6 +750,7 @@ export class ProfileAggregationService {
   public static buildFlamegraphTree(
     rows: Array<JSONObject>,
   ): ProfileFlamegraphNode {
+    const frames: ProfileFrameIndex = new ProfileFrameIndex();
     const root: ProfileFlamegraphNode = {
       functionName: "(root)",
       fileName: "",
@@ -759,12 +792,8 @@ export class ProfileAggregationService {
       currentNode.totalValue += value;
 
       for (let i: number = stacktrace.length - 1; i >= 0; i--) {
-        const frame: ParsedProfileFrame = parseProfileFrame(stacktrace[i]!);
+        const frame: KeyedProfileFrame = frames.get(stacktrace[i]!);
         const frameType: string = frameTypes[i] || "";
-        const frameKey: string = getProfileFunctionKey(
-          frame.functionName,
-          frame.fileName,
-        );
 
         let index: Map<string, ProfileFlamegraphNode> | undefined =
           childIndex.get(currentNode);
@@ -774,7 +803,7 @@ export class ProfileAggregationService {
           childIndex.set(currentNode, index);
         }
 
-        let childNode: ProfileFlamegraphNode | undefined = index.get(frameKey);
+        let childNode: ProfileFlamegraphNode | undefined = index.get(frame.key);
 
         if (!childNode) {
           childNode = {
@@ -787,7 +816,7 @@ export class ProfileAggregationService {
             frameType: frameType,
           };
           currentNode.children.push(childNode);
-          index.set(frameKey, childNode);
+          index.set(frame.key, childNode);
         }
 
         childNode.totalValue += value;
@@ -1226,6 +1255,7 @@ export class ProfileAggregationService {
   public static buildFunctionList(
     rows: Array<JSONObject>,
   ): Array<FunctionListItem> {
+    const frames: ProfileFrameIndex = new ProfileFrameIndex();
     const functionMap: Map<string, FunctionListItem> = new Map();
 
     for (const row of rows) {
@@ -1249,12 +1279,9 @@ export class ProfileAggregationService {
       let isOwnCodeCounted: boolean = false;
 
       for (let i: number = 0; i < stacktrace.length; i++) {
-        const frame: ParsedProfileFrame = parseProfileFrame(stacktrace[i]!);
+        const frame: KeyedProfileFrame = frames.get(stacktrace[i]!);
         const frameType: string = frameTypes[i] || "";
-        const key: string = getProfileFunctionKey(
-          frame.functionName,
-          frame.fileName,
-        );
+        const key: string = frame.key;
         // Stacks are stored leaf-first, so index 0 is the leaf frame.
         const isLeaf: boolean = i === 0;
 
@@ -1502,6 +1529,7 @@ export class ProfileAggregationService {
       frameType: "",
     };
 
+    const frames: ProfileFrameIndex = new ProfileFrameIndex();
     /*
      * Per-node child index for O(1) frame lookup, mirroring getFlamegraph.
      * One map serves both trees since it is keyed by parent node identity.
@@ -1540,7 +1568,7 @@ export class ProfileAggregationService {
       let occurrenceLine: number = 0;
 
       for (let i: number = stacktrace.length - 1; i >= 0; i--) {
-        const frame: ParsedProfileFrame = parseProfileFrame(stacktrace[i]!);
+        const frame: KeyedProfileFrame = frames.get(stacktrace[i]!);
         if (
           frame.functionName === request.functionName &&
           frame.fileName === request.fileName
@@ -1574,7 +1602,7 @@ export class ProfileAggregationService {
        * occurrence while the leaf may still be the same function
        * (standard sandwich-view semantics: self = "was on CPU").
        */
-      const leafFrame: ParsedProfileFrame = parseProfileFrame(stacktrace[0]!);
+      const leafFrame: KeyedProfileFrame = frames.get(stacktrace[0]!);
       if (
         leafFrame.functionName === request.functionName &&
         leafFrame.fileName === request.fileName
@@ -1598,34 +1626,25 @@ export class ProfileAggregationService {
        * Caller chain: frames ABOVE the occurrence (toward the root),
        * direct caller first so depth in the tree equals caller distance.
        */
-      const callerIndices: Array<number> = [];
-      for (let i: number = occurrenceIndex + 1; i < stacktrace.length; i++) {
-        callerIndices.push(i);
-      }
-
-      /*
-       * Callee chain: frames BELOW the occurrence (toward the leaf),
-       * direct callee first.
-       */
-      const calleeIndices: Array<number> = [];
-      for (let i: number = occurrenceIndex - 1; i >= 0; i--) {
-        calleeIndices.push(i);
-      }
-
       ProfileAggregationService.appendFocusChain({
         root: callers,
         stacktrace,
         frameTypes,
-        frameIndices: callerIndices,
+        frames,
+        occurrenceIndex,
+        direction: 1,
         value,
         childIndex,
       });
 
+      // Callees run from the direct callee toward the leaf.
       ProfileAggregationService.appendFocusChain({
         root: callees,
         stacktrace,
         frameTypes,
-        frameIndices: calleeIndices,
+        frames,
+        occurrenceIndex,
+        direction: -1,
         value,
         childIndex,
       });
@@ -1659,7 +1678,9 @@ export class ProfileAggregationService {
     root: ProfileFlamegraphNode;
     stacktrace: Array<string>;
     frameTypes: Array<string>;
-    frameIndices: Array<number>;
+    frames: ProfileFrameIndex;
+    occurrenceIndex: number;
+    direction: 1 | -1;
     value: number;
     childIndex: WeakMap<
       ProfileFlamegraphNode,
@@ -1668,15 +1689,15 @@ export class ProfileAggregationService {
   }): void {
     let currentNode: ProfileFlamegraphNode = data.root;
 
-    for (const frameIndex of data.frameIndices) {
-      const frame: ParsedProfileFrame = parseProfileFrame(
+    for (
+      let frameIndex: number = data.occurrenceIndex + data.direction;
+      frameIndex >= 0 && frameIndex < data.stacktrace.length;
+      frameIndex += data.direction
+    ) {
+      const frame: KeyedProfileFrame = data.frames.get(
         data.stacktrace[frameIndex]!,
       );
       const frameType: string = data.frameTypes[frameIndex] || "";
-      const frameKey: string = getProfileFunctionKey(
-        frame.functionName,
-        frame.fileName,
-      );
 
       let index: Map<string, ProfileFlamegraphNode> | undefined =
         data.childIndex.get(currentNode);
@@ -1686,7 +1707,7 @@ export class ProfileAggregationService {
         data.childIndex.set(currentNode, index);
       }
 
-      let childNode: ProfileFlamegraphNode | undefined = index.get(frameKey);
+      let childNode: ProfileFlamegraphNode | undefined = index.get(frame.key);
 
       if (!childNode) {
         childNode = {
@@ -1699,7 +1720,7 @@ export class ProfileAggregationService {
           frameType: frameType,
         };
         currentNode.children.push(childNode);
-        index.set(frameKey, childNode);
+        index.set(frame.key, childNode);
       }
 
       childNode.totalValue += data.value;
