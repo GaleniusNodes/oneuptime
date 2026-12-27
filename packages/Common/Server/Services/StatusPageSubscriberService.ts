@@ -4238,20 +4238,21 @@ export class Service extends ProjectReferencesService<Model> {
   }): Promise<Dictionary<IncidentSubscriberAudienceCounts>> {
     const counts: Dictionary<IncidentSubscriberAudienceCounts> = {};
 
-    const statusPageIds: Array<string> = [];
+    const uniqueIds: Set<string> = new Set();
 
     for (const statusPageId of data.statusPageIds) {
       const id: string = statusPageId.toString().trim().toLowerCase();
 
-      if (id && !statusPageIds.includes(id)) {
-        statusPageIds.push(id);
+      if (id) {
+        uniqueIds.add(id);
       }
     }
 
-    if (statusPageIds.length === 0) {
+    if (uniqueIds.size === 0) {
       return counts;
     }
 
+    const statusPageIds: Array<string> = Array.from(uniqueIds);
     const community: string | null = getCommunitySubscriberPoliciesParameter();
 
     const rows: Array<{
