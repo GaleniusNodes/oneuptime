@@ -24,6 +24,15 @@ jobs:
     outputs:
       run_id: ${{ steps.lookup.outputs.run_id }}
     steps:
+      - name: Require an exact release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -u nocasematch
+          case "$GITHUB_REF" in
+            refs/heads/galenius/production|refs/heads/galenius/community-features) ;;
+            *) echo "Unexpected release ref" >&2; exit 1 ;;
+          esac
       - name: Find a passing candidate for this commit
         id: lookup
         if: github.ref == 'refs/heads/galenius/production'
