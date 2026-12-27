@@ -168,6 +168,16 @@ async function removed(...memberships: Array<WorldMembership>): Promise<void> {
 }
 
 describe("someone who left the only team a policy pages them through", () => {
+  test("repeated team entries yield one leave notice with one rule name", async () => {
+    inProject(ANA);
+    const platform: WorldMembership = world.addMember(ANA, PLATFORM, true);
+    world.nameTeam(PLATFORM);
+    world.nameTeam(PLATFORM);
+    await removed(platform);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.email.vars["escalationRuleName"]).toBe("Level 1");
+  });
+
   test("REGRESSION: leaving the team tells them, once for the policy, naming every rule it had put them on", async () => {
     inProject(ANA);
     const platform: WorldMembership = world.addMember(ANA, PLATFORM, true);
