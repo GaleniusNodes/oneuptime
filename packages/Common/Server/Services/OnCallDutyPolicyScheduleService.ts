@@ -2696,20 +2696,29 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
     const scheduleUserIds: Array<ObjectID> = [];
     const seenUserIds: Set<string> = new Set<string>();
 
+    /*
+     * The snapshot already has each layer's people in turn order, including
+     * repeated turns. Only the schedule-wide list of ids is deduplicated.
+     */
+    const usersByLayer: Map<string | undefined, Array<User>> = new Map();
+    for (const row of data.layerUsers) {
+      if (!row.user) {
+        continue;
+      }
+
+      const layerId: string | undefined =
+        row.onCallDutyPolicyScheduleLayerId?.toString();
+      const users: Array<User> | undefined = usersByLayer.get(layerId);
+      if (users) {
+        users.push(row.user);
+      } else {
+        usersByLayer.set(layerId, [row.user]);
+      }
+    }
+
     for (const layer of data.layers) {
-      const usersForLayer: Array<User> = data.layerUsers
-        .filter((layerUser: OnCallDutyPolicyScheduleLayerUser) => {
-          return (
-            layerUser.onCallDutyPolicyScheduleLayerId?.toString() ===
-            layer.id?.toString()
-          );
-        })
-        .map((layerUser: OnCallDutyPolicyScheduleLayerUser) => {
-          return layerUser.user!;
-        })
-        .filter((user: User) => {
-          return Boolean(user);
-        });
+      const layerId: string | undefined = layer.id?.toString();
+      const usersForLayer: Array<User> = usersByLayer.get(layerId) || [];
 
       for (const user of usersForLayer) {
         const idStr: string = user.id?.toString() || "";
@@ -2728,7 +2737,6 @@ export class Service extends ProjectReferencesService<OnCallDutyPolicySchedule> 
         timezone: data.scheduleTimezone,
       };
 
-      const layerId: string | undefined = layer.id?.toString();
       if (layerId) {
         props.layerId = layerId;
       }

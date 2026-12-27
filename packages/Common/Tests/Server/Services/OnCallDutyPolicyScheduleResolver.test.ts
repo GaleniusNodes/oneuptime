@@ -1,3 +1,5 @@
+import type User from "../../../Models/DatabaseModels/User";
+import type { LayerProps } from "../../../Types/OnCallDutyPolicy/Layer";
 import OnCallDutyPolicyScheduleService, {
   ResolvedPolicyVariant,
   ResolvedShiftSegments,
@@ -288,6 +290,39 @@ describe("OnCallDutyPolicyScheduleService shift resolver", () => {
           (segment as unknown as Record<string, unknown>)["layerName"],
         ).toBe("Primary");
       }
+    });
+
+    test("keeps repeated turns and empty layers while listing each schedule member once", async () => {
+      const db: FakeDb = baseDb();
+      dailyLayer(db, { layerId: "empty", order: 2, users: [] });
+      dailyLayer(db, {
+        layerId: "backup",
+        order: 3,
+        users: ["C", "A", "C", "D"],
+      });
+      db.layerUsers.push(
+        makeLayerUser({
+          id: "missing-user",
+          scheduleId: SCHEDULE,
+          layerId: "backup",
+          projectId: PROJECT,
+          userId: "missing",
+          order: 5,
+        }),
+      );
+      db.layerUsers[db.layerUsers.length - 1]!["user"] = null;
+      db.layerUsers.reverse();
+
+      const result: ResolvedShiftSegments = await resolve(db);
+
+      expect(
+        result.layerProps.map((layer: LayerProps) => {
+          return layer.users.map((user: User) => {
+            return user.id!.toString();
+          });
+        }),
+      ).toEqual([["A", "B"], [], ["C", "A", "C", "D"]]);
+      expect(result.scheduleUserIds).toEqual(["A", "B", "C", "D"]);
     });
 
     test("omits the timezone key for a legacy schedule without one", async () => {
