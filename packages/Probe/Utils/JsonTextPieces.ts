@@ -79,14 +79,29 @@ function holdsMoreThan(value: unknown, most: number): boolean {
       continue;
     }
 
+    /*
+     * Every pending value and every direct child counts at least once.
+     * A wide array of datapoints can already exceed the budget by itself.
+     */
+    const remaining: number = most - counted - toCount.length;
+
     if (Array.isArray(next)) {
+      if (next.length > remaining) {
+        return true;
+      }
+
       for (const element of next) {
         toCount.push(element);
       }
       continue;
     }
 
-    for (const key of Object.keys(next)) {
+    const keys: Array<string> = Object.keys(next);
+    if (keys.length > remaining) {
+      return true;
+    }
+
+    for (const key of keys) {
       toCount.push(next[key]);
     }
   }

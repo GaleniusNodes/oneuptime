@@ -221,6 +221,45 @@ describe("JsonTextPieces", () => {
     ).toBe(",".length + longestPoint);
   });
 
+  test("a wide collection starts streaming before reading its datapoints", () => {
+    let reads: number = 0;
+    const points: Array<number> = new Array(JSON_TEXT_PIECE_VALUES);
+    Object.defineProperty(points, points.length - 1, {
+      get: (): number => {
+        reads++;
+        return 42;
+      },
+    });
+
+    const pieces: Generator<string, void, undefined> = JsonTextPieces.of({
+      gauge: { dataPoints: points },
+    });
+    expect(pieces.next().value).toBe("{");
+    expect(reads).toBe(0);
+    const text: string = "{" + Array.from(pieces).join("");
+    expect(reads).toBe(1);
+    expect(text).toBe(JSON.stringify({ gauge: { dataPoints: points } }));
+  });
+
+  test("pending siblings count toward the limit and an exact fit stays whole", () => {
+    let reads: number = 0;
+    const value: { first: number; second: { last: number } } = {
+      first: 1,
+      second: {
+        get last(): number {
+          reads++;
+          return 2;
+        },
+      },
+    };
+
+    expect(JsonTextPieces.of(value, 3).next().value).toBe("{");
+    expect(reads).toBe(0);
+    expect(Array.from(JsonTextPieces.of(value, 4))).toEqual([
+      JSON.stringify(value),
+    ]);
+  });
+
   test("a circular value throws, as JSON.stringify does, split up or not", () => {
     const small: Record<string, unknown> = { name: "loop" };
     small["self"] = small;
