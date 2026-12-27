@@ -114,11 +114,29 @@ export function getOpenStackFitOnHost(data: {
   inventories: OpenStackInventories;
   resources: Readonly<Record<string, number>>;
 }): OpenStackFitOnHost {
+  return fitOnHost(
+    data.inventories,
+    data.resources,
+    Object.keys(data.resources),
+    false,
+  );
+}
+
+/*
+ * Reuse the requested classes across hosts. For the empty-host question
+ * read capacity directly, leaving reservations and allocation limits intact.
+ */
+function fitOnHost(
+  inventories: OpenStackInventories,
+  resources: Readonly<Record<string, number>>,
+  classes: ReadonlyArray<string>,
+  empty: boolean,
+): OpenStackFitOnHost {
   let fit: number | null = null;
   let limitedBy: string | null = null;
 
-  for (const resourceClass of Object.keys(data.resources)) {
-    const amount: number = data.resources[resourceClass] as number;
+  for (const resourceClass of classes) {
+    const amount: number = resources[resourceClass] as number;
 
     if (!(amount > 0)) {
       continue;
@@ -126,18 +144,26 @@ export function getOpenStackFitOnHost(data: {
 
     // The host's own inventory of the class: one it does not list is none at all.
     const inventory: OpenStackInventory | undefined = readOwnValue(
-      data.inventories,
+      inventories,
       resourceClass,
     );
 
     const count: number =
       inventory && canInventoryTakeAmount(inventory, amount)
-        ? Math.floor(getOpenStackInventoryFree(inventory) / amount)
+        ? Math.floor(
+            (empty
+              ? getOpenStackInventoryCapacity(inventory)
+              : getOpenStackInventoryFree(inventory)) / amount,
+          )
         : 0;
 
     if (fit === null || count < fit) {
       fit = count;
       limitedBy = resourceClass;
+      // Nothing can fit fewer than zero. Keep the first limiting class.
+      if (fit === 0) {
+        break;
+      }
     }
   }
 
@@ -485,23 +511,6 @@ export interface OpenStackFlavorFit {
 }
 
 /*
- * A resource class is named by the cloud, and readOpenStackInventories keeps
- * one named "__proto__" as the host's own: so it is written as this copy's
- * own key too. Assigned, it became the copy's prototype, and the host was
- * judged empty without it.
- */
-function emptyInventoriesOf(host: OpenStackCapacityHost): OpenStackInventories {
-  const empty: OpenStackInventories = {};
-  for (const resourceClass of Object.keys(host.inventories)) {
-    writeOwnValue(empty, resourceClass, {
-      ...(host.inventories[resourceClass] as OpenStackInventory),
-      used: 0,
-    });
-  }
-  return empty;
-}
-
-/*
  * Adds to a total kept by a name the cloud chose - an availability zone, a
  * host aggregate, a resource class - as the map's own key. A plain read
  * answered "constructor" with a function, so its total became the
@@ -550,18 +559,17 @@ export function getOpenStackFlavorFit(data: {
   for (const host of data.hosts) {
     if (
       !result.fitsOnAnEmptyHost &&
-      getOpenStackFitOnHost({
-        inventories: emptyInventoriesOf(host),
-        resources: data.resources,
-      }).fit > 0
+      fitOnHost(host.inventories, data.resources, classes, true).fit > 0
     ) {
       result.fitsOnAnEmptyHost = true;
     }
 
-    const onHost: OpenStackFitOnHost = getOpenStackFitOnHost({
-      inventories: host.inventories,
-      resources: data.resources,
-    });
+    const onHost: OpenStackFitOnHost = fitOnHost(
+      host.inventories,
+      data.resources,
+      classes,
+      false,
+    );
 
     if (host.state === "disabled") {
       result.fitsOnDisabledHosts += onHost.fit;
