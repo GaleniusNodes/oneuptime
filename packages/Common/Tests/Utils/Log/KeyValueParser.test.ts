@@ -149,6 +149,23 @@ describe("parseKeyValuePairs - values", () => {
     });
   });
 
+  it("keeps adjacent escapes at both ends and a final unmatched backslash", () => {
+    const line: string = String.raw`a="\"\\mid\\\"" b='\'\'' c="tail` + "\\";
+
+    expect(parseKeyValuePairs(line)).toEqual({
+      a: '"\\mid\\"',
+      b: "''",
+      c: "tail\\",
+    });
+  });
+
+  it("caps the decoded text and reads past an escaped quote beyond the limit", () => {
+    const fill: string = "x".repeat(MAX_KEY_VALUE_VALUE_LENGTH - 2);
+    const line: string = String.raw`msg="\"${fill}😀\" inner=1" next=2`;
+
+    expect(parseKeyValuePairs(line)).toEqual({ msg: `"${fill}`, next: "2" });
+  });
+
   it("unescapes an escaped backslash, and keeps any other backslash", () => {
     expect(
       parseKeyValuePairs('path="C:\\Users\\admin" esc="a\\\\b" n=1'),
