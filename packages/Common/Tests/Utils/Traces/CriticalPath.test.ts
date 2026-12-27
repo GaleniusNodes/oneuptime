@@ -128,6 +128,55 @@ describe("CriticalPathUtil.computeCriticalPath", () => {
     expect(result.criticalPathDurationUnixNano).toBe(100);
   });
 
+  test("ties retain the first root and first child even when children arrive first", () => {
+    const result: CriticalPathResult = CriticalPathUtil.computeCriticalPath([
+      span("leaf", "first", 25, 55),
+      span("first", "root", 20, 60),
+      span("second", "root", 40, 80),
+      span("root", undefined, 0, 100),
+      span("other", "missing", 10, 90),
+    ]);
+    // Both branches weigh 40. Their union covers 60 of the root's 100.
+    expect(result).toEqual({
+      criticalPathSpanIds: ["root", "first", "leaf"],
+      totalTraceDurationUnixNano: 100,
+      criticalPathDurationUnixNano: 80,
+    });
+  });
+
+  test("zero-weight branches never extend the path and rootless cycles only affect the envelope", () => {
+    const result: CriticalPathResult = CriticalPathUtil.computeCriticalPath([
+      span("root", undefined, 1, 21),
+      span("instant", "root", 5, 5),
+      span("a", "b", 0, 30),
+      span("b", "a", 0, 30),
+    ]);
+    expect(result).toEqual({
+      criticalPathSpanIds: ["root"],
+      totalTraceDurationUnixNano: 30,
+      criticalPathDurationUnixNano: 20,
+    });
+    expect(
+      CriticalPathUtil.computeCriticalPath([span("zero", undefined, 1, 1)])
+        .criticalPathSpanIds,
+    ).toEqual([]);
+  });
+
+  test("returns each nested span exactly once in root-to-leaf order", () => {
+    const spans: SpanData[] = [];
+    for (let i: number = 0; i < 512; i++) {
+      spans.push(span(String(i), i ? String(i - 1) : undefined, i, 1024 - i));
+    }
+
+    expect(CriticalPathUtil.computeCriticalPath(spans)).toEqual({
+      criticalPathSpanIds: spans.map((item: SpanData) => {
+        return item.spanId;
+      }),
+      totalTraceDurationUnixNano: 1024,
+      criticalPathDurationUnixNano: 1024,
+    });
+  });
+
   test("treats a span whose parent is absent from the set as a root", () => {
     const result: CriticalPathResult = CriticalPathUtil.computeCriticalPath([
       span("orphan", "missing-parent", 0, 50),
