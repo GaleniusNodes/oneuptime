@@ -549,6 +549,22 @@ describe("how long a busy call waits before it is asked again", () => {
 });
 
 describe("calls of several places", () => {
+  test("keeps the order as short queues run out and leaves the input intact", () => {
+    const calls: Array<{ placeKey: string; id: number }> = [
+      { placeKey: "one", id: 1 },
+      { placeKey: "many", id: 2 },
+      { placeKey: "last", id: 3 },
+      { placeKey: "many", id: 4 },
+      { placeKey: "last", id: 5 },
+      { placeKey: "many", id: 6 },
+      { placeKey: "many", id: 7 },
+    ];
+    const original: Array<{ placeKey: string; id: number }> = calls.slice();
+    expect(interleaveAzureMetricCalls([])).toEqual([]);
+    expect(interleaveAzureMetricCalls(calls)).toEqual(original);
+    expect(calls).toEqual(original);
+  });
+
   test("are taken in turn, so one place's calls never hold every worker", () => {
     expect(
       interleaveAzureMetricCalls([

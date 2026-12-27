@@ -546,14 +546,17 @@ export function interleaveAzureMetricCalls<T extends { placeKey: string }>(
 
   const ordered: Array<T> = [];
 
-  while (ordered.length < calls.length) {
-    for (const queue of queues.values()) {
-      const next: T | undefined = queue.shift();
-
-      if (next) {
-        ordered.push(next);
+  // Keep the nonempty queues in place order, dropping each after its last turn.
+  const active: Array<Array<T>> = Array.from(queues.values());
+  for (let turn: number = 0; active.length > 0; turn++) {
+    let remaining: number = 0;
+    for (const queue of active) {
+      ordered.push(queue[turn]!);
+      if (turn + 1 < queue.length) {
+        active[remaining++] = queue;
       }
     }
+    active.length = remaining;
   }
 
   return ordered;
