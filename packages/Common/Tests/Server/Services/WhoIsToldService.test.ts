@@ -2093,6 +2093,26 @@ describe("WhoIsToldService", () => {
     ).toEqual([[PRIMARY, true, []]]);
   });
 
+  test("keeps named policies first without repeating one shared by several rules", async () => {
+    world.monitorSteps = opensIncidents(
+      incidentTemplate({ onCallPolicyIds: ids([SECONDARY, SECONDARY]) }),
+    );
+    world.incidentRules = [
+      rule(RULE, "First", [PRIMARY, SECONDARY]),
+      rule("68101111-0000-4000-8000-000000000075", "Second", [PRIMARY]),
+    ];
+    const event: WhoIsToldEvent = firstEvent(await resolve());
+    expect(
+      event.policies.map((policy: WhoIsToldPolicy): string => {
+        return policy.id;
+      }),
+    ).toEqual([SECONDARY, PRIMARY]);
+    expect(event.policies[1]!.ruleIds).toEqual([
+      RULE,
+      "68101111-0000-4000-8000-000000000075",
+    ]);
+  });
+
   test("a policy both the criteria and a rule run is shown once, with the rule", async () => {
     world.monitorSteps = opensIncidents(
       incidentTemplate({ onCallPolicyIds: ids([PRIMARY]) }),
