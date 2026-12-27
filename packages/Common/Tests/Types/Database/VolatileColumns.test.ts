@@ -157,6 +157,7 @@ describe("Columns OneUptime rewrites as a record runs (#12470)", () => {
       "telemetryMonitorNextMonitorAt",
       "isAllProbesDisconnectedFromThisMonitor",
       "isNoProbeEnabledOnThisMonitor",
+      "noProbeCanCheckReason",
       "disableActiveMonitoringBecauseOfScheduledMaintenanceEvent",
       "disableActiveMonitoringBecauseOfManualIncident",
     ]) {
@@ -244,6 +245,38 @@ describe("Columns OneUptime rewrites as a record runs (#12470)", () => {
     // What the cluster is, as a configuration says it, stays in state.
     expect(Boolean(cluster["name"]?.volatile)).toBe(false);
     expect(Boolean(cluster["clusterIdentifier"]?.volatile)).toBe(false);
+  });
+
+  test("an agentless host's collection status, and when it was last and is next polled, are volatile: its probe rewrites them as it polls (#13605), as a vCenter's and an OpenStack cloud's", () => {
+    const host: Dictionary<TableColumnMetadata> = getTableColumns(new Host());
+
+    for (const name of [
+      "collectionStatus",
+      "nextCollectionAt",
+      "lastCollectionAt",
+      "lastSuccessfulCollectionAt",
+    ]) {
+      expect({ name, volatile: host[name]?.volatile }).toEqual({
+        name,
+        volatile: true,
+      });
+    }
+
+    // How the host is polled, as a configuration says it, stays in state.
+    for (const name of [
+      "collectionMethod",
+      "collectionProtocol",
+      "collectionAddress",
+      "collectionPort",
+      "collectionIntervalInMinutes",
+      "collectionProbeId",
+      "hostCredentialProfileId",
+    ]) {
+      expect({ name, volatile: Boolean(host[name]?.volatile) }).toEqual({
+        name,
+        volatile: false,
+      });
+    }
   });
 
   test("a column named for when it was last refreshed is held to the heartbeat rule (#12525)", () => {

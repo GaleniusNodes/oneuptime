@@ -29,7 +29,7 @@ Expand **Rules** and you get nine more pages: **Grouping Rules**, **On-Call Rule
 
 ## Incident templates
 
-An incident template is a saved skeleton of an incident. Instead of retyping the same title, the same monitor list and the same on-call policy every time the payments cluster wobbles, you save it once and declare from it.
+An incident template is a saved skeleton of an incident. Instead of retyping the same title, the same monitor list and the same on-call policy every time the payments cluster wobbles, you save it once and declare from it. On OneUptime Cloud, incident templates take the **Growth** plan or above.
 
 :::steps
 1. Go to **Incidents → Settings → Incident Templates** (`/dashboard/{projectId}/incidents/settings/templates`). The card is titled **Incident Templates**.
@@ -118,7 +118,7 @@ A field that is not listed follows its own settings, as with `Default`. A reques
 
 ## Note templates
 
-Note templates give responders canned text for incident updates, so a status page update at 3am is not written from scratch by someone half awake.
+Note templates give responders canned text for incident updates, so a status page update at 3am is not written from scratch by someone half awake. On OneUptime Cloud, note templates take the **Growth** plan or above.
 
 :::steps
 1. Go to **Incidents → Settings → Note Templates** (`/dashboard/{projectId}/incidents/settings/note-templates`). The card is titled **Public or Private Note Templates for Incidents** — one library serves both note types.
@@ -186,7 +186,7 @@ Slack's and Microsoft Teams' incident forms ask too: their box starts as the swi
 
 ## Postmortem templates
 
-A postmortem template is the skeleton of the write-up you produce after an incident — your headings, your prompts, your standing questions — so every review in the project follows the same shape.
+A postmortem template is the skeleton of the write-up you produce after an incident — your headings, your prompts, your standing questions — so every review in the project follows the same shape. On OneUptime Cloud, postmortem templates take the **Growth** plan or above.
 
 :::steps
 1. Go to **Incidents → Settings → Postmortem Templates** (`/dashboard/{projectId}/incidents/settings/postmortem-templates`). The card is titled **Postmortem Templates**.
@@ -198,13 +198,13 @@ You apply one from the incident, not from settings. Open an incident, choose **P
 
 ## Postmortem statuses
 
-Every incident's postmortem is in one of the project's postmortem statuses, so **Incidents → Postmortems** can show which postmortems are still owed. Edit them at **Incidents → Settings → Postmortem Statuses** (`/dashboard/{projectId}/incidents/settings/postmortem-statuses`): a new project has **Not Started**, **Draft**, **Completed** and **Not Needed**, and you add your own, such as **In Review**, with **Create Postmortem Status**.
+Every incident's postmortem is in one of the project's postmortem statuses, so **Incidents → Postmortems** can show which postmortems are still owed. Edit them at **Incidents → Settings → Postmortem Statuses** (`/dashboard/{projectId}/incidents/settings/postmortem-statuses`): a new project has **Not Started**, **Draft**, **Completed** and **Not Needed**, and you add your own, such as **In Review**, with **Create Postmortem Status**. On OneUptime Cloud, adding or changing a status takes the **Growth** plan or above.
 
 **Not Started**, **Draft** and **Completed** are built in: OneUptime moves postmortems into them as they are written and published, so they can be renamed but not deleted or archived. Where a status sits decides whether a postmortem in it is still owed, shown under **Counts as**. See [Postmortems](/docs/incidents/postmortems#track-where-each-postmortem-stands).
 
 ## Custom fields
 
-Custom fields let you carry your own metadata on every incident — an internal service name, a change ticket reference, a customer tier — and ask the same questions every time an incident is declared, such as its impact and when it is expected to be resolved.
+Custom fields let you carry your own metadata on every incident — an internal service name, a change ticket reference, a customer tier — and ask the same questions every time an incident is declared, such as its impact and when it is expected to be resolved. On OneUptime Cloud, custom fields take the **Growth** plan or above.
 
 :::steps
 1. Go to **Incidents → Settings → Custom Fields** (`/dashboard/{projectId}/incidents/settings/custom-fields`). The page is titled **Incident Custom Fields** and lists the fields in their **Order**, each by its **Field Name** and **Field Type** alone.
@@ -301,6 +301,8 @@ On `POST /api/incident` and on updates to an incident, `customFields` is an obje
 }
 ```
 
+An update replaces the values of all custom fields of the incident: each field it leaves out loses its value, and a file that only that field held is deleted with it. To change one field and keep the others, read the incident's `customFields`, change your field in them, and send them all.
+
 When a user or an API key creates or updates an incident, each value the request sets or changes must fit its field, or the request is refused with a `400` error that names the field and the value it was sent:
 
 | Field type                                           | Accepts                                                      |
@@ -328,7 +330,7 @@ An incident that a form or a workflow's **Create One Incident** step declares fr
 
 ### Renaming a field
 
-Values are stored under the field's name, so renaming a field has to move them. When you save a new **Field Name**, OneUptime moves the field's value to the new name on every incident and every incident template in the project, and updates the saved views of the incidents list that show or filter by the field. The move starts no **On Update Incident** workflow, and it does not change any incident's last-updated time. The field's **Template Variable** stays as it was, so note templates, custom subscriber notification templates and webhook integrations that use it keep working.
+Values are stored under the field's name, so renaming a field has to move them. When you save a new **Field Name**, OneUptime moves the field's value to the new name on every incident and every incident template in the project, and updates the saved views of the incidents list that show or filter by the field. The move starts no **On Update Incident** workflow, and it does not change any incident's last-updated time. The field's **Template Variable** stays as it was, so note templates, custom subscriber notification templates and webhook integrations that use it keep working. The custom fields of every other resource are renamed the same way, and a field that copies a monitor field goes on copying it under its new name.
 
 Two renames are refused: one onto a name another incident custom field already has (compared without regard to case), and an API request that would rename several fields at once. Workflows and API clients that read or write a value by the field's old name need to be changed to the new one.
 
@@ -349,7 +351,7 @@ A **Dropdown (single select)** or **Dropdown (multi-select)** field's options ca
 
 When the form opens it counts how many incidents have each value. **No longer options** lists every option you take out that an incident still has, and every value incidents have that was never an option (one written through the API, say), each with how many incidents have it. For each one, keep it as it is or pick the option those incidents should have instead. **Undo** puts back an option you took out by mistake.
 
-When you save, a renamed option and a value you pick an option for are moved: on every incident and incident template in the project, in the saved views of the incidents list that filter by it, and in the answers [form templates](/docs/forms/building) give for the field. Like a renamed field, the move starts no **On Update Incident** workflow and changes no incident's last-updated time; if it fails, nothing moves and the field keeps its old options. Workflows, API clients and Terraform configurations that write an option by its old text need the new text.
+When you save, a renamed option and a value you pick an option for are moved: on every incident and incident template in the project, in the saved views of the incidents list that filter by it, and in the answers [form templates](/docs/forms/building) give for the field. A form's question that is shown only for that option goes on being shown for it. Like a renamed field, the move starts no **On Update Incident** workflow and changes no incident's last-updated time; if it fails, nothing moves and the field keeps its old options. Workflows, API clients and Terraform configurations that write an option by its old text need the new text.
 
 An incident whose value its field no longer offers shows the value, marked _no longer an option_, on its **Custom Fields** page and in the incidents list. Editing its other fields keeps it; pick another option to change it.
 
@@ -437,7 +439,7 @@ A few options most measurements never change are folded under **More fields** at
 - **Chart summary** is how **View Chart** sums up many incidents: **Average** by default, or **Median**, the 90th, 95th or 99th percentile, **Longest** or **Shortest**.
 - **Show on incident pages** puts the measurement in the **Measurements** card on each incident's page (see below). It is on by default; turn it off for a measurement you only want to chart. Alerts and scheduled maintenance call it **Show on alert pages** and **Show on maintenance event pages**.
 
-Editing a measurement adds an **Enabled** switch: turn it off to stop measuring incidents. The numbers already recorded are kept.
+Editing a measurement adds an **Enabled** switch: turn it off to stop measuring incidents. Its numbers leave the charts and the incidents' pages, past incidents included, until you turn it on again.
 
 ### What a measurement reports
 
@@ -488,7 +490,7 @@ An incident nobody was paged about has no value: **Not started yet** while it is
 
 Every measurement is worked out again from scratch whenever the data underneath it changes — a state timeline entry created, edited or deleted, `Impact Started At`, `Declared At` or `Postmortem Posted At` corrected on the incident, or its first page going out. Nothing is patched incrementally, so there is no stale value to repair.
 
-The **Starts At** field on a state timeline entry is editable. If an incident was acknowledged at 09:12 but the entry says 09:29, correct the entry and every measurement derived from it moves with it.
+The **Starts At** field on a state timeline entry is editable. If an incident was acknowledged at 09:12 but the entry says 09:29, correct the entry and every measurement derived from it moves with it. The entry before it then ends at the new time, which has to lie between the starts of the entries before and after it.
 
 ### Charts, API and Terraform
 
@@ -522,7 +524,7 @@ Incident roles are the named jobs you assign people to during a response. Define
 
 A new project starts with one role, **Incident Commander**, the person in charge of the response. OneUptime fills it for you: when you declare an incident from the dashboard without picking anyone for the role, you become its Incident Commander, and an incident that still has none gets the first person who changes its state, unless they already hold another role on it. Incident Commander can be renamed, but not deleted, and it is always held by one person. Its **Delete** is locked, and says why.
 
-Add the other roles your team uses, such as Responder, Communications Lead or Scribe, with **Create Incident Role**. The form is one page: a name and a description, then **More fields**, folded, with **Allow Multiple Users**, the role's icon and its colour. A new role's colour is already picked, one the roles in the list don't use yet, and the icon is optional, so you only open **More fields** to change them. A role is held by one person per incident unless you turn on **Allow Multiple Users**. Projects created by earlier versions of OneUptime also started with Responder, Communications Lead and Observer. They keep them until you delete them.
+Add the other roles your team uses, such as Responder, Communications Lead or Scribe, with **Create Incident Role**. The form is one page: a name and a description, then **More fields**, folded, with **Allow Multiple Users**, the role's icon and its colour. A new role's colour is already picked, one the roles in the list don't use yet, and the icon is optional, so you only open **More fields** to change them. A role is held by one person per incident unless you turn on **Allow Multiple Users**. While somebody holds it, a second person is refused, over the API and in a workflow too, with the name of whoever holds it: hand it on with **Reassign** instead. Projects created by earlier versions of OneUptime also started with Responder, Communications Lead and Observer. They keep them until you delete them. On OneUptime Cloud, adding or changing a role takes the **Growth** plan or above.
 
 Roles are definitions only. You assign people to them per incident — the declare wizard asks on its **On-Call & Roles** step, with an **Assign Incident Roles** field, and each incident has a **Roles** page in its side menu. A monitor's criteria and an incident grouping rule can pick people for them ahead of time. Every one of these forms asks with the same cards, one per role: a role tagged **Primary** is Incident Commander or another primary role, and a role that takes one person drops its picker once it has one. On an incident's **Roles** card, a role that takes several people offers **Add More**. **Reassign** hands a role from the person who holds it to someone else in one step, and needs permission to change the incident's roles (**Edit Incident Member** in a custom role); **Remove** takes someone off a role, and needs **Delete Incident Member**. A button whose permission does not reach this incident, because it is limited to some labels or to the incidents you own, is locked and says why.
 
@@ -584,12 +586,13 @@ Alerts and maintenance events have the same card on their **Numbering** pages: *
 
 ## Linked alert switches
 
-Linking alerts to an incident never changes their state on its own. Two project switches, on the **Linked Alerts** card of **Incidents → Settings → Linked Alerts** (`/dashboard/{projectId}/incidents/settings/linked-alerts`), let the incident move its linked alerts along with it:
+Linking alerts to an incident never changes their state on its own. Three project switches, on the **Linked Alerts** card of **Incidents → Settings → Linked Alerts** (`/dashboard/{projectId}/incidents/settings/linked-alerts`), keep the incident and its linked alerts in step: the first two let the incident move its linked alerts along with it, and the third lets the alerts resolve the incident:
 
 - **Acknowledge Linked Alerts When Incident Is Acknowledged** — acknowledging the incident acknowledges every linked alert that is not acknowledged yet, which stops those alerts' on-call escalations.
 - **Resolve Linked Alerts When Incident Is Resolved** — resolving the incident resolves every linked alert that is not resolved yet, except an alert that is still linked to another incident that is not resolved.
+- **Resolve Incident When All Linked Alerts Are Resolved** — resolving the last unresolved alert linked to an open incident resolves the incident too. An alert linked to several incidents resolves each of them whose other linked alerts are resolved already.
 
-Both are on for new projects; a project created before they were on by default keeps the setting it had. Each is a switch that saves as soon as you flip it. Only Project Owners and Project Admins can change them; for everyone else the switches are locked and say which permission they need. States are compared by their order, so custom states count; alerts never move backwards, reopening an incident does not reopen its alerts, and an alert linked to an incident that is already acknowledged or resolved is brought in line as it is linked. Turning a switch on hands the linked alerts' states to the incident: whoever can change an incident's state, or link an alert to an incident that is already acknowledged or resolved, moves the alerts too, without needing permission to edit alerts. [Linked Alerts](/docs/incidents/linked-alerts) has the full rules, including why resolving an alert whose monitor is still failing makes the monitor raise a fresh one.
+The first two are on for new projects; a project created before they were on by default keeps the setting it had. The third is off until you turn it on, as resolving an incident can update its status pages and notify their subscribers. Each is a switch that saves as soon as you flip it. Only Project Owners and Project Admins can change them; for everyone else the switches are locked and say which permission they need. States are compared by their order, so custom states count; alerts never move backwards, reopening an incident does not reopen its alerts, and an alert linked to an incident that is already acknowledged or resolved is brought in line as it is linked. Turning one of the first two on hands the linked alerts' states to the incident: whoever can change an incident's state, or link an alert to an incident that is already acknowledged or resolved, moves the alerts too, without needing permission to edit alerts. Turning the third on hands the incident's resolve to its alerts: whoever resolves the last of them resolves the incident, without needing permission to change it. [Linked Alerts](/docs/incidents/linked-alerts) has the full rules, including why resolving an alert whose monitor is still failing makes the monitor raise a fresh one.
 
 ## Episode membership
 
@@ -679,24 +682,26 @@ An incident owner rule can belong to teams too: **Owning Teams**, under **More f
 
 **Incidents → Rules → Grouping Rules** (`/dashboard/{projectId}/incidents/settings/grouping-rules`) puts related incidents into one episode. When a database goes down and 20 monitors open incidents within five minutes, a rule can put all 20 into one episode that your team acknowledges and resolves together. **Alerts → Rules → Grouping Rules** does the same for alerts.
 
-**Start from a template.** A project with no grouping rules sees five ready-made rules in place of the empty list; once there are rules, **Create from Template** on the card opens the same five. **Add Rule** saves one in a single click — enabled, at the end of the list, and applying to every new incident. Edit it afterwards like any other rule.
+**Start from a template.** A project with no grouping rules sees seven ready-made rules in place of the empty list; once there are rules, **Create from Template** on the card opens the same seven. **Add Rule** saves one in a single click — enabled, at the end of the list, and applying to every new incident. Edit it afterwards like any other rule.
 
 | Template                                   | Groups                                                     | Time window |
 | ------------------------------------------ | ---------------------------------------------------------- | ----------- |
 | **Group incidents from the same monitor**  | One episode per monitor                                    | 30 minutes  |
+| **Group incidents on the same affected resource** | One episode per affected resource, even across monitors | 30 minutes  |
 | **Group incidents that happen together**   | One shared episode, whatever the monitor                   | 10 minutes  |
 | **Group incidents on connected services**  | One episode for services that call each other on the Service Map | 30 minutes  |
 | **Group incidents by severity**            | One episode per severity                                   | 30 minutes  |
 | **Group repeats of the same incident**     | One episode per incident title, numbers and case ignored   | 1 hour      |
+| **Consolidate flapping incidents** | One episode per monitor with a 10-minute resolve delay and 30-minute reopen window | 30 minutes |
 
 **Or answer two questions.** **Create Custom Rule**, or the card's create button, opens a form that starts as a working rule:
 
-- **Grouping** — **Group incidents by**: **Monitor**, **Everything Together**, **Connected Services**, **Severity**, **Title** or **Custom**. Custom adds a **Group By** step with the six switches underneath the answers (monitor, severity, incident title, incident labels, monitor labels and connected services; labels group by their exact set). **Only group incidents that arrive close together** is on by default: an incident joins an episode only if it arrives within the time window of the episode's previous incident. Turned off, matching incidents keep joining the open episode until it is resolved. **Name** follows the answer until you type your own, and **Enabled** is on.
+- **Grouping** — **Group incidents by**: **Monitor**, **Affected Resource**, **Everything Together**, **Connected Services**, **Severity**, **Title** or **Custom**. Custom adds a **Group By** step with the seven switches underneath the answers: **Group By Monitor**, **Group By Incident Severity**, **Group By Incident Title**, **Group By Incident Labels**, **Group By Monitor Labels**, **Group By Connected Services** and **Group By Affected Resource**. Labels group by their exact set. **Only group incidents that arrive close together** is on by default: an incident joins an episode only if it arrives within the time window of the episode's previous incident. Turned off, matching incidents keep joining the open episode until it is resolved. **Name** follows the answer until you type your own, and **Enabled** is on.
 - **Which Incidents** — **All incidents**, where a new rule starts, groups every new incident. **Only incidents that match conditions** opens the conditions that narrow the rule down.
 
 Everything else a rule can do is folded under **More fields**, at the end of the **Grouping** step, in three groups: **On-Call & Ownership** (the on-call policies to run when the rule opens an episode, **Episode Owners**, and episode role assignments), **Episode Lifecycle** (wait for more incidents before opening an episode — a switch with a count — then reopen recently resolved episodes, wait before resolving an episode, and resolve quiet episodes — each a switch with its minutes) and **Details** (the rule's description, the episode title and description templates, showing episodes on status pages, and episode labels). Folded, its header names what it holds, and each setting a rule uses says what it is set to — "On-Call Policies: 2", "Reopen recently resolved episodes: 30 minutes" — so editing a rule never hides what it does. Opening it adds no step: **Create Incident Grouping Rule** is on **Which Incidents**, the last step. The alert form has no status page or episode role settings.
 
-Reopening recently resolved episodes is the one way an episode moves back up its list of states. When a matching incident arrives within the minutes it sets, OneUptime moves the resolved episode back to your created state and adds the incident to it. Nobody else can: a state change of an episode is held to the order of your incident states exactly as an incident's is, from the dashboard, Slack, Microsoft Teams, the API or Terraform (see [Order is a real constraint](/docs/incidents/states-and-severities#order-is-a-real-constraint-not-a-display-preference)). The reopen does not move the episode's incidents back either: those already resolved stay resolved. Alert grouping rules reopen alert episodes the same way.
+Reopening recently resolved episodes is the one way an episode moves back up its list of states. When a matching incident arrives within the minutes it sets, OneUptime moves the resolved episode back to your created state and adds the incident to it. Nobody else can: a state change of an episode is held to the order of your incident states exactly as an incident's is, from the dashboard, Slack, Microsoft Teams, the API or Terraform (see [Order is a real constraint](/docs/incidents/states-and-severities#order-is-a-real-constraint-not-a-display-preference)). The reopen does not move the episode's incidents back either: those already resolved stay resolved. Alert grouping rules reopen alert episodes the same way. A reopened episode runs its on-call policies again, as a new one does.
 
 **Incidents a rule adds are announced together.** The incidents a grouping rule adds to an episode in the 10 seconds after one joins are named in one entry on the episode's feed, filed when the first of them joined, and that entry is posted once to the episode's Slack or Microsoft Teams channel. A storm of a thousand incidents is one message, not a thousand. Incidents you add yourself, or through the API or a workflow, are posted as you add them. Alert grouping rules announce the alerts they add the same way.
 

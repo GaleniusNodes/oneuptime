@@ -89,7 +89,7 @@ learned one can find their way around the next.
   systems operational" - and Clear all brings the whole project back. The filter lives in Home's
   address, so a link keeps it. A role that may not filter every kind Home counts gets no chip: one
   unfiltered number would count other teams' work (#12729). Enforced by
-  [HomeOwnerFilter](../../packages/Common/Tests/App/Dashboard/HomeOwnerFilter.test.tsx).
+  [HomeOwnerFilter](../../packages/App/Tests/Dashboard/HomeOwnerFilter.test.ts).
 - **A job that crosses products is a guided setup, on one page.** "Know when my website is down" needs a
   monitor, who is told and a test page; three products would leave the person to find the chain. A
   guided setup draws its steps in `Components/GuidedSetup/GuidedSetupFrame`: each step saves real
@@ -117,6 +117,14 @@ product's own menu suite in `packages/Common/Tests/App/Dashboard` (`IncidentsSid
 `NetworkSideMenu`, `CloudSideMenus` and the other `*SideMenu*` suites) pins its order, counts, icons
 and phone summary: change the suite in the same pull request as the menu.
 
+- **Every page with a side menu highlights where the person is.** Landing on a section from the
+  navigation bar, opening a bare product index address, or opening a nested detail page must light
+  its side-menu entry and open its section so the person never sees an unhighlighted menu: Admin
+  Dashboard > Settings used to open on `/admin/settings/host` while Authentication linked to
+  `/admin/settings/authentication`, leaving every entry unlit (#13011), and bare index routes
+  (On-Call Duty, Data Security, Data Observability, Inventory, Topology) and nested rule detail
+  pages did the same. Enforced by
+  [SideMenuCurrentPageGuard](../../packages/Common/Tests/App/SideMenuCurrentPageGuard.test.tsx).
 - **Everyday sections start open; the rest start folded.** Settings, Rules, Workspace, AI, Logs,
   Advanced and Developer start collapsed, and open by themselves on their own pages, so folding never
   hides where the person is. A new section is a decision: it holds what people open the menu for, or
@@ -681,6 +689,13 @@ work out, starts from a default for everything else, and folds what most people 
 - **A bulk action shows its progress and can be stopped.** It runs through `runBulkAction`. Enforced
   by
   [BulkActionsRunThroughRunnerGuard](../../packages/Common/Tests/UI/BulkActionsRunThroughRunnerGuard.test.ts).
+- **A list's View opens a page that exists.** View, and a click on a row, open the list's view route
+  with the record's id after it. Where no page is routed there, the Dashboard draws its header and
+  side menu around nothing, with no error to say why. A list drawn as a tab of another page builds
+  View from its own route, never from the route it is shown on (`props.pageRoute`,
+  `Navigation.getCurrentRoute()`): Incidents > Settings > Templates & Notes sent View on a note or
+  postmortem template to `settings/templates-and-notes/<id>`, a blank page (#13271). Enforced by
+  [ViewPageRoutesResolveGuard](../../packages/Common/Tests/App/Dashboard/ViewPageRoutesResolveGuard.test.ts).
 - **The colours of the shared table hold in both themes.** Enforced by
   [TableSourceGuard](../../packages/Common/Tests/UI/Components/Table/TableSourceGuard.test.ts).
 - **An empty value is the quiet dash, never a hyphen a page writes.** An empty cell or detail field
@@ -945,7 +960,9 @@ what was further down.
   timeline's icon. Enforced by
   [ProviderLogosGuard](../../packages/Common/Tests/UI/Components/ProviderLogo/ProviderLogosGuard.test.ts)
   and [TimelineIconGuard](../../packages/App/Tests/Dashboard/TimelineIconGuard.test.ts).
-- **A person has one colour** on every on-call screen. Enforced by
+- **A person has one colour on a page,** and no two people on a schedule share one while a colour is
+  free: an on-call page colours its people together, and every card on it reads that colouring.
+  Enforced by
   [OnCallPersonColorGuard](../../packages/Common/Tests/App/Dashboard/OnCallPersonColorGuard.test.ts).
 - **Every page works in the dark theme.** Enforced by
   [AccountsDarkModeGuard](../../packages/App/Tests/Accounts/AccountsDarkModeGuard.test.ts) for the
@@ -1248,11 +1265,9 @@ what was further down.
   [DurationWordsHeldInSentences](../../packages/Common/Tests/App/DurationWordsHeldInSentences.test.ts)
   (a sentence built in code, #8695),
   [TranslatedDurationWordsHeld](../../packages/Common/Tests/App/TranslatedDurationWordsHeld.test.ts)
-  (a wording and a page's English, #8770),
+  (a wording and a page's English, #8770) and
   [TranslationHoldsEnglishDurations](../../packages/Common/Tests/UI/Utils/TranslationHoldsEnglishDurations.test.tsx)
-  (an English key a page draws as written, #8811) and
-  [PageEnglishDurationsHeld](../../packages/App/Tests/Notification/PageEnglishDurationsHeld.test.ts)
-  (a module's own English fallback, and an email's English, #8811).
+  (an English key a page draws as written, #8811).
 - **A probe's message on a monitor's summary reads in the reader's language.** The probe stores why
   a check failed in English, and the summaries drew it as it came: "Request was tried 3 times and
   it timed out." stayed English on every page, and on an Arabic or Persian page an English message
@@ -1728,12 +1743,12 @@ person writes in Give Feedback also reaches whoever can answer it.
   admins, and nothing is sent anywhere else (#7209). On Cloud, docs answers, searches that find
   nothing (with any word that could name someone dropped) and docs links opened from the product
   go to product analytics only with consent (#7207). Enforced by
-  [DocsSearchAndFeedbackRoutes](../../packages/App/Tests/FeatureSet/Docs/DocsSearchAndFeedbackRoutes.test.ts).
+  [docs_suite](../../rust/crates/ou-frontend-host/tests/integration/docs_suite.rs).
 - **How Ask AI's answers were rated is counts, never words, and only for whom may read it.** A
   project's owners and admins see its answers' ratings and what the answers rated down read (a
   product, the docs, nothing), never a question or an answer: a conversation stays its person's
   (#7365). Enforced by
-  [AskAiRatingsRoute](../../packages/Common/Tests/Server/API/AskAiRatingsRoute.test.ts).
+  [pipelines_pg](../../rust/crates/ou-ai/tests/integration/pipelines_pg.rs).
 - **Before each release, someone who has not seen the changes walks the core jobs as a newcomer**,
   and posts what made them hesitate, guess or go back on the epic #6802:
   [the newcomer walkthrough](newcomer-walkthrough.md). Not enforced: use judgement.

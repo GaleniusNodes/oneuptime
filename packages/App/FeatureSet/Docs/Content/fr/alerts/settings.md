@@ -38,7 +38,7 @@ flowchart TB
     end
     subgraph more["Ce qu'elle porte"]
         direction LR
-        label["Règles<br/>d'étiquettes"] --> oncall["Règles<br/>d'astreinte"]
+        label["Règles<br/>d'étiquettes"] --> oncall["Règles<br/>d'astreinte"] --> grouping["Règles de<br/>regroupement"]
     end
     subgraph page["Ce qu'elle lance"]
         direction LR
@@ -46,7 +46,7 @@ flowchart TB
     end
     subgraph follow["Ensuite"]
         direction LR
-        grouping["Règles de<br/>regroupement"] --> reminder["Règles de<br/>rappel"]
+        reminder["Règles de<br/>rappel"]
     end
     shape --> more
     more --> page
@@ -60,7 +60,7 @@ Les règles diffèrent dans la façon dont plusieurs correspondances se résolve
 
 **Règles d'astreinte**, **Règles de propriétaire**, **Règles d'étiquettes** et **Règles de confidentialité** ont deux onglets : **Règles d'alerte**, pour les alertes, et **Règles d'épisode**, qui agissent de la même façon sur chaque nouvel épisode d'alerte. Une nouvelle règle commence activée ; désactivez **Activé** dans son formulaire de modification pour la mettre en pause, et la liste affiche un **Activé** vert ou un **Désactivé** gris pour chaque règle.
 
-La plupart des règles agissent sur les alertes et les épisodes créés après leur enregistrement. Pour appliquer une règle de propriétaire, d'étiquettes ou de confidentialité à ceux que vous avez déjà, utilisez **Exécuter maintenant** : voir [Exécuter des règles sur les ressources existantes](/docs/configuration/run-rules-now). Les règles de rappel font exception : en enregistrer une fait correspondre à nouveau chaque alerte ouverte.
+La plupart des règles agissent sur les alertes et les épisodes créés après leur enregistrement. Pour appliquer une règle de propriétaire, d'étiquettes ou de confidentialité à ceux que vous avez déjà, utilisez **Exécuter maintenant** : voir [Exécuter des règles sur les ressources existantes](/docs/configuration/run-rules-now). Les règles de rappel font exception : en enregistrer une fait correspondre à nouveau chaque alerte ouverte. Ne changer que son nom ou sa description laisse les prochains rappels tels quels.
 
 ### Conditions
 

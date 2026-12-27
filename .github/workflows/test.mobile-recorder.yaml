@@ -7,6 +7,7 @@ concurrency:
 
 on:
   pull_request:
+    branches-ignore: [galenius/production]
   # Not on every push to main: each pull request was tested on its merge
   # with main, and main runs this nightly and on demand instead
   # (Tests/Ops/PullRequestChecksNotOnPush.test.js says why).

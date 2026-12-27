@@ -122,7 +122,7 @@ stateDiagram-v2
 | **Bekräftad**    | 2       | Gul (`#ffbf53`)    | Någon har tagit incidenten och arbetar med den.                           |
 | **Löst**         | 3       | Grön (`#2ab57d`)   | Incidenten är över. Det är lösningen som tar bort den från din statussida. |
 
-Namnen är bara etiketter — det som faktiskt styr beteendet är tre booleans på tillståndets rad: `isCreatedState`, `isAcknowledgedState` och `isResolvedState`. Bara ett tillstånd per projekt förväntas ha varje flagga.
+Namnen är bara etiketter — det som faktiskt styr beteendet är tre booleans på tillståndets rad: `isCreatedState`, `isAcknowledgedState` och `isResolvedState`. Ett projekt har ett tillstånd med varje flagga.
 
 Den skillnaden betyder mer än det låter:
 
@@ -160,13 +160,13 @@ Redigera eller lägg till allvarlighetsgrader under **Incidenter → Inställnin
 | **Översikt**  | **Alla incidenter**, **Aktiva incidenter**, **Efteranalyser** och **Åtgärdspunkter** — den andra har ett rött märke med antalet incidenter i ett tillstånd ovanför det lösta tillståndet, den tredje visar efteranalysen för varje incident, att filtrera på ägare, allvarlighetsgrad eller status, och den fjärde visar åtgärdspunkterna från alla efteranalyser, med den tidigaste förfallodagen först. Se [Efteranalyser](/docs/incidents/postmortems#se-alla-åtgärdspunkter). |
 | **Episoder**  | Incidentepisoder, en separat grupperingsfunktion med egna sidor.                                                                                                          |
 | **AI**        | **Insikter**, **Aktivitet**, **Inställningar**: vad OneUptime AI har lärt sig av dina incidenter och allt den har gjort för dem, och vad den får göra på egen hand — med reglerna för vilka incidenter den utreder och åtgärdar. Se [AI SRE](/docs/ai/ai-sre). |
-| **Arbetsyta** | Chattarbetsytorna som projektet har anslutit: **Slack**, **Microsoft Teams** och **Mattermost**, var och en med sina aviseringsregler för incidenter. Är ingen av dem ansluten innehåller den **Anslut en arbetsyta**, en sida som visar alla tre och hur de ansluts. |
+| **Arbetsyta** | Chattarbetsytorna som projektet har anslutit: **Slack**, **Microsoft Teams**, **Mattermost** och **Matrix**, var och en med sina aviseringsregler för incidenter. Är ingen av dem ansluten innehåller den **Anslut en arbetsyta**, en sida som visar var och en av dem och hur den ansluts. |
 | **Regler**    | Regelmotorerna: **Alla regler**, **Grupperingsregler**, **Jourregler**, **Ägarregler**, **Runbook-regler**, **Sekretessregler**, **Etikettregler**, **SLA-regler**, **Påminnelseregler** och sedan **Granskningsloggar**: vem som skapade, ändrade eller tog bort någon av dem, och när. |
 | **Inställningar** | **Statusar och allvarlighetsgrad**, **Mallar och anteckningar**, **Fält och arbetsflöde**, **Numrering**, **Datalagring**. |
 
 **Översikt** och **Episoder** är öppna; **AI**, **Arbetsyta**, **Regler**, **Inställningar** och **Utvecklare** är hopfällda som standard, så att menyn öppnas på listorna du använder varje dag. Klicka på ett avsnitts titel för att fälla ut det och hitta sidorna som resten av den här dokumentationen hänvisar till; ett avsnitt öppnas också av sig självt när du är på någon av dess sidor. Konfigurationen av incidenter finns inte under projektinställningarna; den finns helt här.
 
-Själva listan över incidenter visar **Incidentnummer**, **Titel**, **Tillstånd**, **Allvarlighetsgrad**, **Berörda resurser**, **Deklarerad**, **Varaktighet**, **Etiketter** och **Ägare**. Menyn **⋯** i slutet av varje incidents rad erbjuder **Bekräfta** och **Lös** så länge incidenten kan ta det steget, **Ändra tillstånd**, **Ändra allvarlighetsgrad**, **Tilldela mig** tills du äger den, och **Lägg till ägare** för att lämna över den till någon annan. Markera flera incidenter för att göra samma sak med alla på en gång.
+Själva listan över incidenter visar **Incidentnummer**, **Titel**, **Tillstånd**, **Allvarlighetsgrad**, **Berörda resurser**, **Deklarerad**, **Löst** (när det löstes; kolumnen är dold tills du slår på den under **Kolumner** i menyn **⋯** på listan), **Varaktighet**, **Etiketter** och **Ägare**. Menyn **⋯** i slutet av varje incidents rad erbjuder **Bekräfta** och **Lös** så länge incidenten kan ta det steget, **Ändra tillstånd**, **Ändra allvarlighetsgrad**, **Tilldela mig** tills du äger den, och **Lägg till ägare** för att lämna över den till någon annan. Markera flera incidenter för att göra samma sak med alla på en gång.
 
 ## Vad varje sida på en incident visar
 

@@ -40,7 +40,7 @@ sequenceDiagram
 
 ## 開始之前
 
-- 一個能連到你的 Web 應用程式的 **探測器**。對於你網路內部的應用程式，請使用[自訂探測器](/docs/probe/custom-probe)。探測器的 Docker 映像檔包含 Chromium 和 Firefox；在 Docker 之外執行的探測器則需要自行安裝。
+- 一個能連到你的 Web 應用程式的 **探測器**。對於你網路內部的應用程式，請使用已開啟私有網路設定的[自訂探測器](/docs/probe/custom-probe)：合成監測器的瀏覽器及其 HTTP 請求只有在操作者允許了私有位址的探測器上才能連到私有位址，而且永遠無法連到回送、連結本機或雲端中繼資料位址。探測器的 Docker 映像檔包含 Chromium 和 Firefox；在 Docker 之外執行的探測器則需要自行安裝。
 - 旅程需要的所有密碼和權杖，都應儲存為 [監控密鑰](/docs/monitor/monitor-secrets)。
 
 ## 建立合成監測器
@@ -269,13 +269,14 @@ return {
 | `https` | 僅限用戶端的 `http` 外觀層的 HTTPS 版本。 |
 | `Buffer`、`setTimeout`、`setInterval` | 以及它們對應的 `clear` 函式。 |
 
-指令碼在瀏覽器 Worker 中執行，而不是在 Node.js 中，而且無法開啟自己的網路連線：`fetch`、`XMLHttpRequest` 和 `WebSocket` 都會被封鎖。HTTP 請求請使用 `axios`。
+指令碼在瀏覽器 Worker 中執行，而不是在 Node.js 中，而且無法開啟自己的網路連線：`fetch`、`XMLHttpRequest` 和 `WebSocket` 都會被封鎖。HTTP 請求請使用 `axios`。瀏覽器載入的所有內容以及指令碼的每個 HTTP 請求都會經過探測器，探測器會對它們套用其私有網路政策，也就是 API 和網站監測器所遵循的同一政策。被它拒絕的瀏覽會失敗，以原因作為指令碼的錯誤，並在該次執行的日誌中指出這次拒絕。
 
 ## 限制
 
 | 限制 | 預設值 | 探測器設定 |
 | --- | --- | --- |
 | 指令碼逾時 | 60 秒。逾時的 Worker 及其所有瀏覽器子程序都會被終止。 | `PROBE_SYNTHETIC_MONITOR_SCRIPT_TIMEOUT_IN_MS` |
+| 一次完整的檢查，包括所有執行和重試 | 15 分鐘。耗時更長的檢查即為失敗。只有在仍有時間進行其餘執行時，失敗的執行才會重試。 | `PROBE_MONITOR_CHECK_TIMEOUT_IN_MS` |
 | 一次執行整個程序樹的記憶體 | 1.5 GiB | `PROBE_SYNTHETIC_MONITOR_MAX_PROCESS_TREE_RSS_BYTES` |
 | 可寫入的瀏覽器儲存空間 | 256 MiB | `PROBE_SYNTHETIC_MONITOR_MAX_DISK_BYTES` |
 | 一次檢查在所有瀏覽器和螢幕尺寸上保留的螢幕截圖 | 8 MiB，最多 24 MiB | `PROBE_SYNTHETIC_MONITOR_MAX_SCREENSHOT_BYTES_PER_CHECK` |
@@ -284,9 +285,11 @@ return {
 
 超出記憶體或儲存空間上限會終止該次執行，並移除其暫存設定檔。探測器設定適用於自行託管的探測器；Helm Chart 會為每個探測器設定相同的值（例如 `syntheticMonitorScriptTimeoutInMs`）。
 
-在有記憶體上限的探測器上（例如容器的上限），一次執行的記憶體和同時進行的執行數，在各自的設定為空時，由探測器依該上限決定：它為自己保留 384 MiB，一次執行最多可使用剩餘部分中的 1.5 GiB，能容納多少次執行就同時進行多少次，最多 4 次。上限為 2 GiB 的探測器一次只進行一次執行，上限為 7 GiB 的探測器同時進行四次。探測器啟動時會在日誌中記錄它的選擇；當一次執行分到的記憶體少於 1 GiB 時（瀏覽器通常佔用 600 到 900 MiB），或者你設定的值所需的記憶體超過上限剩下的部分時，它會發出警告。
+瀏覽器在探測器旁邊的容器 `browser-runner` 中執行。如果該容器有記憶體上限，一次執行的記憶體和同時進行的執行數，在各自的設定為空時，由它依該上限決定：它為自己保留 384 MiB，一次執行最多可使用剩餘部分中的 1.5 GiB，能容納多少次執行就同時進行多少次，最多 4 次。上限為 2 GiB 時一次只進行一次執行，上限為 7 GiB 時同時進行四次。它啟動時會在日誌中記錄它的選擇；當一次執行分到的記憶體少於 1 GiB 時（瀏覽器通常佔用 600 到 900 MiB），或者你設定的值所需的記憶體超過上限剩下的部分時，它會發出警告。
 
-瀏覽器隨附在探測器的 Docker 映像檔中，因此更新映像檔後，自行託管的探測器就會取得較新的瀏覽器。
+瀏覽器隨附在 Docker 映像檔 `oneuptime/browser-runner` 中，因此更新該映像檔後，自行託管的探測器就會取得較新的瀏覽器。
+
+Docker Compose、Helm chart 和探測器的安裝指令碼會在探測器旁邊啟動一個 `browser-runner`。以其他方式執行的探測器需要自己的 `browser-runner`：請參閱[執行合成監測器](/docs/probe/custom-probe#執行合成監測器)。對於你自己執行的探測器，請在兩個容器上都設定上述限制。
 
 ## 疑難排解
 
@@ -302,8 +305,8 @@ return {
 在監測器摘要中點選 **顯示更多詳細資料**，「指令碼逾時時的頁面」會顯示時間用完時指令碼所在的頁面。要讓執行在緩慢的那一步本身失敗並給出清楚的錯誤，請以 `page.waitForSelector(...)` 等待特定元素，並設定比指令碼本身上限更短的 `timeout`。
 :::
 
-:::details 自行託管的探測器表示找不到瀏覽器執行檔
-探測器是在它的 Docker 映像檔之外執行，而且沒有安裝 Chromium 或 Firefox。請執行探測器的映像檔，或在那台機器上安裝瀏覽器。
+:::details 沒有探測器可以檢查此監測器
+它的探測器都沒有能回應的 `browser-runner`，因此檢查不會執行。探測器頁面的**自我檢查**下會說明原因。使用 Docker Compose 時，`npm start` 會啟動 `probe-1` 的那個。你自行執行的探測器需要自己的：參見 [執行合成監測器](/docs/probe/custom-probe#執行合成監測器)。
 :::
 
 ## 後續步驟

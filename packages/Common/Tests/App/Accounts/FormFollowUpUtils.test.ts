@@ -741,6 +741,65 @@ describe("readPublicFormMyRequests", () => {
     });
   });
 
+  test("tells of older requests only when the server says that there are some", () => {
+    for (const [said, read] of [
+      [true, true],
+      [false, undefined],
+      [undefined, undefined],
+      ["yes", undefined],
+    ]) {
+      const parsed: PublicFormMyRequests = readPublicFormMyRequests({
+        signedInAs: "bob@example.com",
+        requests: [],
+        hasOlderRequests: said,
+      });
+
+      expect(parsed.hasOlderRequests).toBe(read);
+    }
+  });
+
+  test("preserves showsAllRequests and per-request isFollowing flags when provided", () => {
+    const parsed: PublicFormMyRequests = readPublicFormMyRequests({
+      formName: "Support",
+      signedInAs: "bob@example.com",
+      showsAllRequests: true,
+      requests: [
+        {
+          submissionId: SUBMISSION_ID,
+          title: "Alice's request",
+          submittedAt: "2026-11-20T10:00:00.000Z",
+          lastActivityAt: "2026-11-21T09:00:00.000Z",
+          state: { name: "Investigating", isClosed: false },
+          isFollowing: false,
+        },
+      ],
+    });
+
+    expect(parsed.showsAllRequests).toBe(true);
+    expect(parsed.requests[0]?.isFollowing).toBe(false);
+  });
+
+  test("readPublicFormRequest allows non-following signed-in teammate with empty you.id", () => {
+    const parsed: PublicFormRequest = readPublicFormRequest({
+      ...aRequest(),
+      isFollowing: false,
+      you: {
+        id: "",
+        email: "bob@example.com",
+        isSubmitter: false,
+        isYou: true,
+      },
+    });
+
+    expect(parsed.isFollowing).toBe(false);
+    expect(parsed.you).toEqual({
+      id: "",
+      email: "bob@example.com",
+      isSubmitter: false,
+      isYou: true,
+    });
+  });
+
   test("skips a request it could not open: no id, or no date", () => {
     expect(
       readPublicFormMyRequests({

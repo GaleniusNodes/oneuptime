@@ -38,7 +38,7 @@ const {
 
 const SCALE = "docker-compose.scale.yml";
 const SCALE_STACK = ["docker-compose.yml", SCALE];
-const PROFILES = ["worker", "telemetry-writer"];
+const PROFILES = ["worker", "critical-worker", "telemetry-writer"];
 const TIERS = [
   {
     service: "worker",
@@ -71,18 +71,24 @@ function readText(relativePath) {
   return fs.readFileSync(path.join(REPO_ROOT, relativePath), "utf8");
 }
 
-// The roles packages/App/Utils/AppRole.ts gives feature sets of their own.
+// The specialized App roles rust/crates/ou-config/src/lib.rs defines in AppRole::as_str
+// (excluding "all" and standalone Rust binary roles "api", "home", "probe").
+const NON_SCALE_TIER_ROLES = new Set(["all", "api", "home", "probe"]);
 function appRoles() {
-  const source = readText("packages/App/Utils/AppRole.ts");
-  const start = source.indexOf("export const APP_ROLE_FEATURE_SETS");
+  const source = readText("rust/crates/ou-config/src/lib.rs");
+  const start = source.indexOf("pub fn as_str(self) -> &'static str");
   expect(start).toBeGreaterThanOrEqual(0);
   const body = source.slice(
-    source.indexOf("= {", start) + 3,
-    source.indexOf("};", start),
+    source.indexOf("match self {", start),
+    source.indexOf("\n    }", start),
   );
-  return Array.from(body.matchAll(/^\s*"?([a-z-]+)"?\s*:/gm)).map((match) => {
-    return match[1];
-  });
+  return Array.from(body.matchAll(/Self::\w+\s*=>\s*"([a-z-]+)"/g))
+    .map((match) => {
+      return match[1];
+    })
+    .filter((role) => {
+      return !NON_SCALE_TIER_ROLES.has(role);
+    });
 }
 
 // `docker compose config` of the scale stack with these profiles on.
@@ -121,6 +127,8 @@ function renderScaleStack(extraEnv) {
 describe("the App roles the tiers start", () => {
   test("the App knows the worker and telemetry-writer roles", () => {
     expect(appRoles().sort()).toEqual([
+      // The critical queues' own workers (#12914).
+      "critical-worker",
       "ingest",
       "status-page",
       "telemetry-writer",
@@ -145,6 +153,16 @@ describe("docker-compose.scale.yml", () => {
       expect(appRoles()).toContain(role);
     },
   );
+
+  test("critical-worker starts the critical-worker role, on the critical queues alone (#12914)", () => {
+    const environment = scale.services["critical-worker"].environment;
+
+    expect(environment.APP_ROLE).toBe("critical-worker");
+    expect(environment.WORKER_QUEUES).toBe("critical");
+    expect(environment.ENABLED_FEATURES).toBe(undefined);
+    expect(appRoles()).toContain("critical-worker");
+    expect(header).toContain("APP_ROLE=critical-worker");
+  });
 
   test("its header says what each tier starts, and how to start everything", () => {
     for (const { variable, role } of TIERS) {
@@ -172,6 +190,9 @@ describeWithCompose("docker compose config of the scale stack", () => {
     const rendered = renderScaleStack();
 
     expect(rendered.services.worker.environment.APP_ROLE).toBe("worker");
+    expect(rendered.services["critical-worker"].environment.APP_ROLE).toBe(
+      "critical-worker",
+    );
     expect(rendered.services["telemetry-writer"].environment.APP_ROLE).toBe(
       "telemetry-writer",
     );
@@ -220,6 +241,21 @@ describe("the Helm chart", () => {
       expect(source).toContain(`{{- if $.Values.${key}.enabledFeatures }}`);
     },
   );
+
+  test("the critical worker pods start the critical-worker role, on the critical queues alone (#12914)", () => {
+    const source = fs.readFileSync(
+      path.join(CHART, "templates", "critical-worker.yaml"),
+      "utf8",
+    );
+
+    expect(source).toContain(
+      '- name: APP_ROLE\n              value: "critical-worker"',
+    );
+    expect(source).toContain(
+      '- name: WORKER_QUEUES\n              value: "critical"',
+    );
+    expect(appRoles()).toContain("critical-worker");
+  });
 
   test("its schema takes every role the App knows, and no other", () => {
     const expected = ["", "all", ...appRoles(), null].map(String).sort();

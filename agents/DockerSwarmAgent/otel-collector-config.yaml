@@ -9,7 +9,7 @@ receivers:
     # Docker Engine API version the receiver speaks, from DOCKER_API_VERSION.
     # Empty by default (docker-compose.yml), and empty means NEGOTIATE.
     #
-    # Verified against otel/opentelemetry-collector-contrib:0.165.0:
+    # Verified against otel/opentelemetry-collector-contrib:0.167.0:
     #   * empty makes the receiver let the Docker SDK negotiate (one HEAD
     #     /_ping, then the daemon's own maximum, down to API 1.40), which
     #     works against any daemon this agent supports: Docker Engine 20.10
@@ -44,17 +44,20 @@ receivers:
       container.uptime:
         enabled: true
     # Copy the labels Swarm puts on every task container onto the metrics of
-    # that container, as RESOURCE attributes (the receiver puts them on the
-    # resource, next to container.name and container.image.name, so
-    # OneUptime stores them resource.-prefixed; a container that is not a
-    # task lacks the labels, and the attributes are simply absent). They are
-    # what a Docker Swarm monitor's Service Name filter matches and what
+    # that container, as `container.label.<key>` RESOURCE attributes (verified
+    # against otel/opentelemetry-collector-contrib:0.167.0; a container that is
+    # not a task lacks the labels, and the attributes are simply absent).
+    # transform/swarm-task-labels below renames them onto
+    # docker.swarm.service.name and docker.swarm.node.id (the same resource
+    # attributes inventory-snapshot.sh stamps, next to container.name and
+    # container.image.name, so OneUptime stores them resource.-prefixed). They
+    # are what a Docker Swarm monitor's Service Name filter matches and what
     # names a task's service and node in its incidents. Swarm labels a task
     # with its node's ID only: the node's NAME is stamped from
     # DOCKER_SWARM_NODE_NAME, by transform/swarm-node-name below.
-    container_labels_to_metric_labels:
-      com.docker.swarm.service.name: docker.swarm.service.name
-      com.docker.swarm.node.id: docker.swarm.node.id
+    container_labels_to_resource_attributes:
+      - strict: com.docker.swarm.service.name
+      - strict: com.docker.swarm.node.id
 
   # Container stdout/stderr logs (powers the cluster Logs tab).
   filelog:
@@ -88,14 +91,40 @@ receivers:
       - type: move
         from: attributes.stream
         to: attributes["log.iostream"]
+      # A container writes to stdout and stderr at once, so the lines of each are
+      # put together on their own. This says which of the two a line is of, and
+      # max_sources is twice its default for it.
+      - type: add
+        id: name-entry-source
+        field: attributes.entry_source
+        value: 'EXPR(attributes["log.file.path"] + attributes["log.iostream"])'
+      # Docker writes a line longer than 16 KB in parts, and only the last part
+      # ends in a line break. They are put together first, so that one line is
+      # one log with the level it names (issue #20568). A short text without a
+      # line break is no part: a program wrote it last, before it ended.
+      - type: recombine
+        id: join-long-line
+        combine_field: body
+        combine_with: ""
+        is_last_entry: 'body endsWith "\n" or len(body) < 4096'
+        source_identifier: attributes.entry_source
+        max_sources: 2000
+        force_flush_period: 5s
+        max_log_size: 1048576
+      # A stack trace is one log too. Each of its lines still ends in the line
+      # break Docker keeps, so none is put between them.
       - type: recombine
         id: recombine-multiline
         combine_field: body
-        combine_with: "\n"
+        combine_with: ""
         is_first_entry: 'body matches "^[^\\s\\}\\)\\]]"'
-        source_identifier: attributes["log.file.path"]
+        source_identifier: attributes.entry_source
+        max_sources: 2000
         force_flush_period: 5s
         max_log_size: 1048576
+      - type: remove
+        id: remove-entry-source
+        field: attributes.entry_source
       # Operators of your own (issue #11225), for a format the readers below
       # do not know: up to five, each one stanza operator, as JSON, in
       # ONEUPTIME_LOG_OPERATOR_1 to ONEUPTIME_LOG_OPERATOR_5. They run on
@@ -649,6 +678,20 @@ processors:
           - set(metric.description, "CPU used over each collection interval, where 100% is one full CPU core.") where metric.name == "container.cpu.utilization"
           - set(metric.unit, "%") where metric.name == "container.memory.percent"
           - set(metric.description, "Memory in use as a percent of the container's limit, or of host memory if it has none.") where metric.name == "container.memory.percent"
+  # Rename the Swarm task labels docker_stats copies as container.label.*
+  # onto docker.swarm.service.name and docker.swarm.node.id (matching
+  # inventory-snapshot.sh and every Docker Swarm monitor filter and alert).
+  # Runs on metrics only: docker_stats feeds only the metrics pipeline, and a
+  # container that is not a Swarm task simply lacks both attributes.
+  transform/swarm-task-labels:
+    error_mode: ignore
+    metric_statements:
+      - context: resource
+        statements:
+          - set(resource.attributes["docker.swarm.service.name"], resource.attributes["container.label.com.docker.swarm.service.name"]) where resource.attributes["container.label.com.docker.swarm.service.name"] != nil
+          - delete_key(resource.attributes, "container.label.com.docker.swarm.service.name")
+          - set(resource.attributes["docker.swarm.node.id"], resource.attributes["container.label.com.docker.swarm.node.id"]) where resource.attributes["container.label.com.docker.swarm.node.id"] != nil
+          - delete_key(resource.attributes, "container.label.com.docker.swarm.node.id")
   # The node's name, from DOCKER_SWARM_NODE_NAME, as docker.swarm.node.name
   # on the node's container metrics and logs (install.sh writes the node's
   # hostname, the name `docker node ls` shows). Left off entirely when the
@@ -713,6 +756,14 @@ exporters:
       enabled: true
       num_consumers: 4
       queue_size: 512
+      # OneUptime takes a request of up to 64 MB. What the batch processor put
+      # together leaves in several requests when it is larger, as many long
+      # lines at once can be; anything smaller leaves at once, as it is.
+      batch:
+        flush_timeout: 1s
+        min_size: 0
+        max_size: 33554432
+        sizer: bytes
 
 service:
   pipelines:
@@ -725,6 +776,7 @@ service:
           cumulative_to_delta/cpu-utilization,
           delta_to_rate/cpu-utilization,
           transform/percent-units,
+          transform/swarm-task-labels,
           transform/swarm-node-name,
           resource,
           batch,

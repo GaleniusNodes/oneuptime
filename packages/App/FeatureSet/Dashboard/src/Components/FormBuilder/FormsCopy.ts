@@ -233,6 +233,9 @@ export const FormsCopy: {
   followUpsToggle: string;
   followUpsOn: string;
   followUpsOff: string;
+  followUpsShowAllRequestsToggle: string;
+  followUpsShowAllRequestsOn: string;
+  followUpsShowAllRequestsOff: string;
 
   // A record's page: its follow-up.
   followUpRecordTitle: string;
@@ -612,6 +615,11 @@ export const FormsCopy: {
     "Submitters are emailed a private link to what they sent, and are told whenever its state changes. Your team replies from the record's page.",
   followUpsOff:
     "Nothing is sent to the people who submit the form, and nobody can follow what they sent.",
+  followUpsShowAllRequestsToggle: "Let signed-in visitors see all requests",
+  followUpsShowAllRequestsOn:
+    "Signed-in visitors on this form, or on a private status page showing it, can view and reply to all of its requests, not only the ones they follow.",
+  followUpsShowAllRequestsOff:
+    "Signed-in visitors only see requests they submitted or were added to. Turn this on for a shared team or client portal to avoid duplicate requests.",
 
   followUpRecordTitle: "Follow-Ups",
   followUpRecordDescription:
@@ -722,13 +730,9 @@ export const FormsCopy: {
   deleteSubmissionDescription:
     "Its answers and the submitter's name and email are removed. What it created, and its private note, are kept.",
 
-  /*
-   * A custom domain shows one form, so the copy gets none of this form's:
-   * "everything this form has" promised them. At most 150 characters, as
-   * every dialog description (ShortDescriptionsGuard).
-   */
+  // Said on the Duplicate card and in its dialog (FormDuplicatePlan).
   duplicateFormNote:
-    "The copy has everything but this form's custom domains, and a link of its own. It starts turned off: turn it on from its Share page when ready.",
+    "The copy has this form's questions and settings, with a new link, and starts off. Domains, SSO, private users and submissions stay with the original.",
 
   // The picture of a file question on its card.
   inputFile: "Drop a file here or choose one",

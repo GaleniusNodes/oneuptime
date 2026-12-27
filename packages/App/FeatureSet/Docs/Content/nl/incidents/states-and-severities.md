@@ -69,10 +69,11 @@ Er worden met het project drie statussen aangemaakt, in deze volgorde. Het aanma
 | `isAcknowledgedState` | Markeert de bevestigde status van het project: de status waarnaar **Bevestigen** een incident verplaatst en waarnaar de statistiektegel voor bevestiging is genoemd. Een incident in die status, in een latere status, of opgelost, is bevestigd — **Bevestigen** wordt er niet meer voor aangeboden, de bereikbaarheidsdienst stopt met oproepen ervoor, en zijn SLA wordt als beantwoord gemarkeerd. |
 | `isResolvedState`     | Markeert de opgeloste status van het project: de status waarnaar **Oplossen** een incident verplaatst en die de statistiektegel voor oplossing toont. Een incident in die status, of in een latere status, is opgelost — het verdwijnt uit **Actieve incidenten** en uit het actieve deel van een statuspagina, en zijn SLA wordt als opgelost gemarkeerd. |
 
-Per project hoort maar één status elke vlag te dragen — de opzoekingen pakken de eerste in de volgorde. De drie statussen met een vlag dragen op de instellingenpagina het label **Ingebouwd**; beweeg er met de muis over (of ga er met Tab naartoe) om te lezen wat OneUptime met de status doet. Ze kunnen worden hernoemd, een andere kleur krijgen en worden gesleept, maar:
+Een project heeft één status met elke vlag. De drie statussen met een vlag dragen op de instellingenpagina het label **Ingebouwd**; beweeg er met de muis over (of ga er met Tab naartoe) om te lezen wat OneUptime met de status doet. Ze kunnen worden hernoemd, een andere kleur krijgen en worden gesleept, maar:
 
 - **Ze houden hun volgorde.** De aanmaakstatus komt vóór de bevestigde status, en de bevestigde vóór de opgeloste. Een sleepbeweging die dat zou breken — **Opgelost** boven **Bevestigd** bijvoorbeeld — wordt geweigerd, de rijen gaan terug en de pagina zegt waarom.
 - **Ze kunnen niet worden verwijderd.** Hun **Verwijderen** blijft in het menu van de rij staan, vergrendeld, met de reden. Een bulkverwijdering slaat ze over en noemt ze als niet verwijderd. Ook de API weigert de laatste aanmaak-, bevestigde of opgeloste status van een project te verwijderen.
+- **Ze houden hun vlag, en geen andere status krijgt hem.** Een wijziging via de API, Terraform of een workflow die de vlag zou weghalen, of hem ook aan een andere status zou geven, wordt geweigerd, met de reden: hernoem in plaats daarvan de status met de vlag. In een project dat van eerder twee statussen met dezelfde vlag heeft, telt de eerste in de volgorde. Beide kunnen nog steeds worden hernoemd, een andere kleur krijgen en worden verplaatst, en bij een van de twee kan de vlag worden weggehaald.
 
 Omdat de interface statusnamen dynamisch leest, verandert het hernoemen van een status wat je overal ziet — de statistiektegels (**Bevestigd na** en **Opgelost na** met de vooraf aangemaakte namen), de bevestiging **Incident markeren als …** van een eigen status en het label in de incidentenlijst volgen allemaal de naam die je de rij gaf.
 
@@ -135,6 +136,9 @@ De drie vlaggen kun je niet met dit formulier instellen — die horen bij de voo
 > [!TIP]
 > Een gangbare vorm is een mitigatiestap tussen de bevestigde en de opgeloste status — maak "Mitigated" aan en hij komt net boven **Opgelost** terecht, na **Bevestigd**, en telt als bevestigd. Voor een triagestap voordat iemand het incident heeft bevestigd, sleep je hem boven **Bevestigd**.
 
+> [!NOTE]
+> In OneUptime Cloud vraagt het toevoegen of wijzigen van incidentstatussen en ernstniveaus het abonnement **Growth** of hoger. Elk abonnement kan ze lezen, gebruiken en toegevoegde verwijderen.
+
 ## De volgorde is een echte beperking, geen weergavevoorkeur
 
 De volgorde wordt afgedwongen wanneer een statuswijziging wordt geschreven, niet alleen wanneer de lijst wordt getekend. Eén regel geldt voor elke statuswijziging van een incident, een waarschuwing, een incident- of waarschuwingsepisode en een onderhoudsgebeurtenis, wie of wat de wijziging ook doorvoert — het dashboard, Slack, Microsoft Teams, de API, Terraform, een workflow of OneUptime zelf — en of die nu wordt verstuurd als rij op de statustijdlijn van het record of als update van zijn huidige status:
@@ -150,7 +154,7 @@ Een episode verplaatst haar incidenten alleen naar waar ze heen kunnen. Wanneer 
 
 Eén stap gaat de lijst weer op: het heropenen door een groeperingsregel. Een regel die is ingesteld om recent opgeloste episodes te heropenen, heropent een opgeloste episode wanneer er binnen zijn venster een overeenkomend incident binnenkomt, en zet de episode terug naar je aanmaakstatus. Dat is een stap van OneUptime zelf — niets wat je verstuurt kan erom vragen — en het heropent de incidenten van de episode niet.
 
-Om een per vergissing ingestelde status te herstellen, verwijder je de rij ervan op de statustijdlijnpagina van het record (zie [De statustijdlijn](#de-statustijdlijn)). Het record gaat terug naar de status van zijn laatste resterende rij; een episode waarvan je de rij verwijdert die haar oploste, is weer open, en haar oplostijd wordt gewist.
+Om een per vergissing ingestelde status te herstellen, verwijder je de rij ervan op de statustijdlijnpagina van het record (zie [De statustijdlijn](#de-statustijdlijn)). Het record gaat terug naar de status van zijn laatste resterende rij; een episode waarvan je de rij verwijdert die haar oploste, is weer open, en haar oplostijd wordt gewist. Is het record dan niet meer bevestigd, dan gaat het oproepen verder waar het was gestopt: elk bereikbaarheidsbeleid roept zijn volgende niveau op, en mensen van wie de regels nog iets te versturen hebben, krijgen dat.
 
 Via de API en Terraform is de volgorde de kolom `order`: lagere getallen komen eerst. Een status die zonder volgorde wordt aangemaakt, komt net boven de opgeloste status. Een getal dat je schrijft, blijft zoals het geschreven is en verplaatst geen andere status, dus een status die door Terraform wordt beheerd, leest het getal terug dat hij kreeg; van twee statussen met hetzelfde getal wordt de oudste eerst getoond. De ingebouwde statussen houden toch hun volgorde: een schrijfactie die er twee op hetzelfde getal of uit hun volgorde zou zetten, wordt geweigerd.
 
@@ -174,12 +178,12 @@ De rang doet ertoe overal waar OneUptime ernstniveaus vergelijkt: een episode ne
 
 Twee verschillen met statussen:
 
-- **Er is geen beveiliging tegen verwijderen.** Elke ernst kan worden verwijderd, ook de drie vooraf aangemaakte.
+- **Geen enkele is ingebouwd.** Elke ernst kan worden verwijderd, ook de drie vooraf aangemaakte, zodra geen incident en geen episode haar nog heeft: zie [Een status of ernst archiveren](#een-status-of-ernst-archiveren).
 - **Er zijn geen vlaggen om over te nemen, en er is geen "Telt als".** Een nieuwe ernst gedraagt zich precies als de vooraf aangemaakte — het is een label met een kleur en een rang.
 
 Waar ernst meer doet dan beschrijven: onder **Incidenten → Regels → Bereikbaarheidsregels** is het veld **Ernstniveaus van incidenten** van een regel een criterium. **Kritiek incident** daar opnemen is hoe "roep het databaseteam op voor alles wat kritiek is" wordt uitgedrukt — het bereikbaarheidsbeleid zit op de regel, niet op de ernst.
 
-**De ernst van een incident wijzigen** — onder **Bewerken** op de kaart **Incidentdetails** van het incident, via de API of Terraform (`incidentSeverityId`), met een workflow of met de AI-tools — doet dezelfde vier dingen, hoe het ook wordt verstuurd: de incidentfeed krijgt een item **Incident updated** dat de nieuwe ernst noemt, de SLA-deadlines van het incident worden opnieuw berekend, zijn herinneringsregel wordt opnieuw gezocht, en de incidentstatistieken tellen één ernstwijziging. De ernst opslaan die het incident al heeft, doet geen van deze dingen, dus alleen de titel van een incident bewerken laat zijn SLA-deadlines, herinneringen en aantal ernstwijzigingen zoals ze waren. De ernst van een waarschuwing werkt op dezelfde manier voor haar feeditem en haar herinneringen.
+**De ernst van een incident wijzigen** — onder **Bewerken** op de kaart **Incidentdetails** van het incident, via de API of Terraform (`incidentSeverityId`), met een workflow of met de AI-tools — doet dezelfde vier dingen, hoe het ook wordt verstuurd: de incidentfeed krijgt een item **Incident updated** dat de nieuwe ernst noemt, de SLA-deadlines en de SLA-status van het incident worden opnieuw berekend, zijn herinneringsregel wordt opnieuw gezocht, en de incidentstatistieken tellen één ernstwijziging. De ernst opslaan die het incident al heeft, doet geen van deze dingen, dus alleen de titel van een incident bewerken laat zijn SLA-deadlines, herinneringen en aantal ernstwijzigingen zoals ze waren. De ernst van een waarschuwing werkt op dezelfde manier voor haar feeditem en haar herinneringen.
 
 ## Een status of ernst archiveren
 
@@ -214,7 +218,7 @@ Elk van deze manieren schrijft een tijdlijnrij. Een statuswijziging doet ook een
 
 Een incident is bevestigd vanaf het moment dat het in je bevestigde status komt, in een latere status — een status **Mitigated** of **Investigating** die je onder **Bevestigd** hebt gezet — of in een opgeloste status, via welke van de vijf manieren hierboven ook. De kolom **Telt als** op de instellingenpagina van de statussen toont welke statussen dat zijn. Zodra het bevestigd is:
 
-- **Bevestigen wordt niet meer aangeboden.** Niet in de kop van het incident, niet in de mobiele app (de knop en de veegbeweging), niet in Slack of Microsoft Teams, en niet via `acknowledge_incident` van de OneUptime MCP-server. Het toch bevestigen — vanaf een oproeppagina, Slack of Teams — wordt geweigerd met "Incident is already acknowledged." (of "Incident is already resolved."), in plaats van het weer omhoog in zijn lijst te zetten.
+- **Bevestigen wordt niet meer aangeboden.** Niet in de kop van het incident, niet in de mobiele app (de knop en de veegbeweging), niet in Slack of Microsoft Teams, en niet via `acknowledge_incident` van de OneUptime MCP-server. Het toch bevestigen — vanaf een oproeppagina, Slack of Teams — zet het niet weer omhoog in zijn lijst: het antwoord zegt wie eerder was en wanneer, zoals "Incident INC-2 was already acknowledged by Simon Lee at 6:07 PM."
 - **De bereikbaarheidsdienst stopt met oproepen ervoor.** Een responder die zijn oproep bevestigt nadat een collega het incident bevestigde of verder zette, krijgt zijn oproep bevestigd, en het incident blijft waar het is.
 - **De SLA wordt als beantwoord gemarkeerd**, bij de eerste zo'n verplaatsing; verder gaan door latere statussen houdt dat tijdstip.
 - **De tijd tot bevestiging loopt tot die eerste verplaatsing** — de statistiektegel op het **Overzicht** van het incident, de metriek **Time to Acknowledge**, een meting die eindigt wanneer **Het incident wordt bevestigd**, en de MTTA in de samenvattingen in Slack en Microsoft Teams. Een incident dat rechtstreeks van **Geïdentificeerd** naar **Investigating** ging, werd toen bevestigd; een incident dat meteen werd opgelost, werd bevestigd toen het werd opgelost.
@@ -243,7 +247,7 @@ De pagina **Statustijdlijn** in het zijmenu van het incident is het auditspoor v
 
 - **De band** toont elke status als een stuk in zijn kleur, zo lang als het incident erin stond, zodat je in één oogopslag ziet hoe het incident verliep. Zolang het incident open is, loopt de band door tot **Nu**; is het opgelost, dan stopt de band kort na de laatste wijziging. Wijs een stuk aan om te zien wanneer het begon en hoe lang het duurde, en klik erop om de wijziging in de lijst te vinden. Wijzigingen die te dicht op elkaar liggen om uit elkaar te houden, worden als één gestreept stuk getekend: klik erop, of sleep over de band, om in te zoomen, en **Zoom herstellen** gaat terug.
 - **Boven de band** staat elke status met de tijd die het incident erin doorbracht.
-- **Onder de band** staat elke wijziging, de nieuwste eerst, per dag gegroepeerd en in je eigen tijdzone: wanneer ze begon en eindigde, hoe lang ze duurde, wie haar maakte en daaronder **Abonnees van de statuspagina:** of de melding aan de statuspagina voor de wijziging is verstuurd, overgeslagen of nog in behandeling is, met een link **meer details**, en — als het versturen mislukte — een actie **Opnieuw proberen**. **Opnieuw proberen** verstuurt de statuswijziging opnieuw naar elke statuspagina die het incident nu bereikt, ook naar de abonnees die haar al kregen.
+- **Onder de band** staat elke wijziging, de nieuwste eerst, per dag gegroepeerd en in je eigen tijdzone: wanneer ze begon en eindigde, hoe lang ze duurde, wie haar maakte en daaronder **Abonnees van de statuspagina:** of de melding aan de statuspagina voor de wijziging is verstuurd, overgeslagen of nog in behandeling is, met een link **meer details**, en — als het versturen mislukte — een actie **Opnieuw proberen**. **Opnieuw proberen** verstuurt de statuswijziging alleen naar de abonnees die haar nog niet hebben gekregen, tenzij je vraagt om haar opnieuw naar alle abonnees te versturen.
 
 Elke wijziging heeft twee acties:
 
@@ -252,7 +256,7 @@ Elke wijziging heeft twee acties:
 
 **Tijdlijn** en **Tabel**, in de kop van de kaart, wisselen tussen de tijdlijn en de tabel die de pagina vroeger was: een rij per wijziging met **Begint op**, **Eindigt op** en **Duur**, filters, opgeslagen weergaven en bulkacties. Je keuze wordt in je browser bewaard, voor elke statustijdlijn. Waarschuwingen, episodes en onderhoudsgebeurtenissen tekenen hun statustijdlijn op dezelfde manier. De **Statustijdlijn** van een monitor en van een netwerklocatie opent in plaats daarvan op de afgelopen maand, gekozen zoals elk ander tijdsbereik, met de periode ervoor en erna één klik verder.
 
-In het dashboard kunnen tijdlijnrijen worden toegevoegd en verwijderd, maar niet bewerkt; een incident houdt altijd minstens één rij. Via de API kan de `startsAt` van een rij worden verbeterd, en elke meting die uit de tijdlijn wordt berekend, volgt mee.
+In het dashboard kunnen tijdlijnrijen worden toegevoegd en verwijderd, maar niet bewerkt; een incident houdt altijd minstens één rij. Via de API kan de `startsAt` van een rij worden verbeterd, en elke meting die uit de tijdlijn wordt berekend, volgt mee. De rij ervoor eindigt dan op de nieuwe tijd, die tussen het begin van de rij ervoor en dat van de rij erna moet liggen.
 
 > [!WARNING]
 > De verkeerde rij verwijderen herschrijft de geschiedenis van het incident, dus gebruik het als hulpmiddel om te corrigeren en niet als opruimgewoonte.

@@ -33,6 +33,17 @@ function read(relativePath: string): string {
   );
 }
 
+/*
+ * App.tsx loads every page when it is first opened (18.8): a page is a
+ * `const Name: LazyPage = lazy(() => import("./Pages/..."))`, not a static
+ * import.
+ */
+function lazyPage(component: string, file: string): RegExp {
+  return new RegExp(
+    `const ${component}: LazyPage = lazy\\(\\(\\) => \\{\\s*return import\\("\\./Pages/Health/${escapeRegExp(file)}"\\);\\s*\\}\\);`,
+  );
+}
+
 const OPERATIONS_FILES: ReadonlyArray<string> = [
   "Pages/Health/LiveChecks.tsx",
   "Pages/Health/DiagnosticQueries.tsx",
@@ -100,11 +111,10 @@ describe("Health > Operations is wired", () => {
   test("App.tsx routes both pages", () => {
     const app: string = read("App.tsx");
 
+    // Every Admin Dashboard page loads when it is first opened (18.8).
+    expect(app).toMatch(lazyPage("HealthLiveChecks", "LiveChecks"));
     expect(app).toMatch(
-      /import HealthLiveChecks from "\.\/Pages\/Health\/LiveChecks"/,
-    );
-    expect(app).toMatch(
-      /import HealthDiagnosticQueries from "\.\/Pages\/Health\/DiagnosticQueries"/,
+      lazyPage("HealthDiagnosticQueries", "DiagnosticQueries"),
     );
     expect(app).toMatch(
       /RouteMap\[PageMap\.HEALTH_LIVE_CHECKS\][\s\S]{0,80}element=\{<HealthLiveChecks \/>\}/,
@@ -138,12 +148,31 @@ describe("Health > Operations is wired", () => {
     expect(index).toMatch(/page: PageMap\.HEALTH_DIAGNOSTIC_QUERIES/);
   });
 
-  test("the Health overview links to both, only where Operations is available", () => {
-    const overview: string = read("Pages/Health/CommunityHealthOverview.tsx");
+  /*
+   * OneUptime Health's Overview holds its tiles and nothing else (#13558):
+   * Operations is reached from its own open section of the menu, beside
+   * Overview, and from Cmd+K, never from a grid of links on the landing
+   * page. The Community overview card that linked them left with it.
+   */
+  test("the Health overview stays tiles only: Operations opens from its open menu section", () => {
+    const menu: string = read("Pages/Health/SideMenu.tsx");
+    const landing: string = read("Pages/Health/Index.tsx");
 
-    expect(overview).toMatch(
-      /isCommunityOperationsAvailable\(\) \?[\s\S]{0,400}COMMUNITY_OPERATIONS_TOOLS/,
+    expect(menu).toMatch(/<SideMenuSection title="Operations">/);
+    expect(menu).not.toMatch(
+      /<SideMenuSection title="Operations" defaultCollapsed/,
     );
+    expect(landing).not.toMatch(
+      /HEALTH_LIVE_CHECKS|HEALTH_DIAGNOSTIC_QUERIES|CommunityHealthOverview|COMMUNITY_OPERATIONS/,
+    );
+    expect(
+      fs.existsSync(
+        nodePath.join(
+          ADMIN_DASHBOARD_SRC,
+          "Pages/Health/CommunityHealthOverview.tsx",
+        ),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -161,9 +190,7 @@ describe("Health > Governance is wired, gated as Operations is", () => {
           `\\[PageMap\\.${page.key}\\]: new Route\\(\\s*\`${escapeRegExp(page.path)}\``,
         ),
       );
-      expect(app).toContain(
-        `import ${page.component} from "./Pages/Health/${page.file}"`,
-      );
+      expect(app).toMatch(lazyPage(page.component, page.file));
       expect(app).toMatch(
         new RegExp(
           `RouteMap\\[PageMap\\.${page.key}\\][\\s\\S]{0,80}element=\\{<${page.component} \\/>\\}`,
@@ -194,23 +221,17 @@ describe("Health > Governance is wired, gated as Operations is", () => {
     }
   });
 
-  test("Cmd+K and the Health overview reach them only where Operations is available", () => {
+  test("Cmd+K reaches them only where Operations is available", () => {
     const index: string = read(
       "Components/CommandPalette/AdminPageSearchIndex.ts",
     );
-    const overview: string = read("Pages/Health/CommunityHealthOverview.tsx");
     const operationsPages: string =
       index.match(
         /COMMUNITY_OPERATIONS_PAGES: ReadonlyArray<AdminPageIndexEntry> = \[([\s\S]*?)\n\];/,
       )?.[1] || "";
-    const tools: string =
-      overview.match(
-        /COMMUNITY_OPERATIONS_TOOLS: ReadonlyArray<HealthTool> = \[([\s\S]*?)\n\];/,
-      )?.[1] || "";
 
     for (const page of GOVERNANCE_PAGES) {
       expect(operationsPages).toContain(`page: PageMap.${page.key}`);
-      expect(tools).toContain(`page: PageMap.${page.key}`);
     }
   });
 

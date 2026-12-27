@@ -16,7 +16,9 @@ import { RadioButton } from "../../RadioButtons/GroupRadioButtons";
 import FormFieldSchemaType from "./FormFieldSchemaType";
 import type { FilePickerHint } from "../../FilePicker/FilePickerLayout";
 import FormValues from "./FormValues";
-import { DatabaseBaseModelType } from "../../../../Models/DatabaseModels/DatabaseBaseModel/DatabaseBaseModel";
+import BaseModel, {
+  DatabaseBaseModelType,
+} from "../../../../Models/DatabaseModels/DatabaseBaseModel/DatabaseBaseModel";
 import Route from "../../../../Types/API/Route";
 import URL from "../../../../Types/API/URL";
 import MimeType from "../../../../Types/File/MimeType";
@@ -27,7 +29,10 @@ import type { TemplateVariableGroups } from "../../../../Types/Template/Template
 import type { FoldedSectionVariant } from "../../FoldedSection/FoldedSectionVariant";
 import type IconProp from "../../../../Types/Icon/IconProp";
 import type GlossaryTerm from "../../../../Types/Docs/GlossaryTerm";
-import type { PluralTemplate } from "../../../Utils/TranslateTemplate";
+import type {
+  PluralTemplate,
+  Translator,
+} from "../../../Utils/TranslateTemplate";
 import { ReactElement, ReactNode } from "react";
 
 export enum FormFieldStyleType {
@@ -98,6 +103,21 @@ export interface FieldFooterProps {
    * Nothing is set until the footer calls it.
    */
   setValue: (value: any) => void;
+}
+
+/*
+ * What an edit form hands a write-only field that draws itself there
+ * (Field.drawWriteOnlyOnEdit).
+ */
+export interface WriteOnlyFieldOnEdit<TEntity> {
+  // The field as a new record asks for it, and as the edit draws it.
+  asked: Field<TEntity>;
+  field: Field<TEntity>;
+  // Whether blank keeps what is stored, or nothing is (hasNothingStoredWhenEditing).
+  keepsStoredValue: boolean;
+  // What the record holds, as the edit read it.
+  getStoredValues: () => FormValues<TEntity>;
+  translator: Translator;
 }
 
 /*
@@ -306,6 +326,10 @@ export default interface Field<TEntity> {
     heldValueQuery?: Record<string, unknown> | undefined;
     searchFields?: Array<string> | undefined;
     descriptionField?: string | undefined;
+    extraSelect?: Record<string, unknown> | undefined;
+    formatOption?:
+      | ((option: DropdownOption, record: BaseModel) => DropdownOption)
+      | undefined;
     /*
      * Allow creating a new related record inline from the dropdown menu
      * without abandoning the form. Enabled automatically on high-frequency
@@ -582,6 +606,26 @@ export default interface Field<TEntity> {
   hasNothingStoredWhenEditing?:
     | boolean
     | ((storedValues: FormValues<TEntity>) => boolean)
+    | undefined;
+
+  /*
+   * The fields an edit draws in place of a write-only one: a saved credential
+   * is asked for again once the address it was entered for changes
+   * (Forms/Utils/SavedCredentialField). ModelForm asks it, which reads the
+   * record. A method, so that a page can still share the fields of one model
+   * with another's form.
+   */
+  drawWriteOnlyOnEdit?(
+    data: WriteOnlyFieldOnEdit<TEntity>,
+  ): Array<Field<TEntity>>;
+
+  /*
+   * Whether a write-only field left blank removes what is stored rather than
+   * keeps it, by the form's values as they are saved. Where several fields
+   * are drawn for one column, each has to say so.
+   */
+  doesBlankRemoveStoredValue?:
+    | ((values: FormValues<TEntity>) => boolean)
     | undefined;
 
   /*

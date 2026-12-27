@@ -48,7 +48,7 @@ Todo proyecto nuevo empieza con tres estados de alerta, en este orden:
 | **Reconocido**   | `2`     | `isAcknowledgedState` | `#ffbf53` | Alguien se está ocupando y los avisos se detienen. |
 | **Resuelto**     | `3`     | `isResolvedState`     | `#2ab57d` | La alerta ha terminado y ya no cuenta como activa. |
 
-Los tres estados con indicador llevan la etiqueta **Predefinido** en la página de ajustes. Puedes renombrarlos, cambiarles el color y arrastrarlos, pero conservan su orden, creación antes que reconocimiento antes que resolución, y no se pueden eliminar: su **Eliminar** queda bloqueado y explica por qué.
+Los tres estados con indicador llevan la etiqueta **Predefinido** en la página de ajustes. Puedes renombrarlos, cambiarles el color y arrastrarlos, pero conservan su orden, creación antes que reconocimiento antes que resolución, y no se pueden eliminar: su **Eliminar** queda bloqueado y explica por qué. También conservan sus indicadores: un cambio enviado por la API, Terraform o un flujo de trabajo que quitaría un indicador, o se lo daría a un segundo estado, se rechaza, explicando por qué.
 
 ## Qué hace cada indicador
 
@@ -91,7 +91,7 @@ Cada cambio de estado de una alerta se comprueba contra la lista, lo haga quien 
 - **Pasar al estado en el que ya está se rechaza**: "Alert state cannot be same as previous state."
 - **Los selectores solo ofrecen los estados posteriores al actual**, así que a nadie se le ofrece un cambio que se rechazaría.
 
-Los episodios de alertas se rigen por la misma lista, con sus propios mensajes ("Episode cannot transition to …"). El único paso de vuelta hacia arriba en la lista es del propio OneUptime: una regla de agrupación que reabre un episodio resuelto hace poco. Para corregir un estado puesto por error, elimina su fila en la página **Cronología de estados** de la alerta; la alerta vuelve al estado de su última fila restante.
+Los episodios de alertas se rigen por la misma lista, con sus propios mensajes ("Episode cannot transition to …"). El único paso de vuelta hacia arriba en la lista es del propio OneUptime: una regla de agrupación que reabre un episodio resuelto hace poco. Para corregir un estado puesto por error, elimina su fila en la página **Cronología de estados** de la alerta; la alerta vuelve al estado de su última fila restante. Si entonces la alerta ya no está reconocida, los avisos continúan donde se detuvieron: cada política de guardia avisa a su siguiente nivel, y las personas cuyas reglas todavía tienen algo que enviar lo reciben.
 
 ## Las gravedades predefinidas
 
@@ -142,7 +142,7 @@ La cabecera ofrece **Reconocer** y **Resolver** mientras la alerta aún no está
 Una alerta está reconocida desde el momento en que pasa a tu estado reconocido o a cualquier estado posterior, incluido uno resuelto. Entonces:
 
 - **La guardia deja de avisar por ella.** Sus políticas de guardia no avisan al siguiente nivel.
-- **Reconocer ya no se ofrece**, ni en la cabecera ni en Slack y Microsoft Teams, donde volver a reconocerla se rechaza con "Alert is already acknowledged." o "Alert is already resolved." Quien responda a su aviso después de eso ve su aviso reconocido, y la alerta se queda donde está.
+- **Reconocer ya no se ofrece**, ni en la cabecera ni en Slack y Microsoft Teams, donde un botón pulsado demasiado tarde dice quién llegó primero y cuándo, como "Alert ALT-7 was already acknowledged by Simon Lee at 6:07 PM." Quien responda a su aviso después de eso ve su aviso reconocido, y la alerta se queda donde está.
 - **Se fija el tiempo hasta el reconocimiento**, a partir del primero de esos cambios: el primer recuadro de la **Vista general** y una medición que termina cuando **Se reconoce la alerta**.
 
 ## Qué hace resolver

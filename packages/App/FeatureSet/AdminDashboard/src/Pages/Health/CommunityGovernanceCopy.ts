@@ -36,9 +36,6 @@ export const CommunityGovernanceCopy: {
   auditHistoryTitle: string;
   teamComplianceTitle: string;
   rolePoliciesTitle: string;
-  auditHistoryToolDescription: string;
-  teamComplianceToolDescription: string;
-  rolePoliciesToolDescription: string;
   unavailableDescription: string;
   nothingToShow: string;
   invalidId: string;
@@ -111,17 +108,6 @@ export const CommunityGovernanceCopy: {
   auditHistoryTitle: translationKey("Audit History"),
   teamComplianceTitle: translationKey("Team Compliance"),
   rolePoliciesTitle: translationKey("Role Policies"),
-
-  // The tiles on the Health overview that open the three pages.
-  auditHistoryToolDescription: translationKey(
-    "Search who changed what on this server, and download the entries.",
-  ),
-  teamComplianceToolDescription: translationKey(
-    "Check which members of a team meet its on-call compliance policy.",
-  ),
-  rolePoliciesToolDescription: translationKey(
-    "Apply this installation's role policy to a project's permissions.",
-  ),
 
   // Shown in place of each page outside self-hosted Community.
   unavailableDescription: translationKey(

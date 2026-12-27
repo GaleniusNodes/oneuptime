@@ -1,0 +1,131 @@
+# Scripts/Galenius/rollout.sh checks these deployment names and their exact
+# image references after upgrading the chart with the installed values.
+suite: Galenius Community rollout
+release:
+  name: oneuptime
+  namespace: oneuptime
+  upgrade: true
+set:
+  image:
+    type: community-edition
+    pullPolicy: IfNotPresent
+    overrides:
+      app: ghcr.io/galeniusnodes/uptime-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      browser-runner: ghcr.io/galeniusnodes/uptime-browser-runner@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+      nginx: ghcr.io/galeniusnodes/uptime-nginx@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      probe: ghcr.io/galeniusnodes/uptime-probe@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+      runner: ghcr.io/galeniusnodes/uptime-runner@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+  extraEnv:
+    - name: ONEUPTIME_COMMUNITY_BRAND
+      value: galenius
+    - name: ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT
+      value: "true"
+    - name: ONEUPTIME_COMMUNITY_AUDIT_HISTORY
+      value: "true"
+  worker:
+    enabled: true
+tests:
+  - it: keeps the App name, digest and branding alongside App-specific values
+    templates:
+      - templates/app.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      app.extraEnv:
+        - name: LOG_LEVEL
+          value: DEBUG
+    asserts:
+      - equal:
+          path: metadata.name
+          value: oneuptime-app
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/galeniusnodes/uptime-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ONEUPTIME_COMMUNITY_BRAND
+            value: galenius
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ONEUPTIME_COMMUNITY_HIDE_STATUS_PAGE_CREDIT
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: DEBUG
+
+  - it: keeps the worker name and reuses the App digest and Community environment
+    templates:
+      - templates/worker.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: oneuptime-worker
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/galeniusnodes/uptime-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ONEUPTIME_COMMUNITY_BRAND
+            value: galenius
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ONEUPTIME_COMMUNITY_AUDIT_HISTORY
+            value: "true"
+
+  - it: keeps the nginx deployment name and digest
+    templates:
+      - templates/nginx.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: oneuptime-nginx
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/galeniusnodes/uptime-nginx@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+  - it: keeps the global Runner deployment name and digest
+    templates:
+      - templates/global-runner.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: oneuptime-global-runner
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/galeniusnodes/uptime-runner@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+
+  - it: keeps the default probe deployment name and pins both container digests
+    templates:
+      - templates/probe.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: oneuptime-probe-one
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/galeniusnodes/uptime-probe@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: browser-runner
+      - equal:
+          path: spec.template.spec.containers[1].image
+          value: ghcr.io/galeniusnodes/uptime-browser-runner@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee

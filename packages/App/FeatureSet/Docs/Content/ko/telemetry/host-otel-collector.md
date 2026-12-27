@@ -47,7 +47,7 @@ flowchart TB
 - 수집 키. **프로젝트 설정 → 텔레메트리 및 APM → 수집 키**에서 만들고 값을 복사합니다. Collector는 이 값을 `x-oneuptime-token` 헤더로 보냅니다.
 - 머신의 관리자 권한: Linux와 macOS에서는 `sudo`, Windows에서는 관리자 권한 PowerShell 프롬프트.
 - 머신에서 OneUptime URL로 나가는 HTTPS.
-- Collector의 contrib 배포판인 `otelcol-contrib`. 핵심 `otelcol` 빌드에는 이 구성들이 사용하는 리시버와 프로세서가 없습니다. `systemd` 리시버(Linux)는 v0.143.0부터, `windows_service` 리시버(Windows)는 v0.155.0부터 작동하며, 아래 명령은 OneUptime이 고정한 릴리스인 v0.165.0을 설치합니다.
+- Collector의 contrib 배포판인 `otelcol-contrib`. 핵심 `otelcol` 빌드에는 이 구성들이 사용하는 리시버와 프로세서가 없습니다. `systemd` 리시버(Linux)는 v0.143.0부터, `windows_service` 리시버(Windows)는 v0.155.0부터 작동하며, 아래 명령은 OneUptime이 고정한 릴리스인 v0.167.0을 설치합니다.
 
 ## Collector 설치
 
@@ -245,7 +245,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -405,7 +405,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -517,21 +517,34 @@ receivers:
 
   windowseventlog/security:
     # Not the whole Security log: only the events Security Events reads.
-    # To read every event, put "channel: Security" in place of the query:
-    # the receiver takes one or the other, never both.
+    # To read every event, put "channel: Security" in place of the query
+    # and the operators: the receiver takes a channel or a query, never both.
     query: |
       <QueryList>
         <Query Id="0" Path="Security">
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='2' or Data[@Name='LogonType']='8' or Data[@Name='LogonType']='9' or Data[@Name='LogonType']='10']]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='11' or Data[@Name='LogonType']='12' or Data[@Name='LogonType']='13']]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700 or EventID=4701)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4702 or EventID=4719 or EventID=4720 or EventID=4722 or EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4771 or EventID=4781)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4647 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4701 or EventID=4702 or EventID=4706 or EventID=4707 or EventID=4716 or EventID=4719 or EventID=4720 or EventID=4722)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726 or EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4739 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767 or EventID=4771 or EventID=4781)]]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Eventlog'] and (EventID=1102)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4662] and EventData[Data[@Name='AccessMask']='0x100' and Data[@Name='ObjectType']='%{19195a5b-6da0-11d0-afd3-00c04fd930c9}']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4769] and EventData[Data[@Name='TicketEncryptionType']='0x17']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=5136 or EventID=5137 or EventID=5141)] and EventData[Data[@Name='ObjectClass']='groupPolicyContainer' or Data[@Name='AttributeLDAPDisplayName']='gPLink']]</Select>
         </Query>
       </QueryList>
     start_at: end
+    # Copies of the domain by domain controllers and by Microsoft Entra
+    # Connect, and tickets for computers, stay on the host.
+    operators:
+      - type: filter
+        expr: >-
+          body.event_id.id == 4662
+          and (not ((body.event_data?.Properties ?? "") contains "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2")
+          or (body.event_data?.SubjectUserName ?? "") matches "^MSOL_|[$]$")
+          or body.event_id.id == 4769
+          and (body.event_data?.ServiceName ?? "") matches "^krbtgt|[$]$"
 
   # Powers the Services tab (otelcol-contrib v0.155.0+).
   windows_service:
@@ -589,7 +602,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -641,7 +654,7 @@ service:
 Debian 또는 Ubuntu:
 
 ```bash
-VERSION=0.165.0                      # the release OneUptime pins
+VERSION=0.167.0                      # the release OneUptime pins
 ARCH=$(dpkg --print-architecture)   # amd64 or arm64
 
 curl -fL -o /tmp/otelcol-contrib.deb \
@@ -652,7 +665,7 @@ sudo dpkg -i /tmp/otelcol-contrib.deb
 RHEL, CentOS, Fedora 또는 Amazon Linux:
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol-contrib.rpm \
@@ -673,7 +686,7 @@ sudo systemctl status otelcol-contrib
 패키지된 유닛은 권한 없는 `otelcol-contrib` 사용자로 Collector를 실행합니다. `systemd-journal` 그룹은 저널을 읽을 수 있게 해 주며, `/var/log`의 파일(Debian과 Ubuntu에서는 `adm` 그룹이 읽을 수 있음)을 추적하려면 그 그룹도 추가하세요. `process` 스크레이퍼가 다른 사용자의 프로세스를 보려면 `CAP_SYS_PTRACE` 기능을 부여하세요.
 @tab macOS
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/')   # arm64 on Apple silicon, amd64 on Intel
 
 curl -fL -o /tmp/otelcol-contrib.tar.gz \
@@ -718,7 +731,7 @@ Homebrew가 아니라 이 tarball을 사용하세요. Homebrew 포뮬러는 핵�
 관리자 권한 PowerShell 프롬프트에서 `config.yaml`이 있는 폴더로 이동해 이 블록 전체를 한 번에 실행하세요. 각 줄은 위의 변수에 의존합니다.
 
 ```powershell
-$VERSION = "0.165.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
+$VERSION = "0.167.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
 $ARCH    = "amd64"                            # use "arm64" on ARM hosts
 $dest    = "C:\Program Files\otelcol-contrib"
 $tar     = "$env:TEMP\otelcol-contrib.tar.gz"
@@ -795,11 +808,21 @@ receivers:
       # A new entry starts with a timestamp; continuation lines (the
       # "at ...", "File ...", "Caused by: ..." frames) are folded into it.
       line_start_pattern: '^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}'
+    operators:
+      # Reads an entry's level, such as ERROR, from its first line. An entry
+      # without one is sent as it is.
+      - type: regex_parser
+        regex: '^.*?\b(?P<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|CRITICAL)\b'
+        on_error: send_quiet
+        severity:
+          parse_from: attributes.level
+          mapping:
+            fatal: critical
 ```
 
 `start_at: end`는 새 줄만 읽습니다. 첫 실행 때 파일을 처음부터 읽으려면 `beginning`을 사용하세요. Collector는 각 파일에서 읽은 위치를 기억하므로 다시 시작한 뒤에도 올바르게 이어서 읽습니다.
 
-OneUptime은 error와 fatal 로그 줄에서 스택 트레이스를 찾아 호스트 아래의 **예외**로 그룹화합니다. 이를 위해 여러 줄 스택 트레이스(Java, Python, .NET, Ruby)는 하나의 레코드로 도착해야 하며, `multiline`이 바로 그 일을 합니다. 이것이 없으면 각 프레임이 별도의 로그가 됩니다. 애플리케이션이 OpenTelemetry `exception.type`, `exception.message`, `exception.stacktrace` 속성을 직접 기록할 수 있다면 그 편이 더 확실합니다.
+OneUptime은 error와 fatal 로그 줄에서 스택 트레이스를 찾아 호스트 아래의 **예외**로 그룹화합니다. 이를 위해서는 줄에 레벨이 있어야 하며, `operators`가 줄의 텍스트에서 레벨을 읽습니다. `filelog` 리시버 자체는 레벨을 읽지 않으며, 레벨이 없는 줄은 검사하지 않습니다. 또한 여러 줄 스택 트레이스(Java, Python, .NET, Ruby)는 하나의 레코드로 도착해야 하며, `multiline`이 바로 그 일을 합니다. 이것이 없으면 각 프레임이 별도의 로그가 됩니다. 애플리케이션이 OpenTelemetry `exception.type`, `exception.message`, `exception.stacktrace` 속성을 직접 기록할 수 있다면 그 편이 더 확실합니다.
 
 systemd 호스트에서는 `/var/log/syslog`와 `/var/log/messages`가 저널에 이미 있는 내용을 반복하므로 둘 중 하나만 읽으세요.
 
@@ -884,16 +907,18 @@ receivers:
     start_at: end
     operators:
       - type: json_parser
+        # log stream begins with a line of its own, which is not JSON.
+        if: 'body startsWith "{"'
         timestamp:
           parse_from: attributes.timestamp
-          layout: "%Y-%m-%d %H:%M:%S.%f%j"
+          layout: "%Y-%m-%d %H:%M:%S.%f%z"
 ```
 
 많은 Mac 플릿은 통합 로그 없이 호스트 메트릭과 몇 개의 파일 로그만으로도 충분합니다.
 
 ### Windows 이벤트 로그
 
-위의 Windows 구성은 `System`, `Application` 채널을 구독합니다. `Security` 채널에서는 `query`로 [보안 이벤트](/docs/telemetry/security-events)가 읽는 이벤트만 읽습니다. 로그인, 시작된 프로세스, 계정·그룹·서비스·예약된 작업·감사 정책의 변경, 로그 지우기입니다. 네트워크 및 서비스 로그온, 로그오프, Kerberos 티켓은 제외되며, 이는 도메인 컨트롤러나 파일 서버 로그의 대부분을 차지합니다. 채널 전체를 읽으려면 `channel: Security`를 `query` 대신 넣으세요. 수신기는 둘 중 하나만 받으며, 둘 다는 받지 않습니다.
+위의 Windows 구성은 `System`, `Application` 채널을 구독합니다. `Security` 채널에서는 `query`로 [보안 이벤트](/docs/telemetry/security-events)가 읽는 이벤트만 읽습니다. 로그인과 로그아웃, 시작된 프로세스, 계정·그룹·서비스·예약된 작업·감사 정책의 변경, 로그 지우기입니다. 도메인 컨트롤러에서는 그룹 정책·트러스트·암호 정책의 변경, 도메인 암호 해시의 복사, 해독될 수 있는 RC4 Kerberos 티켓도 읽습니다. 네트워크 및 서비스 로그온과 나머지 모든 Kerberos 티켓은 제외되며, 이는 도메인 컨트롤러나 파일 서버 로그의 대부분을 차지합니다. 채널 전체를 읽으려면 `channel: Security`를 `query`와 `operators` 대신 넣으세요. 수신기는 채널과 쿼리 중 하나만 받으며, 둘 다는 받지 않습니다.
 
 ```yaml
 windowseventlog/security:
@@ -955,7 +980,7 @@ service:
       processors: [memory_limiter, resourcedetection, resourcedetection/cloud, resource, resource/oneuptime-labels, batch]
 ```
 
-레이블은 대소문자를 구분하지 않고 일치시키므로 기존 `Production` 레이블은 중복되지 않고 재사용되며, OneUptime에서 추가한 레이블은 Collector가 절대 제거하지 않습니다.
+레이블은 대소문자를 구분하지 않고 일치시키므로 기존 `Production` 레이블은 중복되지 않고 재사용되며, OneUptime에서 추가한 레이블은 Collector가 절대 제거하지 않습니다. 호스트 하나는 레이블을 최대 100개까지 제공하며, 그보다 많은 레이블은 제외됩니다.
 
 ### 인벤토리 속성 (IP, MAC, 일련번호, 제조사, 모델, 펌웨어)
 
@@ -1115,7 +1140,7 @@ docker run -d \
   -e HOST_VAR=/hostfs/var \
   -e HOST_RUN=/hostfs/run \
   -e HOST_DEV=/hostfs/dev \
-  otel/opentelemetry-collector-contrib:0.165.0 \
+  otel/opentelemetry-collector-contrib:0.167.0 \
   --config /etc/otelcol-contrib/config.yaml
 ```
 
@@ -1126,7 +1151,7 @@ docker run -d \
 패키지를 쓸 수 없는 경우 정적 바이너리를 풀고 전용 systemd 유닛을 만드세요:
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol.tar.gz \
@@ -1296,30 +1321,7 @@ processors:
 > [!WARNING]
 > `UNSPECIFIED` 가드를 유지하세요. `SEVERITY_NUMBER_UNSPECIFIED`는 `0`이고 `SEVERITY_NUMBER_WARN`은 `13`이므로, 가드 없는 `severity_number < SEVERITY_NUMBER_WARN`은 심각도가 파싱되지 않은 모든 레코드에서 참입니다. 일반 `filelog` 리시버는 줄에서 심각도를 파싱하지 않으므로, 가드가 없으면 이 조건은 읽은 모든 줄을 아무 오류 없이 조용히 삭제합니다. 가드가 있으면 파싱되지 않은 레코드는 유지되어 심각도 `Unspecified`로 도착하며, 이는 심각도 파서가 필요하다는 신호입니다.
 
-파일 로그를 심각도로 제대로 필터링하려면 먼저 리시버에서 [`severity_parser`](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/pkg/stanza/docs/operators/severity_parser.md) 연산자로 심각도를 파싱하세요:
-
-```yaml
-receivers:
-  filelog/app:
-    include:
-      - /var/log/myapp/*.log
-    start_at: end
-    operators:
-      # Pull a level out of lines like "2026-01-01 ERROR something broke".
-      - type: regex_parser
-        regex: '(?i)(?P<level>TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL)'
-        parse_from: body
-        # Lines with no recognisable level fall through unparsed rather
-        # than being discarded, and are then kept by the guard above.
-        on_error: send
-      - type: severity_parser
-        parse_from: attributes.level
-        preset: default
-        mapping:
-          warn: warning
-          error: err
-          fatal: panic
-```
+파일 로그를 심각도로 필터링하려면 [파일 로그](#파일-로그)의 예제처럼 먼저 리시버가 심각도를 읽게 하세요.
 
 systemd 호스트에서는 저널에 이런 작업이 필요 없습니다. `journald`의 `priority:`가 `journalctl` 자체에서 레벨로 필터링합니다.
 
@@ -1470,7 +1472,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -1539,7 +1541,7 @@ exporters:
 
 ## AI 에이전트
 
-Collector는 호스트가 보고하는 것을 보내고, **호스트 AI 에이전트**는 OneUptime AI가 그 호스트의 인시던트나 경고를 조사하는 동안 호스트 자체에 물어볼 수 있게 합니다. 읽기 전용 명령(`systemctl status nginx --no-pager -n 50`, `journalctl -u nginx -n 200 --no-pager`, `df -h`, `free -m`, `ps aux --sort=-%cpu`, `ss -tulpn`)을 실행하고, 허용한 경우에만 지정한 systemd 유닛 재시작 같은 수정을 적용합니다. 자체 설치 프로그램이 있는 Linux 컨테이너(이미지 `oneuptime/resource-ai-agent:release`)이며, Docker(rootless Docker가 아닌 시스템 엔진)와 Docker Compose 플러그인이 필요합니다:
+Collector는 호스트가 보고하는 것을 보내고, **호스트 AI 에이전트**는 OneUptime AI가 그 호스트의 인시던트나 경고를 조사하는 동안 호스트 자체에 물어볼 수 있게 합니다. 읽기 전용 명령(`systemctl status nginx --no-pager -n 50`, `journalctl -u nginx -n 200 --no-pager`, `df -h`, `free -m`, `ps aux --sort=-%cpu`, `ss -tulpn`)을 실행하고, 허용한 경우에만 지정한 systemd 유닛 재시작 같은 수정을 적용합니다. 자체 설치 프로그램이 있는 Linux 컨테이너(이미지 `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`)이며, Docker(rootless Docker가 아닌 시스템 엔진)와 Docker Compose 플러그인이 필요합니다:
 
 ```bash
 curl -fsSL https://oneuptime.com/install/host-ai-agent -o install.sh
@@ -1602,6 +1604,7 @@ sudo bash install.sh
 ## 다음 단계
 
 :::cards
+- [에이전트 없는 호스트](/docs/telemetry/hosts-agentless): 에이전트를 설치하지 않고 프로브에서 Linux, Windows, SNMP 또는 베어메탈 BMC 호스트를 폴링합니다.
 - [호스트 모니터](/docs/monitor/host-monitor): CPU, 메모리, 디스크, 프로세스에 대해 경고를 보냅니다.
 - [로그 모니터](/docs/monitor/logs-monitor): 5분 기간 안의 로그온 실패 같은 로그 패턴에 대해 경고를 보냅니다.
 - [CMDB로 내보내기](/docs/inventory/cmdb-sync): 인벤토리 속성을 CMDB로 보냅니다.

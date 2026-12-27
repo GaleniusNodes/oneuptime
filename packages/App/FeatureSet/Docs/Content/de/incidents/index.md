@@ -122,7 +122,7 @@ stateDiagram-v2
 | **Bestätigt** | 2 | Gelb (`#ffbf53`) | Jemand hat den Vorfall übernommen und arbeitet daran. |
 | **Behoben** | 3 | Grün (`#2ab57d`) | Der Vorfall ist vorbei. Erst das Beheben nimmt ihn von Ihrer Statusseite. |
 
-Die Namen sind nur Beschriftungen – was das Verhalten tatsächlich steuert, sind drei boolesche Werte am Status: `isCreatedState`, `isAcknowledgedState` und `isResolvedState`. Pro Projekt soll jeweils nur ein Status jedes Flag tragen.
+Die Namen sind nur Beschriftungen – was das Verhalten tatsächlich steuert, sind drei boolesche Werte am Status: `isCreatedState`, `isAcknowledgedState` und `isResolvedState`. Ein Projekt hat zu jedem Flag genau einen Status.
 
 Diese Unterscheidung ist wichtiger, als sie klingt:
 
@@ -160,13 +160,13 @@ Schweregrade bearbeiten oder ergänzen Sie unter **Vorfälle → Einstellungen �
 | **Übersicht** | **Alle Vorfälle**, **Aktive Vorfälle**, **Postmortem-Analysen** und **Maßnahmen** – die zweite trägt ein rotes Badge mit der Anzahl der Vorfälle in einem Status über dem behobenen Status, die dritte listet das Postmortem jedes Vorfalls auf, zum Filtern nach Eigentümer, Schweregrad oder Status, und die vierte listet die Maßnahmen aller Postmortems auf, die am frühesten fälligen zuerst. Siehe [Postmortem-Analysen](/docs/incidents/postmortems#alle-maßnahmen-sehen). |
 | **Episoden** | Vorfallsepisoden, eine eigene Funktion zur Gruppierung mit eigenen Seiten. |
 | **KI** | **Einblicke**, **Aktivität**, **Einstellungen**: was die OneUptime-KI aus Ihren Vorfällen gelernt und alles, was sie für sie getan hat, und was sie selbstständig tun darf – mit den Regeln, welche Vorfälle sie untersucht und behebt. Siehe [AI SRE](/docs/ai/ai-sre). |
-| **Arbeitsbereich** | Die Chat-Arbeitsbereiche, die dieses Projekt verbunden hat: **Slack**, **Microsoft Teams** und **Mattermost**, jeweils mit ihren Benachrichtigungsregeln für Vorfälle. Ist keiner verbunden, enthält er **Arbeitsbereich verbinden**, eine Seite, die alle drei zeigt und erklärt, wie man sie verbindet. |
+| **Arbeitsbereich** | Die Chat-Arbeitsbereiche, die dieses Projekt verbunden hat: **Slack**, **Microsoft Teams**, **Mattermost** und **Matrix**, jeweils mit ihren Benachrichtigungsregeln für Vorfälle. Ist keiner verbunden, enthält er **Arbeitsbereich verbinden**, eine Seite, die jeden von ihnen zeigt und erklärt, wie man ihn verbindet. |
 | **Regeln** | Die Regel-Engines: **Alle Regeln**, **Gruppierungsregeln**, **Bereitschaftsregeln**, **Eigentümerregeln**, **Runbook-Regeln**, **Datenschutzregeln**, **Beschriftungsregeln**, **SLA-Regeln**, **Erinnerungsregeln**, dann **Audit-Protokolle**: wer eine dieser Regeln erstellt, geändert oder gelöscht hat und wann. |
 | **Einstellungen** | **Status & Schweregrade**, **Vorlagen & Notizen**, **Felder & Workflow**, **Nummerierung**, **Datenaufbewahrung**. |
 
 **Übersicht** und **Episoden** sind geöffnet; **KI**, **Arbeitsbereich**, **Regeln**, **Einstellungen** und **Entwickler** sind standardmäßig eingeklappt, damit das Menü mit den Listen beginnt, die Sie täglich nutzen. Klicken Sie auf den Titel eines Abschnitts, um ihn aufzuklappen und die Seiten zu finden, auf die sich der Rest dieser Doku bezieht; ein Abschnitt öffnet sich auch von selbst, wenn Sie auf einer seiner Seiten sind. Die Vorfallskonfiguration liegt nicht in den Projekteinstellungen, sondern vollständig hier.
 
-Die Vorfallliste selbst zeigt **Vorfallnummer**, **Titel**, **Status**, **Schweregrad**, **Betroffene Ressourcen**, **Gemeldet**, **Dauer**, **Beschriftungen** und **Eigentümer**. Das Menü **⋯** am Ende der Zeile jedes Vorfalls bietet **Bestätigen** und **Beheben**, solange der Vorfall diesen Schritt machen kann, **Status ändern**, **Schweregrad ändern**, **Mir zuweisen**, bis Sie sein Eigentümer sind, und **Eigentümer hinzufügen**, um ihn an jemand anderen zu übergeben. Wählen Sie mehrere Vorfälle aus, um dasselbe mit allen auf einmal zu tun.
+Die Vorfallliste selbst zeigt **Vorfallnummer**, **Titel**, **Status**, **Schweregrad**, **Betroffene Ressourcen**, **Gemeldet**, **Behoben** (der Zeitpunkt der Behebung; die Spalte ist ausgeblendet, bis Sie sie unter **Spalten** im Menü **⋯** der Liste einblenden), **Dauer**, **Beschriftungen** und **Eigentümer**. Das Menü **⋯** am Ende der Zeile jedes Vorfalls bietet **Bestätigen** und **Beheben**, solange der Vorfall diesen Schritt machen kann, **Status ändern**, **Schweregrad ändern**, **Mir zuweisen**, bis Sie sein Eigentümer sind, und **Eigentümer hinzufügen**, um ihn an jemand anderen zu übergeben. Wählen Sie mehrere Vorfälle aus, um dasselbe mit allen auf einmal zu tun.
 
 ## Was jede Seite eines Vorfalls zeigt
 

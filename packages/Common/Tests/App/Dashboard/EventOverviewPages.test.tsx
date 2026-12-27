@@ -3577,7 +3577,7 @@ describe("incident-only behaviour", () => {
       ).toBe(!refresherBefore);
     });
 
-    // Retry: back to Pending, and the server keeps the record so it resumes.
+    // Retry: back to Pending, and the server goes on with who was not sent it.
     expect(updateByIdMock).toHaveBeenCalledTimes(1);
     expect(
       (updateByIdMock.mock.calls[0]![0] as { data: Record<string, unknown> })
@@ -3663,6 +3663,7 @@ describe("incident-only behaviour", () => {
     const confirmation: {
       resendDescription: string;
       retryDescription: string;
+      retryStartsOverDescription?: string;
       retryToAllStatusPagesLabel?: string;
       retryToAllStatusPagesDescription?: string;
       audience: ReactElement;
@@ -3670,6 +3671,7 @@ describe("incident-only behaviour", () => {
       resendConfirmation: {
         resendDescription: string;
         retryDescription: string;
+        retryStartsOverDescription?: string;
         retryToAllStatusPagesLabel?: string;
         retryToAllStatusPagesDescription?: string;
         audience: ReactElement;
@@ -3681,6 +3683,9 @@ describe("incident-only behaviour", () => {
     );
     expect(confirmation.retryDescription).toBe(
       SubscriberNotificationResendCopy.incidentCreatedRetryDescription,
+    );
+    expect(confirmation.retryStartsOverDescription).toBe(
+      SubscriberNotificationResendCopy.incidentCreatedRetryStartsOverDescription,
     );
     expect(confirmation.retryToAllStatusPagesLabel).toBe(
       SubscriberNotificationResendCopy.incidentCreatedRetryToAllStatusPagesLabel,
@@ -4349,7 +4354,7 @@ describe("alert-only behaviour", () => {
       ).toBeNull();
     });
 
-    test("shows both the monitor and an SLO, the monitor first", () => {
+    test("omits the monitor from Affected Resources when a concrete resource like an SLO is linked", () => {
       const alert: Alert = new Alert();
       alert.monitor = namedMonitor("Developer portal");
       alert.serviceLevelObjectives = [namedSlo("Checkout availability")];
@@ -4362,19 +4367,16 @@ describe("alert-only behaviour", () => {
         grid.children,
       ) as Array<HTMLElement>;
 
-      expect(categories).toHaveLength(2);
-      expect(within(categories[0]!).getByText("Monitors")).toBeVisible();
+      expect(categories).toHaveLength(1);
+      expect(within(categories[0]!).getByText("SLOs")).toBeVisible();
       expect(
-        within(categories[0]!).getByTestId("monitor-element"),
-      ).toHaveTextContent("Developer portal");
-      expect(within(categories[1]!).getByText("SLOs")).toBeVisible();
-      expect(
-        within(categories[1]!).getByText("Checkout availability"),
+        within(categories[0]!).getByText("Checkout availability"),
       ).toBeVisible();
-      expect(within(view.container).getByText("2 resources")).toBeVisible();
+      expect(within(grid).queryByText("Monitors")).toBeNull();
+      expect(within(grid).queryByTestId("monitor-element")).toBeNull();
       expect(
-        within(view.container).getByText("across 2 categories"),
-      ).toBeVisible();
+        within(view.container).queryByTestId("affected-resources-summary"),
+      ).toBeNull();
     });
 
     test("an alert with no monitor and nothing else is still 'No resources affected.'", () => {

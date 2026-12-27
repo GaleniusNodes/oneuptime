@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "keys": 68861,
-    "untranslated": 7325
+    "keys": 70201,
+    "untranslated": 7334
   },
   "sameAsEnglish": [
     "\"Error\"",
@@ -140,6 +140,7 @@
     "Proxmox ID",
     "Purity CLI",
     "Qtree",
+    "RAM: {{value}}",
     "REST API URL",
     "RTT",
     "RX",

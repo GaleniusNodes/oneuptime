@@ -75,6 +75,7 @@ import CloudOffHoursPreviewModal from "../../../../App/FeatureSet/Dashboard/src/
 import { getSavingsRuleMatchText } from "../../../../App/FeatureSet/Dashboard/src/Components/Cloud/Savings/CloudSavingsAiRulesTable";
 import {
   getClockProblem,
+  getNotStartedCount,
   getWorkingDaysText,
 } from "../../../../App/FeatureSet/Dashboard/src/Pages/Cloud/Schedules";
 
@@ -236,13 +237,12 @@ describe("Apply, for a saving OneUptime makes", () => {
   });
 
   test("an approver's Apply makes it at once, as them, with the final snapshot asked for", async () => {
-    const apply: jest.SpyInstance = getJestSpyOn(
-      CloudSavingsApi,
-      "apply",
-    ).mockResolvedValue({
-      actionId: "20000000-0000-4000-8000-0000000000b1",
-      status: CloudSavingsActionStatus.Applying,
-    });
+    const apply: jest.Spied<typeof CloudSavingsApi.apply> = jest
+      .spyOn(CloudSavingsApi, "apply")
+      .mockResolvedValue({
+        actionId: "20000000-0000-4000-8000-0000000000b1",
+        status: CloudSavingsActionStatus.Applying,
+      });
     const { onClose, onDone } = await openApply(offerOf());
 
     await act(async () => {
@@ -331,14 +331,16 @@ describe("Apply, for a saving OneUptime makes", () => {
 
 describe("Apply, for a resource declared in code", () => {
   test("opens a pull request first, in the repository that declares it; the cloud is the second choice", async () => {
-    const fixInCode: jest.SpyInstance = getJestSpyOn(
+    const fixInCode: jest.Spied<typeof CloudSavingsApi.fixInCode> = jest
+      .spyOn(CloudSavingsApi, "fixInCode")
+      .mockResolvedValue({
+        aiRunId: "30000000-0000-4000-8000-0000000000c1",
+        codeRepositoryName: "acme/infra",
+      });
+    const apply: jest.Spied<typeof CloudSavingsApi.apply> = jest.spyOn(
       CloudSavingsApi,
-      "fixInCode",
-    ).mockResolvedValue({
-      aiRunId: "30000000-0000-4000-8000-0000000000c1",
-      codeRepositoryName: "acme/infra",
-    });
-    const apply: jest.SpyInstance = getJestSpyOn(CloudSavingsApi, "apply");
+      "apply",
+    );
     const { onClose } = await openApply(
       offerOf({
         declaredInCode: {
@@ -501,10 +503,8 @@ describe("what an off-hours schedule picks", () => {
   async function openPreview(
     preview: CloudOffHoursPreview | Error,
   ): Promise<void> {
-    const read: jest.SpyInstance = getJestSpyOn(
-      CloudSavingsApi,
-      "getSchedulePreview",
-    );
+    const read: jest.Spied<typeof CloudSavingsApi.getSchedulePreview> =
+      jest.spyOn(CloudSavingsApi, "getSchedulePreview");
 
     if (preview instanceof Error) {
       read.mockRejectedValue(preview);
@@ -688,6 +688,13 @@ describe("the words a savings rule and a schedule are read in", () => {
     ).toBe("Mon, Wed, Fri");
   });
 
+  test("a schedule says what could not be started yet, only while its working hours run", () => {
+    expect(getNotStartedCount({ runningNow: true, failed: 2 })).toBe(2);
+    expect(getNotStartedCount({ runningNow: true, failed: 0 })).toBe(0);
+    expect(getNotStartedCount({ runningNow: false, failed: 2 })).toBe(0);
+    expect(getNotStartedCount({})).toBe(0);
+  });
+
   test("a schedule's hours are a 24-hour clock: anything else is said before it is saved", () => {
     expect(getClockProblem("08:00", ENGLISH)).toBeNull();
     expect(getClockProblem("19:30", ENGLISH)).toBeNull();
@@ -832,13 +839,12 @@ describe("the count of changes waiting, beside Savings, counts again (#12553)", 
   });
 
   test("an owner's Approve asks it to count again once it is answered", async () => {
-    const approve: jest.SpyInstance = getJestSpyOn(
-      CloudSavingsApi,
-      "approve",
-    ).mockResolvedValue({
-      actionId: ACTION_ID,
-      status: CloudSavingsActionStatus.Applying,
-    });
+    const approve: jest.Spied<typeof CloudSavingsApi.approve> = jest
+      .spyOn(CloudSavingsApi, "approve")
+      .mockResolvedValue({
+        actionId: ACTION_ID,
+        status: CloudSavingsActionStatus.Applying,
+      });
     const onChanged: Mock<() => void> = await openOwnerAnswers();
 
     await act(async () => {
@@ -859,13 +865,12 @@ describe("the count of changes waiting, beside Savings, counts again (#12553)", 
   });
 
   test("an owner's Dismiss, with its reason, asks it to count again", async () => {
-    const dismiss: jest.SpyInstance = getJestSpyOn(
-      CloudSavingsApi,
-      "dismiss",
-    ).mockResolvedValue({
-      actionId: ACTION_ID,
-      status: CloudSavingsActionStatus.Dismissed,
-    });
+    const dismiss: jest.Spied<typeof CloudSavingsApi.dismiss> = jest
+      .spyOn(CloudSavingsApi, "dismiss")
+      .mockResolvedValue({
+        actionId: ACTION_ID,
+        status: CloudSavingsActionStatus.Dismissed,
+      });
     await openOwnerAnswers();
 
     await act(async () => {

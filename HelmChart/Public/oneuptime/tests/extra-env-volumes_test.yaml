@@ -30,7 +30,7 @@ tests:
   # ---------------------------------------------------------------------------
   # Unset is a no-op: no key, not an empty one.
   # ---------------------------------------------------------------------------
-  - it: leaves app with only its PostgreSQL password file when nothing is set
+  - it: leaves app with only its PostgreSQL password file and the chart's findings when nothing is set
     templates:
       - templates/app.yaml
     documentSelector:
@@ -39,7 +39,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 1
+          count: 2
       - contains:
           path: spec.template.spec.volumes
           content:
@@ -49,9 +49,17 @@ tests:
               items:
                 - key: postgres-password
                   path: password
+      # What the chart found in its values, for the Health page (tests/chart-findings_test.yaml).
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: oneuptime-chart-findings
+            configMap:
+              name: oneuptime-chart-findings
+              optional: true
       - lengthEqual:
           path: spec.template.spec.containers[0].volumeMounts
-          count: 1
+          count: 2
 
   - it: leaves worker with only its PostgreSQL password file when nothing is set
     templates:
@@ -174,9 +182,9 @@ tests:
 
   # The four workloads that already carry volumes keep exactly the ones they
   # shipped with — a count, so an accidental extra entry fails too.
-  # Two of the probe's own: the synthetic-runtime scratch space at /tmp, and
-  # the memory-backed /dev/shm that Chromium needs to be bigger than a
-  # container's 64Mi default.
+  # Three of the probe's own: the synthetic-runtime scratch space at /tmp,
+  # the memory-backed /dev/shm, and the shared memory-backed directory holding
+  # the browser-runner sidecar's per-start auth key.
   - it: leaves the probe's own volumes alone when nothing is set
     templates:
       - templates/probe.yaml
@@ -186,10 +194,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 2
+          count: 3
       - lengthEqual:
           path: spec.template.spec.containers[0].volumeMounts
-          count: 2
+          count: 3
       - contains:
           path: spec.template.spec.volumes
           content:
@@ -203,6 +211,13 @@ tests:
             emptyDir:
               medium: Memory
               sizeLimit: 512Mi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: browser-runner-key
+            emptyDir:
+              medium: Memory
+              sizeLimit: "1Mi"
 
   # Eight: the status page micro-cache's disk (#12394) and the disk of the
   # cache of the frontends' files (#12395) among them.
@@ -439,7 +454,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 3
+          count: 4
       - contains:
           path: spec.template.spec.volumes
           content:
@@ -524,6 +539,7 @@ tests:
           enabled: false
       externalPostgres:
         host: postgres.example.com
+        password: postgres-password
         ssl:
           enabled: true
           ca: |

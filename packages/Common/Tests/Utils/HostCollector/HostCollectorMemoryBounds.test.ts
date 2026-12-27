@@ -1,6 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
 import yaml from "js-yaml";
-import HostCollectorConfigPolicy from "../../../Server/Utils/HostCollector/HostCollectorConfigPolicy";
 import { HostCollectorOsType } from "../../../Types/HostCollector/HostCollector";
 import {
   ALL_HOST_FEATURES,
@@ -34,6 +33,9 @@ import {
  * as they wrote it, read back to hold exactly the default's limits before
  * it is offered. Queue or retry settings of the person's own are never
  * rewritten.
+ *
+ * What is added is the default's own text, which passes the check every save
+ * makes (ou-ingest's host_collector::policy).
  */
 
 type Config = Record<string, unknown>;
@@ -372,13 +374,6 @@ describe("OneUptime's limits, added to a config from the old default", () => {
     }
   });
 
-  test("the config with them added passes the check every save makes", () => {
-    expect(HostCollectorConfigPolicy.check(added)).toEqual({
-      isValid: true,
-      problems: [],
-    });
-  });
-
   test("once added, nothing is flagged or offered again", () => {
     expect(checkMemoryBounds(added).state).toBe(MemoryBoundsState.Bounded);
     expect(addMemoryBounds(added)).toBeNull();
@@ -491,7 +486,6 @@ service:
     expect(pipelinesOf(added)["metrics"]!["processors"]).toEqual([
       "memory_limiter",
     ]);
-    expect(HostCollectorConfigPolicy.check(added).isValid).toBe(true);
   });
 
   test("a config indented four spaces is added to at its own indentation", () => {

@@ -122,7 +122,7 @@ stateDiagram-v2
 | **Bevestigd**    | 2        | Geel (`#ffbf53`)   | Iemand heeft het incident opgepakt en werkt eraan.                        |
 | **Opgelost**     | 3        | Groen (`#2ab57d`)  | Het incident is voorbij. Oplossen is wat het van je statuspagina haalt.   |
 
-De namen zijn alleen labels — wat het gedrag echt bepaalt, zijn drie booleans op de statusrij: `isCreatedState`, `isAcknowledgedState` en `isResolvedState`. Per project hoort maar één status elke vlag te dragen.
+De namen zijn alleen labels — wat het gedrag echt bepaalt, zijn drie booleans op de statusrij: `isCreatedState`, `isAcknowledgedState` en `isResolvedState`. Een project heeft één status met elke vlag.
 
 Dat onderscheid doet er meer toe dan het lijkt:
 
@@ -160,13 +160,13 @@ Open **Incidenten** vanuit het menu **Producten** in de bovenbalk. Het zijmenu i
 | **Overzicht**  | **Alle incidenten**, **Actieve incidenten**, **Postmortem-analyses** en **Actiepunten** — de tweede draagt een rode badge met het aantal incidenten in een status boven de opgeloste status, de derde toont het postmortem van elk incident, om te filteren op eigenaar, ernst of status, en de vierde toont de actiepunten van alle postmortems, met de vroegste deadline bovenaan. Zie [Postmortem-analyses](/docs/incidents/postmortems#alle-actiepunten-zien). |
 | **Episoden**   | Incidentepisodes, een aparte groeperingsfunctie met eigen pagina's.                                                                                                       |
 | **AI**         | **Inzichten**, **Activiteit**, **Instellingen**: wat OneUptime AI van je incidenten heeft geleerd en alles wat het ervoor heeft gedaan, en wat het zelf mag doen — met de regels voor welke incidenten het onderzoekt en herstelt. Zie [AI SRE](/docs/ai/ai-sre). |
-| **Werkruimte** | De chatwerkruimten die dit project heeft gekoppeld: **Slack**, **Microsoft Teams** en **Mattermost**, elk met zijn meldingsregels voor incidenten. Is er geen gekoppeld, dan staat hier **Werkruimte koppelen**, een pagina die alle drie toont en hoe je ze koppelt. |
+| **Werkruimte** | De chatwerkruimten die dit project heeft gekoppeld: **Slack**, **Microsoft Teams**, **Mattermost** en **Matrix**, elk met zijn meldingsregels voor incidenten. Is er geen gekoppeld, dan staat hier **Werkruimte koppelen**, een pagina die elk ervan toont en hoe je het koppelt. |
 | **Regels**     | De regelmotoren: **Alle regels**, **Groeperingsregels**, **Bereikbaarheidsregels**, **Eigenaarsregels**, **Runbook-regels**, **Privacyregels**, **Labelregels**, **SLA-regels**, **Herinneringsregels**, en dan **Auditlogboeken**: wie er een heeft gemaakt, gewijzigd of verwijderd, en wanneer. |
 | **Instellingen** | **Statussen en ernst**, **Sjablonen en notities**, **Velden en workflow**, **Nummering**, **Gegevensbewaring**. |
 
 **Overzicht** en **Episoden** staan open; **AI**, **Werkruimte**, **Regels**, **Instellingen** en **Ontwikkelaars** zijn standaard ingeklapt, zodat het menu opent op de lijsten die je elke dag gebruikt. Klik op de titel van een sectie om die uit te klappen en de pagina's te vinden waar de rest van deze documentatie naar verwijst; een sectie gaat ook vanzelf open wanneer je op een van haar pagina's bent. De incidentconfiguratie staat niet onder de projectinstellingen; die staat helemaal hier.
 
-De incidentenlijst zelf toont **Incidentnummer**, **Titel**, **Status**, **Ernst**, **Getroffen resources**, **Verklaard**, **Duur**, **Labels** en **Eigenaren**. Het menu **⋯** aan het eind van de rij van elk incident biedt **Bevestigen** en **Oplossen** zolang het incident die stap kan zetten, **Status wijzigen**, **Ernst wijzigen**, **Aan mij toewijzen** totdat je de eigenaar bent, en **Eigenaar toevoegen** om het aan iemand anders over te dragen. Selecteer meerdere incidenten om hetzelfde met allemaal tegelijk te doen.
+De incidentenlijst zelf toont **Incidentnummer**, **Titel**, **Status**, **Ernst**, **Getroffen resources**, **Verklaard**, **Opgelost** (het moment van oplossen; de kolom is verborgen tot u hem aanzet bij **Kolommen** in het menu **⋯** van de lijst), **Duur**, **Labels** en **Eigenaren**. Het menu **⋯** aan het eind van de rij van elk incident biedt **Bevestigen** en **Oplossen** zolang het incident die stap kan zetten, **Status wijzigen**, **Ernst wijzigen**, **Aan mij toewijzen** totdat je de eigenaar bent, en **Eigenaar toevoegen** om het aan iemand anders over te dragen. Selecteer meerdere incidenten om hetzelfde met allemaal tegelijk te doen.
 
 ## Wat elke pagina van een incident toont
 

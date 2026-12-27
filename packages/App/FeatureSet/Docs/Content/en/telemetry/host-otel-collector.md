@@ -47,7 +47,7 @@ A host is registered once a batch that carries `host.name` also carries `hostmet
 - An ingestion key. Create one under **Project Settings → Telemetry & APM → Ingestion Keys** and copy its value. The collector sends it as the `x-oneuptime-token` header.
 - Administrator rights on the machine: `sudo` on Linux and macOS, an elevated PowerShell prompt on Windows.
 - Outbound HTTPS from the machine to your OneUptime URL.
-- The contrib distribution of the collector, `otelcol-contrib`. The core `otelcol` build lacks the receivers and processors these configs use. The `systemd` receiver (Linux) works from v0.143.0 and the `windows_service` receiver (Windows) from v0.155.0; the commands below install v0.165.0, the release OneUptime pins.
+- The contrib distribution of the collector, `otelcol-contrib`. The core `otelcol` build lacks the receivers and processors these configs use. The `systemd` receiver (Linux) works from v0.143.0 and the `windows_service` receiver (Windows) from v0.155.0; the commands below install v0.167.0, the release OneUptime pins.
 
 ## Install the collector
 
@@ -245,7 +245,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -405,7 +405,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -517,21 +517,34 @@ receivers:
 
   windowseventlog/security:
     # Not the whole Security log: only the events Security Events reads.
-    # To read every event, put "channel: Security" in place of the query:
-    # the receiver takes one or the other, never both.
+    # To read every event, put "channel: Security" in place of the query
+    # and the operators: the receiver takes a channel or a query, never both.
     query: |
       <QueryList>
         <Query Id="0" Path="Security">
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='2' or Data[@Name='LogonType']='8' or Data[@Name='LogonType']='9' or Data[@Name='LogonType']='10']]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='11' or Data[@Name='LogonType']='12' or Data[@Name='LogonType']='13']]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700 or EventID=4701)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4702 or EventID=4719 or EventID=4720 or EventID=4722 or EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4771 or EventID=4781)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4647 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4701 or EventID=4702 or EventID=4706 or EventID=4707 or EventID=4716 or EventID=4719 or EventID=4720 or EventID=4722)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726 or EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4739 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767 or EventID=4771 or EventID=4781)]]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Eventlog'] and (EventID=1102)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4662] and EventData[Data[@Name='AccessMask']='0x100' and Data[@Name='ObjectType']='%{19195a5b-6da0-11d0-afd3-00c04fd930c9}']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4769] and EventData[Data[@Name='TicketEncryptionType']='0x17']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=5136 or EventID=5137 or EventID=5141)] and EventData[Data[@Name='ObjectClass']='groupPolicyContainer' or Data[@Name='AttributeLDAPDisplayName']='gPLink']]</Select>
         </Query>
       </QueryList>
     start_at: end
+    # Copies of the domain by domain controllers and by Microsoft Entra
+    # Connect, and tickets for computers, stay on the host.
+    operators:
+      - type: filter
+        expr: >-
+          body.event_id.id == 4662
+          and (not ((body.event_data?.Properties ?? "") contains "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2")
+          or (body.event_data?.SubjectUserName ?? "") matches "^MSOL_|[$]$")
+          or body.event_id.id == 4769
+          and (body.event_data?.ServiceName ?? "") matches "^krbtgt|[$]$"
 
   # Powers the Services tab (otelcol-contrib v0.155.0+).
   windows_service:
@@ -589,7 +602,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -641,7 +654,7 @@ Each config is the one the dashboard writes under **Products → Infrastructure 
 On Debian or Ubuntu:
 
 ```bash
-VERSION=0.165.0                      # the release OneUptime pins
+VERSION=0.167.0                      # the release OneUptime pins
 ARCH=$(dpkg --print-architecture)   # amd64 or arm64
 
 curl -fL -o /tmp/otelcol-contrib.deb \
@@ -652,7 +665,7 @@ sudo dpkg -i /tmp/otelcol-contrib.deb
 On RHEL, CentOS, Fedora or Amazon Linux:
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol-contrib.rpm \
@@ -673,7 +686,7 @@ sudo systemctl status otelcol-contrib
 The packaged unit runs the collector as the unprivileged `otelcol-contrib` user. The `systemd-journal` group lets it read the journal; to tail files in `/var/log` (readable by the `adm` group on Debian and Ubuntu), add that group too. For the `process` scraper to see the processes of other users, give it the `CAP_SYS_PTRACE` capability.
 @tab macOS
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/')   # arm64 on Apple silicon, amd64 on Intel
 
 curl -fL -o /tmp/otelcol-contrib.tar.gz \
@@ -718,7 +731,7 @@ Use this tarball, not Homebrew: the Homebrew formula is the core build, which re
 From an elevated PowerShell prompt, in the folder that holds `config.yaml`, run this block as a whole: each line depends on the variables above it.
 
 ```powershell
-$VERSION = "0.165.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
+$VERSION = "0.167.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
 $ARCH    = "amd64"                            # use "arm64" on ARM hosts
 $dest    = "C:\Program Files\otelcol-contrib"
 $tar     = "$env:TEMP\otelcol-contrib.tar.gz"
@@ -795,11 +808,21 @@ receivers:
       # A new entry starts with a timestamp; continuation lines (the
       # "at ...", "File ...", "Caused by: ..." frames) are folded into it.
       line_start_pattern: '^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}'
+    operators:
+      # Reads an entry's level, such as ERROR, from its first line. An entry
+      # without one is sent as it is.
+      - type: regex_parser
+        regex: '^.*?\b(?P<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|CRITICAL)\b'
+        on_error: send_quiet
+        severity:
+          parse_from: attributes.level
+          mapping:
+            fatal: critical
 ```
 
 `start_at: end` reads only new lines; use `beginning` to read the files from the start on the first run. The collector keeps its place in each file, so it resumes correctly after a restart.
 
-OneUptime scans error and fatal log lines for stack traces and groups them into **Exceptions**, under the host. For that, a multi-line stack trace (Java, Python, .NET, Ruby) must arrive as one record, which is what `multiline` does; without it, each frame is a log of its own. If your application can write the OpenTelemetry `exception.type`, `exception.message` and `exception.stacktrace` attributes itself, that is more reliable still.
+OneUptime scans error and fatal log lines for stack traces and groups them into **Exceptions**, under the host. For that, a line needs its level, which `operators` reads from its text: a `filelog` receiver reads none by itself, and a line without one is not scanned. A multi-line stack trace (Java, Python, .NET, Ruby) must also arrive as one record, which is what `multiline` does; without it, each frame is a log of its own. If your application can write the OpenTelemetry `exception.type`, `exception.message` and `exception.stacktrace` attributes itself, that is more reliable still.
 
 On a systemd host, `/var/log/syslog` and `/var/log/messages` repeat what the journal already holds, so read one or the other.
 
@@ -884,16 +907,18 @@ receivers:
     start_at: end
     operators:
       - type: json_parser
+        # log stream begins with a line of its own, which is not JSON.
+        if: 'body startsWith "{"'
         timestamp:
           parse_from: attributes.timestamp
-          layout: "%Y-%m-%d %H:%M:%S.%f%j"
+          layout: "%Y-%m-%d %H:%M:%S.%f%z"
 ```
 
 Many Mac fleets do well with host metrics and a few file logs, without the unified log.
 
 ### Windows Event Logs
 
-The Windows config above subscribes to the `System` and `Application` channels. Of the `Security` channel it reads, with a `query`, only the events [Security Events](/docs/telemetry/security-events) reads: sign-ins, processes started, changes to accounts, groups, services, scheduled tasks and the audit policy, and the log cleared. That leaves out network and service logons, logoffs and Kerberos tickets, most of a domain controller's or a file server's log. To read the whole channel, put `channel: Security` in place of the `query`: the receiver takes one or the other, not both.
+The Windows config above subscribes to the `System` and `Application` channels. Of the `Security` channel it reads, with a `query`, only the events [Security Events](/docs/telemetry/security-events) reads: sign-ins and sign-outs, processes started, changes to accounts, groups, services, scheduled tasks and the audit policy, and the log cleared. From a domain controller it also reads changes to group policies, trusts and the password policy, copies of the domain's password hashes, and Kerberos tickets in RC4, which can be cracked. That leaves out network and service logons and all other Kerberos tickets, most of a domain controller's or a file server's log. To read the whole channel, put `channel: Security` in place of the `query` and the `operators`: the receiver takes a channel or a query, not both.
 
 ```yaml
 windowseventlog/security:
@@ -955,7 +980,7 @@ service:
       processors: [memory_limiter, resourcedetection, resourcedetection/cloud, resource, resource/oneuptime-labels, batch]
 ```
 
-Labels are matched case-insensitively, so an existing `Production` label is reused rather than duplicated, and labels added in OneUptime are never removed by the collector.
+Labels are matched case-insensitively, so an existing `Production` label is reused rather than duplicated, and labels added in OneUptime are never removed by the collector. A host gives at most 100 labels, and more are left out.
 
 ### Inventory attributes (IP, MAC, serial number, make, model, firmware)
 
@@ -1115,7 +1140,7 @@ docker run -d \
   -e HOST_VAR=/hostfs/var \
   -e HOST_RUN=/hostfs/run \
   -e HOST_DEV=/hostfs/dev \
-  otel/opentelemetry-collector-contrib:0.165.0 \
+  otel/opentelemetry-collector-contrib:0.167.0 \
   --config /etc/otelcol-contrib/config.yaml
 ```
 
@@ -1126,7 +1151,7 @@ docker run -d \
 Where packages are not an option, unpack the static binary and give it a systemd unit of its own:
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol.tar.gz \
@@ -1296,30 +1321,7 @@ processors:
 > [!WARNING]
 > Keep the `UNSPECIFIED` guard. `SEVERITY_NUMBER_UNSPECIFIED` is `0` and `SEVERITY_NUMBER_WARN` is `13`, so a bare `severity_number < SEVERITY_NUMBER_WARN` is true for every record whose severity was never parsed. A plain `filelog` receiver parses no severity from the line, so without the guard the condition silently deletes every line it reads, with no error anywhere. With the guard, unparsed records are kept and arrive as severity `Unspecified`, which tells you a severity parser is what you need.
 
-To filter file logs by severity properly, parse one first with a [`severity_parser`](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/pkg/stanza/docs/operators/severity_parser.md) operator on the receiver:
-
-```yaml
-receivers:
-  filelog/app:
-    include:
-      - /var/log/myapp/*.log
-    start_at: end
-    operators:
-      # Pull a level out of lines like "2026-01-01 ERROR something broke".
-      - type: regex_parser
-        regex: '(?i)(?P<level>TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL)'
-        parse_from: body
-        # Lines with no recognisable level fall through unparsed rather
-        # than being discarded, and are then kept by the guard above.
-        on_error: send
-      - type: severity_parser
-        parse_from: attributes.level
-        preset: default
-        mapping:
-          warn: warning
-          error: err
-          fatal: panic
-```
+To filter file logs by severity, have their receiver read it first, as the example under [File logs](#file-logs) does.
 
 On a systemd host the journal needs none of this: `journald`'s `priority:` filters by level in `journalctl` itself.
 
@@ -1470,7 +1472,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -1539,7 +1541,7 @@ Behind a proxy, the collector uses the standard `HTTPS_PROXY`, `HTTP_PROXY` and 
 
 ## AI agent
 
-The collector sends what a host reports; the **Host AI agent** lets OneUptime AI ask the host itself while it investigates an incident or alert there. It runs read-only commands — `systemctl status nginx --no-pager -n 50`, `journalctl -u nginx -n 200 --no-pager`, `df -h`, `free -m`, `ps aux --sort=-%cpu`, `ss -tulpn` — and, only if you allow it, applies fixes such as restarting a named systemd unit. It is a Linux container (image `oneuptime/resource-ai-agent:release`) with its own installer, which needs Docker (the system engine, not rootless Docker) and the Docker Compose plugin:
+The collector sends what a host reports; the **Host AI agent** lets OneUptime AI ask the host itself while it investigates an incident or alert there. It runs read-only commands — `systemctl status nginx --no-pager -n 50`, `journalctl -u nginx -n 200 --no-pager`, `df -h`, `free -m`, `ps aux --sort=-%cpu`, `ss -tulpn` — and, only if you allow it, applies fixes such as restarting a named systemd unit. It is a Linux container (image `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`) with its own installer, which needs Docker (the system engine, not rootless Docker) and the Docker Compose plugin:
 
 ```bash
 curl -fsSL https://oneuptime.com/install/host-ai-agent -o install.sh
@@ -1602,6 +1604,7 @@ See [Reducing the volume of data collected](#reducing-the-volume-of-data-collect
 ## Next steps
 
 :::cards
+- [Hosts Without an Agent](/docs/telemetry/hosts-agentless): Poll Linux, Windows, SNMP, or bare-metal BMC hosts from a probe with no agent installed.
 - [Host Monitor](/docs/monitor/host-monitor): Alert on CPU, memory, disk and processes.
 - [Logs Monitor](/docs/monitor/logs-monitor): Alert on log patterns, such as failed logons in a 5-minute window.
 - [Exporting to a CMDB](/docs/inventory/cmdb-sync): Send the inventory attributes on to your CMDB.

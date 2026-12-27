@@ -25,10 +25,6 @@ export const CommunityOperationsCopy: {
   sectionTitle: string;
   liveChecksTitle: string;
   diagnosticQueriesTitle: string;
-  liveChecksToolDescription: string;
-  diagnosticQueriesToolDescription: string;
-  overviewCardTitle: string;
-  overviewCardDescription: string;
   checksCardTitle: string;
   checksCardDescription: string;
   allHealthy: string;
@@ -58,18 +54,6 @@ export const CommunityOperationsCopy: {
   sectionTitle: translationKey("Operations"),
   liveChecksTitle: translationKey("Live Checks"),
   diagnosticQueriesTitle: translationKey("Diagnostic Queries"),
-
-  // The tiles on the Health overview that open the two pages.
-  liveChecksToolDescription: translationKey(
-    "Run this server's service checks and see what needs attention.",
-  ),
-  diagnosticQueriesToolDescription: translationKey(
-    "Run a read-only diagnostic this server defines, and download the result.",
-  ),
-  overviewCardTitle: translationKey("Operations for this server"),
-  overviewCardDescription: translationKey(
-    "Service checks, diagnostics, audit history and role policies, included with self-hosted Community installations.",
-  ),
 
   // Live Checks.
   checksCardTitle: translationKey("Service checks"),

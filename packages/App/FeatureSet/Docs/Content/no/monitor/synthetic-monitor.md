@@ -40,7 +40,7 @@ Nettleserne er Chromium og Firefox.
 
 ## Før du begynner
 
-- En **sonde** som når webappen din. Bruk en [egendefinert sonde](/docs/probe/custom-probe) for en app inne i nettverket ditt. Sondens Docker-bilde inneholder Chromium og Firefox; en sonde som kjører utenfor Docker, må ha dem installert.
+- En **sonde** som når webappen din. Bruk en [egendefinert sonde](/docs/probe/custom-probe) for en app inne i nettverket ditt, med innstillingen for private nettverk slått på: nettleseren til en syntetisk monitor og HTTP-forespørslene dens når private adresser bare på en sonde der operatøren har tillatt dem, og aldri loopback-, link-local- eller skymetadataadresser. Sondens Docker-bilde inneholder Chromium og Firefox; en sonde som kjører utenfor Docker, må ha dem installert.
 - Alle passord og tokener reisen trenger, lagret som [monitorhemmeligheter](/docs/monitor/monitor-secrets).
 
 ## Opprett en syntetisk monitor
@@ -269,13 +269,14 @@ I hendelses- og varslingsmaler ligger hver kjøring i `{{syntheticResponses}}`: 
 | `https` | HTTPS-motstykket til fasaden `http` som bare er for klienter. |
 | `Buffer`, `setTimeout`, `setInterval` | Og `clear`-funksjonene deres. |
 
-Skriptet kjører i en nettleser-worker, ikke i Node.js, og kan ikke åpne egne nettverkstilkoblinger: `fetch`, `XMLHttpRequest` og `WebSocket` er blokkert. Bruk `axios` til HTTP-forespørsler.
+Skriptet kjører i en nettleser-worker, ikke i Node.js, og kan ikke åpne egne nettverkstilkoblinger: `fetch`, `XMLHttpRequest` og `WebSocket` er blokkert. Bruk `axios` til HTTP-forespørsler. Alt nettleseren laster inn og hver HTTP-forespørsel fra skriptet går gjennom sonden, som holder dem til sin policy for private nettverk, den samme som monitorer av typen API og Nettsted holdes til. En navigering sonden avviser, feiler med årsaken som skriptets feil, og avvisningen nevnes i loggen for kjøringen.
 
 ## Grenser
 
 | Grense | Standard | Sondeinnstilling |
 | --- | --- | --- |
 | Tidsavbrudd for skriptet | 60 sekunder. Workers som får tidsavbrudd, og alle nettleserens underprosesser avsluttes. | `PROBE_SYNTHETIC_MONITOR_SCRIPT_TIMEOUT_IN_MS` |
+| En hel kontroll med alle kjøringene og de nye forsøkene | 15 minutter. En kontroll som tar lengre tid, er mislykket. En mislykket kjøring prøves bare på nytt så lenge det er tid til kjøringene som gjenstår. | `PROBE_MONITOR_CHECK_TIMEOUT_IN_MS` |
 | Minne for hele prosesstreet til en kjøring | 1,5 GiB | `PROBE_SYNTHETIC_MONITOR_MAX_PROCESS_TREE_RSS_BYTES` |
 | Skrivbar nettleserlagring | 256 MiB | `PROBE_SYNTHETIC_MONITOR_MAX_DISK_BYTES` |
 | Skjermbilder en kontroll beholder, på tvers av nettleserne og skjermstørrelsene sine | 8 MiB, høyst 24 MiB | `PROBE_SYNTHETIC_MONITOR_MAX_SCREENSHOT_BYTES_PER_CHECK` |
@@ -284,9 +285,11 @@ Skriptet kjører i en nettleser-worker, ikke i Node.js, og kan ikke åpne egne n
 
 Overskrides grensen for minne eller lagring, avsluttes den kjøringen, og den midlertidige profilen fjernes. Sondeinnstillingene gjelder for selvhostede sonder; Helm-chartet setter de samme verdiene per sonde (for eksempel `syntheticMonitorScriptTimeoutInMs`).
 
-På en sonde med en minnegrense, som en containers, tilpasser sonden minnet til en kjøring og de samtidige kjøringene til grensen, hver når innstillingen er tom: den beholder 384 MiB til seg selv, en kjøring kan bruke resten opptil 1,5 GiB, og det kjører så mange samtidig som det er plass til, opptil 4. En sonde med en grense på 2 GiB kjører én om gangen, og en med 7 GiB kjører fire. Sonden logger hva den valgte når den starter, og varsler når en kjøring får mindre enn 1 GiB, siden en nettleser som regel bruker 600 til 900 MiB, eller når verdiene du har satt, trenger mer minne enn grensen gir plass til.
+Nettleserne kjører i en container ved siden av sonden, `browser-runner`. Har den en minnegrense, tilpasser den minnet til en kjøring og de samtidige kjøringene til grensen, hver når innstillingen er tom: den beholder 384 MiB til seg selv, en kjøring kan bruke resten opptil 1,5 GiB, og det kjører så mange samtidig som det er plass til, opptil 4. Med en grense på 2 GiB kjører den én om gangen, og med 7 GiB fire. Den logger hva den valgte når den starter, og varsler når en kjøring får mindre enn 1 GiB, siden en nettleser som regel bruker 600 til 900 MiB, eller når verdiene du har satt, trenger mer minne enn grensen gir plass til.
 
-Nettleserne følger med i sondens Docker-bilde, så en selvhostet sonde får nyere nettlesere når du oppdaterer bildet.
+Nettleserne følger med i Docker-bildet `oneuptime/browser-runner`, så en selvhostet sonde får nyere nettlesere når du oppdaterer det bildet.
+
+Docker Compose, Helm-chartet og sondens installasjonsskript starter en `browser-runner` ved siden av sonden. En sonde du kjører på en annen måte, trenger sin egen: se [Kjør syntetiske monitorer](/docs/probe/custom-probe#kjør-syntetiske-monitorer). På en sonde du kjører selv, setter du grensene ovenfor på begge containerne.
 
 ## Feilsøking
 
@@ -302,8 +305,8 @@ Hendelseslyttere kan ikke krysse isolasjonsgrensen. Bruk `page.waitForEvent(...)
 **Vis flere detaljer** i monitorens sammendrag viser «Side da skriptet fikk tidsavbrudd»: siden skriptet var på da tiden løp ut. Vent på bestemte elementer med `page.waitForSelector(...)` og en `timeout` som er kortere enn skriptets egen grense, slik at kjøringen mislykkes på det trinnet som er tregt, med en tydelig feil.
 :::
 
-:::details En selvhostet sonde sier at nettleserens kjørbare fil ikke ble funnet
-Sonden kjører utenfor Docker-bildet sitt, uten Chromium eller Firefox installert. Kjør sondens bilde, eller installer nettleserne på den maskinen.
+:::details Ingen sonde kan sjekke denne monitoren
+Ingen av sondene har en `browser-runner` som svarer, så sjekkene kjøres ikke. Siden til sonden sier hvorfor, under **Selvsjekker**. Med Docker Compose starter `npm start` den som hører til `probe-1`. En sonde du kjører selv, trenger sin egen: se [Kjør syntetiske monitorer](/docs/probe/custom-probe#kjør-syntetiske-monitorer).
 :::
 
 ## Neste trinn

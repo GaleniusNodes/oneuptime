@@ -1,12 +1,12 @@
 # Statusside – merkevare og domener
 
-Statussiden din er den ene skjermen i OneUptime kundene dine ser på, så den bør ligne din egen og ligge på ditt eget domene, som `status.yourcompany.com`. Denne siden går gjennom siden **Merkevare** kort for kort og legger deretter statussiden på domenet ditt: legg til domenet, legg til DNS-postene dets, så følger det gratis SSL-sertifikatet av seg selv.
+Statussiden din er den ene skjermen i OneUptime kundene dine ser på, så den bør ligne din egen og ligge på ditt eget domene, som `status.yourcompany.com`. Denne siden går gjennom siden **Utseende** kort for kort og legger deretter statussiden på domenet ditt: legg til domenet, legg til DNS-postene dets, så følger det gratis SSL-sertifikatet av seg selv.
 
 > [!TIP]
 > Ny her? Følg guiden først: [Publiser en statusside](/docs/guides/status-page).
 
 :::cards
-- [Siden Merkevare](#siden-merkevare): Logo, tema, tittel, favicon, lenker, bunntekst, farger og språk.
+- [Siden Utseende](#siden-utseende): Logo, tema, tittel, favicon, lenker, bunntekst, farger og språk.
 - [Egendefinert HTML, CSS og JavaScript](#egendefinert-html-css-og-javascript): Alt de innebygde innstillingene ikke dekker.
 - [Egendefinerte domener](#egendefinerte-domener): Ditt eget vertsnavn, med et gratis sertifikat.
 - [Kolonnen Status](#slik-leser-du-domenets-kolonne-status): Hvor langt hvert domene har kommet på vei mot HTTPS.
@@ -14,21 +14,21 @@ Statussiden din er den ene skjermen i OneUptime kundene dine ser på, så den b�
 
 ## Hvor hver merkevareinnstilling ligger
 
-Åpne en statusside: seksjonen **Merkevare** i sidemenyen har tre elementer:
+Åpne en statusside: seksjonen **Merkevare** i sidemenyen har to sider, den første med to faner:
 
 | Side | Hva du angir der |
 | ---- | ------------------ |
-| **Merkevare** | Logo og forsidebilde, temaet (lyst, mørkt eller slik hver besøkendes enhet er innstilt), topptekstlenker, introteksten, opphavsrettslinjen og bunntekstlenker. Sammenslått under **Flere innstillinger**: sidetittelen og søkemotorbeskrivelsen, faviconet, historikkdiagrammets farger, språk og indeksering i søkemotorer. |
+| **Utseende** (på fanen **Visuell merkevare**) | Logo og forsidebilde, temaet (lyst, mørkt eller slik hver besøkendes enhet er innstilt), topptekstlenker, introteksten, opphavsrettslinjen og bunntekstlenker. Sammenslått under **Flere innstillinger**: sidetittelen og søkemotorbeskrivelsen, faviconet, historikkdiagrammets farger, språk og indeksering i søkemotorer. |
+| **Utseende** (på fanen **HTML, CSS og JavaScript**) | Topptekst-HTML, bunntekst-HTML, egendefinert CSS, egendefinert JavaScript. |
 | **Egendefinerte domener** | Ditt eget domene, DNS-posten og det gratis SSL-sertifikatet. |
-| **HTML, CSS og JavaScript** | Topptekst-HTML, bunntekst-HTML, egendefinert CSS, egendefinert JavaScript. |
 
 Tre ting som ligner merkevare, ligger i stedet under **Statussider → siden din → Avansert → Innstillinger** (`{id}/settings`), fordi de avgjør hva siden viser, og ikke hvordan den ser ut: den samlede oppetidsprosenten, hvilke monitorstatuser som teller mot oppetiden, og linjen «Powered by OneUptime». De to første er rader på kortet **Hva statussiden din viser** der, og linjen har sitt eget kort rett under, sammenfoldet under **Flere innstillinger**.
 
-Merkevaren var tidligere delt på separate skjermer for **Grunnleggende merkevare**, **Topptekst**, **Bunntekst**, **Oversiktsside** og **Språk**. De gamle adressene deres (`{id}/header-style`, `{id}/footer-style`, `{id}/overview-page-branding` og `{id}/languages`) åpner nå siden **Merkevare**, så gamle bokmerker og lenker virker fortsatt.
+Merkevaren var tidligere delt på separate skjermer for **Grunnleggende merkevare**, **Topptekst**, **Bunntekst**, **Oversiktsside** og **Språk**. De gamle adressene deres (`{id}/header-style`, `{id}/footer-style`, `{id}/overview-page-branding` og `{id}/languages`) åpner nå siden **Utseende**, så gamle bokmerker og lenker virker fortsatt.
 
-## Siden Merkevare
+## Siden Utseende
 
-**Statussider → siden din → Merkevare → Merkevare** (`{id}/branding`). Hvert kort lagres for seg. Etter logoen og temaet følger kortene statussiden din fra topp til bunn: lenkene i toppteksten, introteksten øverst i oversikten og deretter bunnteksten. Det få endrer, ligger sammenslått under **Flere innstillinger** nederst: tittelen og søkemotorbeskrivelsen, faviconet, historikkdiagrammets farger, språkene og indeksering i søkemotorer.
+**Statussider → siden din → Merkevare → Utseende** (på fanen **Visuell merkevare**, `{id}/branding`). Hvert kort lagres for seg. Etter logoen og temaet følger kortene statussiden din fra topp til bunn: lenkene i toppteksten, introteksten øverst i oversikten og deretter bunnteksten. Det få endrer, ligger sammenslått under **Flere innstillinger** nederst: tittelen og søkemotorbeskrivelsen, faviconet, historikkdiagrammets farger, språkene og indeksering i søkemotorer.
 
 ### Logo og forsidebilde
 
@@ -145,7 +145,7 @@ De var tidligere to egne kort, **Samlet oppetidsprosent** og **Monitorstatuser f
 
 ## Egendefinert HTML, CSS og JavaScript
 
-**Statussider → siden din → Merkevare → HTML, CSS og JavaScript** (`{id}/custom-code`) har fire kort, som hvert redigeres for seg og lagres i en kolonne på statussiden:
+**Statussider → siden din → Merkevare → Utseende** (på fanen **HTML, CSS og JavaScript**, `{id}/custom-code`) har fire kort, som hvert redigeres for seg og lagres i en kolonne på statussiden:
 
 | Kort | Kolonne | Hva det inneholder |
 | ---- | ------ | ------------- |
@@ -159,7 +159,7 @@ De var tidligere to egne kort, **Samlet oppetidsprosent** og **Monitorstatuser f
 
 På OneUptime Cloud krever det planen **Growth** å legge til eller endre noen av dem. Å tømme ett av dem fungerer på alle planer, så egendefinert kode som ble lagt til i en prøveperiode, alltid kan fjernes.
 
-**Det finnes ingen velger for merkevarefarge.** Utenom **Tema**, som gjør siden lys eller mørk, er de eneste innebygde fargeinnstillingene noe sted **Standard stolpefarge** og reglene for historikkdiagrammets stolpefarger, under **Flere innstillinger** på siden **Merkevare**. Skrifttyper, bakgrunnsfarger, aksentfarger og justeringer av oppsettet går alle gjennom **Egendefinert CSS**. Hvis du har lett etter et felt for en «merkevarefarge», er dette svaret: det finnes ikke, og denne boksen er måten å gjøre det på.
+**Det finnes ingen velger for merkevarefarge.** Utenom **Tema**, som gjør siden lys eller mørk, er de eneste innebygde fargeinnstillingene noe sted **Standard stolpefarge** og reglene for historikkdiagrammets stolpefarger, under **Flere innstillinger** på siden **Utseende**. Skrifttyper, bakgrunnsfarger, aksentfarger og justeringer av oppsettet går alle gjennom **Egendefinert CSS**. Hvis du har lett etter et felt for en «merkevarefarge», er dette svaret: det finnes ikke, og denne boksen er måten å gjøre det på.
 
 **Egendefinert kode i det mørke temaet.** Den egendefinerte CSS-en og HTML-en din gjelder i begge temaene. Mens siden er mørk, har `<html>`-elementet klassen `dark`, så en CSS-regel som starter med `html.dark`, styler bare det mørke temaet: `html.dark .my-banner { background: #1e293b; }`. En regel uten den gjelder i begge, så en bakgrunns- eller tekstfarge du setter for den lyse siden, blir også stående på den mørke: sjekk den egendefinerte CSS-en din i begge temaene. Har siden egendefinert CSS eller HTML i topptekst eller bunntekst, sier kortet **Tema** det under valgene sine.
 
@@ -220,7 +220,7 @@ I **Domene** (plassholder `status.example.com`) skriver du hele adressen folk sk
 
 #### Behold det gratis sertifikatet, eller last opp ditt eget
 
-**Flere felt** er slått sammen, og overskriften sier hvilket sertifikat domenet skal bruke: «Vi utsteder et gratis SSL-sertifikat for dette domenet og fornyer det automatisk.» Åpne det bare for å bruke ditt eget sertifikat: slå på **Last opp tilpasset sertifikat**, og lim deretter inn **Sertifikat** og **Sertifikatets private nøkkel** i PEM-format. Begge er da påkrevd. Nøkkelen lagres kryptert og vises aldri igjen. Et sertifikat og en nøkkel som ikke hører sammen, avvises, med årsaken under feltet som er feil.
+**Flere felt** er slått sammen, og overskriften sier hvilket sertifikat domenet skal bruke: «Vi utsteder et gratis SSL-sertifikat for dette domenet og fornyer det automatisk.» Åpne det bare for å bruke ditt eget sertifikat: slå på **Last opp tilpasset sertifikat**, og lim deretter inn **Sertifikat** og **Sertifikatets private nøkkel** i PEM-format. Begge er da påkrevd. Nøkkelen lagres kryptert og vises aldri igjen. Et sertifikat og en nøkkel som ikke hører sammen, avvises, med årsaken under feltet som er feil. Det samme gjelder et sertifikat som er utløpt eller ikke er gyldig ennå, og et sertifikat der navnene ikke dekker domenet: Et wildcard-sertifikat dekker navnene ett nivå under sitt eget.
 
 #### Fortsett
 
@@ -273,7 +273,9 @@ Hvis en bestilling mislykkes, sier domenets kolonne Status det, med årsaken på
 
 Hvis du har lastet opp ditt eget sertifikat under **Flere felt**, serverer OneUptime det i stedet, innen 15 minutter etter at du lagret. Last opp erstatningen før det utløper, ved å redigere domenet.
 
-En selvdriftet installasjon uten en Let's Encrypt-kontonøkkel, `LETS_ENCRYPT_ACCOUNT_KEY` (`letsEncrypt.accountKey` i Helm-chartet), utsteder ingen gratis sertifikater. Der er et domene i drift så snart CNAME-posten er verifisert, og Status-kolonnen sier det: lever HTTPS via din egen proxy eller lastbalanserer, eller last opp et sertifikat under **Flere felt**.
+Når et domene er i ferd med å slutte å åpnes over HTTPS av en årsak bare prosjektet ditt kan rette, får Prosjekteierne en e-post som nevner domenet, hvorfor, datoen det slutter å virke og siden **Egendefinerte domener**, og Oppsettets helse for prosjektet sier det øverst. Det gjelder et gratis sertifikat som ikke har latt seg fornye på et døgn med under tre uker igjen, en CNAME-post som ikke lenger peker til OneUptime mens sertifikatet fortsatt serveres, eller et sertifikat du lastet opp som utløper innen 30 dager, og igjen innen 7. Hver av dem meldes én gang, i høyst én e-post om dagen. En selvdriftet server sender ingen slik e-post med `CUSTOM_DOMAIN_CERTIFICATE_EMAILS=false` (`letsEncrypt.customDomainCertificateEmails: false` i Helm-chartet).
+
+En selvdriftet installasjon utsteder gratis sertifikater når den har en Let's Encrypt-kontonøkkel. Med `PROVISION_SSL=true` (`ssl.provision` i Helm-chartet) lager OneUptime en og tar vare på den. Bak en egen proxy gjør `CUSTOM_DOMAIN_CERTIFICATES=letsencrypt` (`letsEncrypt.enabled: true` i Helm-chartet) det samme: Egendefinerte domener må da nå selve serveren på port 80 og 443. `LETS_ENCRYPT_ACCOUNT_KEY` (`letsEncrypt.accountKey` i Helm-chartet) setter i stedet en egen nøkkel. Uten noen av disse utsteder den ingen gratis sertifikater. Der er et domene i drift så snart CNAME-posten er verifisert, og Status-kolonnen sier det: lever HTTPS via din egen proxy eller lastbalanserer, eller last opp et sertifikat under **Flere felt**.
 
 ### Utsted et sertifikat på nytt
 
@@ -290,7 +292,7 @@ Den samme knappen, med den samme grensen på 24 timer, finnes på dashbordenes e
 
 ### Slik leser du domenets kolonne Status
 
-Kolonnen **Status** sier hvor langt hvert domene har kommet på vei mot HTTPS, i én av åtte tilstander. Når en bestilling mislyktes, står årsaken på linjen under.
+Kolonnen **Status** sier hvor langt hvert domene har kommet på vei mot HTTPS, i én av ti tilstander. Når en bestilling mislyktes, står årsaken på linjen under.
 
 | Hva kolonnen Status sier | Hva det betyr |
 | --------------------------- | ------------- |
@@ -301,6 +303,8 @@ Kolonnen **Status** sier hvor langt hvert domene har kommet på vei mot HTTPS, i
 | Sertifikat utstedt, fornyes automatisk. | Ferdig. Domenet serverer sertifikatet sitt over HTTPS, og OneUptime fornyer det. |
 | Sertifikat utstedt, men fornyelsen mislyktes. Vi fortsetter å prøve. | Domenet serverer fortsatt et gyldig sertifikat, men den siste fornyelsen mislyktes, av årsaken på linjen under. OneUptime prøver igjen i god tid før sertifikatet utløper. |
 | Bruker det opplastede sertifikatet ditt. | Posten er verifisert, og domenet serveres med sertifikatet du lastet opp. |
+| Det opplastede sertifikatet utløper snart. Last opp et fornyet. | Sertifikatet du lastet opp, utløper innen 30 dager, på datoen på linjen under. Rediger domenet, og lim inn det fornyede sertifikatet før da. Oppsettets helse for prosjektet sier det også. |
+| Det opplastede sertifikatet er utløpt. Last opp et fornyet. | Sertifikatet du lastet opp, utløp på datoen på linjen under, så nettlesere avviser domenet. Rediger domenet, og lim inn det fornyede sertifikatet. |
 | Bekreftet. Bruker HTTPS fra din egen proxy. | På en selvdriftet installasjon uten Let's Encrypt-kontonøkkel er posten verifisert og domenet i drift. HTTPS-en står din egen proxy for, med mindre du laster opp et sertifikat. |
 
 :::details Et domene blir stående på «Venter på DNS» lenge etter at jeg la til posten
@@ -308,7 +312,7 @@ Kolonnen **Status** sier hvor langt hvert domene har kommet på vei mot HTTPS, i
 :::
 
 :::details Kolonnen Status sier at den ikke kunne utstede et gratis sertifikat
-Se etter en CAA-post på domenet ditt som utelater `letsencrypt.org`, og sjekk på en egendriftet installasjon at serveren din svarer på port 80. Rett årsaken, og klikk deretter på **Sjekk nå** i **DNS-oppsett** for å bestille på nytt.
+Status-kolonnen gir Let's Encrypts egen årsak og hva du kan gjøre med den: ofte en CAA-post på domenet ditt som utelater `letsencrypt.org`, eller, på en egendriftet installasjon, en server som ikke svarer på port 80. Rett årsaken, og klikk deretter på **Sjekk nå** i **DNS-oppsett** for å bestille på nytt.
 :::
 
 ### Hvem som kan sjekke og utstede på nytt

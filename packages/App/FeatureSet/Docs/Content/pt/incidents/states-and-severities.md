@@ -69,10 +69,11 @@ Três estados são criados com o projeto, nesta ordem. A criação é idempotent
 | `isAcknowledgedState` | Marca o estado confirmado do projeto: aquele para o qual **Confirmar** leva um incidente e que dá nome ao bloco de estatística de confirmação. Um incidente nele, em qualquer estado posterior, ou resolvido, está confirmado — **Confirmar** não é mais oferecido para ele, o plantão para de acionar por ele e seu SLA é marcado como respondido. |
 | `isResolvedState`     | Marca o estado resolvido do projeto: aquele para o qual **Resolver** leva um incidente e que o bloco de estatística de resolução mostra. Um incidente nele, ou em qualquer estado posterior, está resolvido — ele sai de **Incidentes ativos** e da seção ativa de uma página de status, e seu SLA é marcado como resolvido. |
 
-Espera-se que só um estado por projeto tenha cada indicador — as buscas pegam o primeiro na ordem. Os três estados marcados levam a etiqueta **Integrado** na página de configurações; passe o mouse sobre ela (ou chegue até ela com Tab) para ler o que o OneUptime faz com o estado. Eles podem ser renomeados, recoloridos e arrastados, mas:
+Um projeto tem um estado com cada indicador. Os três estados marcados levam a etiqueta **Integrado** na página de configurações; passe o mouse sobre ela (ou chegue até ela com Tab) para ler o que o OneUptime faz com o estado. Eles podem ser renomeados, recoloridos e arrastados, mas:
 
 - **Eles mantêm sua ordem.** O de criação vem antes do confirmado, e o confirmado antes do resolvido. Um arrasto que quebraria isso — **Resolvido** acima de **Confirmado**, por exemplo — é recusado, as linhas voltam ao lugar e a página diz por quê.
 - **Eles não podem ser excluídos.** O **Excluir** deles continua no menu da linha, bloqueado, com o motivo. Uma exclusão em massa os pula e os lista como não excluídos. A API também se recusa a excluir o último estado de criação, confirmado ou resolvido de um projeto.
+- **Eles mantêm seu indicador, e nenhum outro estado o recebe.** Uma alteração enviada pela API, pelo Terraform ou por um workflow que tiraria o indicador, ou o daria também a outro estado, é recusada, com o motivo: em vez disso, renomeie o estado que o tem. Em um projeto que já tem dois estados com o mesmo indicador, vale o primeiro na ordem. Os dois ainda podem ser renomeados, recoloridos e movidos, e o indicador pode ser tirado de um deles.
 
 Como a interface lê os nomes dos estados de forma dinâmica, renomear um estado muda o que você vê em todo lugar — os blocos de estatísticas (**Confirmado em** e **Resolvido em** com os nomes iniciais), a confirmação **Marcar incidente como …** de um estado personalizado e a etiqueta na lista de incidentes seguem o nome que você deu à linha.
 
@@ -135,6 +136,9 @@ Você não pode definir os três indicadores por este formulário — eles perte
 > [!TIP]
 > Um formato comum é uma etapa de mitigação entre o estado confirmado e o resolvido — crie «Mitigated» e ele cai logo acima de **Resolvido**, depois de **Confirmado**, contando como confirmado. Para uma etapa de triagem antes que alguém tenha confirmado o incidente, arraste-o para cima de **Confirmado**.
 
+> [!NOTE]
+> No OneUptime Cloud, adicionar ou alterar estados e severidades de incidentes requer o plano **Growth** ou superior. Qualquer plano pode lê-los, usá-los e excluir os que você adicionou.
+
 ## A ordem é uma restrição real, não uma preferência de exibição
 
 A ordem é aplicada quando uma mudança de estado é gravada, não só quando a lista é desenhada. Uma mesma regra vale para toda mudança de estado de um incidente, de um alerta, de um episódio de incidentes ou de alertas e de um evento de manutenção, quem quer que a faça — o painel, o Slack, o Microsoft Teams, a API, o Terraform, um workflow ou o próprio OneUptime — e seja ela enviada como uma linha da linha do tempo de estados do registro ou como uma atualização do estado atual dele:
@@ -150,7 +154,7 @@ Um episódio só move seus incidentes para onde eles podem ir. Quando um episód
 
 Uma única mudança volta a subir na lista: a reabertura por uma regra de agrupamento. Uma regra configurada para reabrir episódios resolvidos recentemente reabre um episódio resolvido quando um incidente correspondente chega dentro da sua janela, levando o episódio de volta ao seu estado de criação. É uma mudança feita pelo próprio OneUptime — nada do que você envia pode pedi-la — e ela não reabre os incidentes do episódio.
 
-Para corrigir um estado definido por engano, exclua a linha dele na página da linha do tempo de estados do registro (veja [A linha do tempo de estados](#a-linha-do-tempo-de-estados)). O registro volta ao estado da sua última linha restante; um episódio cuja linha de resolução você excluir fica aberto de novo, e o horário de resolução dele é apagado.
+Para corrigir um estado definido por engano, exclua a linha dele na página da linha do tempo de estados do registro (veja [A linha do tempo de estados](#a-linha-do-tempo-de-estados)). O registro volta ao estado da sua última linha restante; um episódio cuja linha de resolução você excluir fica aberto de novo, e o horário de resolução dele é apagado. Se então o registro não estiver mais confirmado, os acionamentos continuam de onde pararam: cada política de plantão aciona seu próximo nível, e as pessoas cujas regras ainda têm algo a enviar o recebem.
 
 Pela API e pelo Terraform, a ordem é a coluna `order`: números menores vêm primeiro. Um estado criado sem ela vai para logo acima do estado resolvido. Um número que você escreve é mantido como escrito e não move nenhum outro estado, então um estado gerenciado pelo Terraform lê de volta o número que recebeu; de dois estados com o mesmo número, o mais antigo é mostrado primeiro. Os estados embutidos continuam mantendo a sua ordem: uma escrita que colocaria dois deles no mesmo número, ou fora de ordem, é recusada.
 
@@ -174,12 +178,12 @@ A posição importa onde quer que o OneUptime compare severidades: um episódio 
 
 Duas diferenças em relação aos estados:
 
-- **Não há proteção contra exclusão.** Qualquer severidade pode ser excluída, incluindo as três iniciais.
+- **Nenhuma é embutida.** Qualquer severidade pode ser excluída, incluindo as três iniciais, quando nenhum incidente e nenhum episódio a tem mais: veja [Arquivar um estado ou uma severidade](#arquivar-um-estado-ou-uma-severidade).
 - **Não há indicadores a herdar, nem «Conta como».** Uma severidade nova se comporta exatamente como as iniciais — é um rótulo com uma cor e uma posição.
 
 Onde a severidade faz mais do que descrever: em **Incidentes → Regras → Regras de plantão**, o campo **Severidades dos incidentes** de uma regra é um critério de correspondência. Listar **Incidente crítico** ali é como se expressa «acionar a equipe de banco de dados para tudo o que for crítico» — a política de plantão fica na regra, não na severidade.
 
-**Alterar a severidade de um incidente** — em **Editar** no cartão **Detalhes do incidente** do incidente, pela API ou pelo Terraform (`incidentSeverityId`), com um workflow ou com as ferramentas de IA — faz as mesmas quatro coisas, seja como for enviada: o feed do incidente recebe uma entrada **Incident updated** que nomeia a nova severidade, os prazos de SLA do incidente são recalculados, sua regra de lembrete é reavaliada, e as métricas de incidentes contam uma mudança de severidade. Salvar a severidade que o incidente já tem não faz nada disso, então editar só o título de um incidente deixa seus prazos de SLA, seus lembretes e sua contagem de mudanças de severidade como estavam. A severidade de um alerta funciona do mesmo jeito para a entrada de feed e os lembretes dele.
+**Alterar a severidade de um incidente** — em **Editar** no cartão **Detalhes do incidente** do incidente, pela API ou pelo Terraform (`incidentSeverityId`), com um workflow ou com as ferramentas de IA — faz as mesmas quatro coisas, seja como for enviada: o feed do incidente recebe uma entrada **Incident updated** que nomeia a nova severidade, os prazos e o status de SLA do incidente são recalculados, sua regra de lembrete é reavaliada, e as métricas de incidentes contam uma mudança de severidade. Salvar a severidade que o incidente já tem não faz nada disso, então editar só o título de um incidente deixa seus prazos de SLA, seus lembretes e sua contagem de mudanças de severidade como estavam. A severidade de um alerta funciona do mesmo jeito para a entrada de feed e os lembretes dele.
 
 ## Arquivar um estado ou uma severidade
 
@@ -214,7 +218,7 @@ Cada uma dessas formas grava uma linha na linha do tempo. Uma mudança de estado
 
 Um incidente está confirmado a partir do momento em que passa para o seu estado confirmado, para qualquer estado posterior — um estado **Mitigated** ou **Investigating** que você colocou abaixo de **Confirmado** — ou para um estado resolvido, qualquer que seja a das cinco formas acima que o mova. A coluna **Conta como** da página de configurações de estados mostra quais são esses estados. Depois de confirmado:
 
-- **Confirmar não é mais oferecido.** Nem no cabeçalho do incidente, nem no aplicativo móvel (o botão e o gesto de deslizar), nem no Slack ou no Microsoft Teams, nem pelo `acknowledge_incident` do servidor MCP do OneUptime. Confirmá-lo mesmo assim — a partir de um acionamento de plantão, do Slack ou do Teams — é recusado com «Incident is already acknowledged.» (ou «Incident is already resolved.»), em vez de fazê-lo voltar na lista.
+- **Confirmar não é mais oferecido.** Nem no cabeçalho do incidente, nem no aplicativo móvel (o botão e o gesto de deslizar), nem no Slack ou no Microsoft Teams, nem pelo `acknowledge_incident` do servidor MCP do OneUptime. Confirmá-lo mesmo assim — a partir de um acionamento de plantão, do Slack ou do Teams — não o faz voltar na lista: a resposta diz quem foi mais rápido e quando, como «Incident INC-2 was already acknowledged by Simon Lee at 6:07 PM.»
 - **O plantão para de acionar por ele.** Um respondedor que confirma seu acionamento depois que um colega confirmou o incidente, ou o fez avançar, tem seu acionamento confirmado e o incidente fica onde está.
 - **O SLA é marcado como respondido**, no primeiro movimento desse tipo; avançar depois por estados posteriores mantém esse horário.
 - **O tempo até a confirmação corre até esse primeiro movimento** — o bloco de estatística da **Visão geral** do incidente, a métrica **Time to Acknowledge**, uma medição que termina quando **O incidente é confirmado**, e o MTTA nos resumos do Slack e do Microsoft Teams. Um incidente movido direto de **Identificado** para **Investigating** foi confirmado naquele momento; um resolvido logo de cara foi confirmado quando foi resolvido.
@@ -243,7 +247,7 @@ A página **Linha do tempo de estado** no menu lateral do incidente é a trilha 
 
 - **A faixa** mostra cada estado como um trecho da sua cor, tão longo quanto o incidente ficou nele, para que o andamento do incidente se leia num relance. Enquanto o incidente está aberto, a faixa vai até **Agora**; depois de resolvido, ela termina pouco depois da sua última alteração. Aponte para um trecho para ver quando começou e quanto durou, e clique nele para encontrar a alteração na lista. Alterações próximas demais para distinguir são desenhadas como um só trecho listrado: clique nele, ou arraste sobre a faixa, para ampliar, e **Redefinir zoom** volta atrás.
 - **Acima da faixa**, cada estado aparece com o tempo que o incidente passou nele.
-- **Abaixo da faixa**, cada alteração aparece da mais recente para a mais antiga, agrupada por dia e no seu fuso horário: quando começou e terminou, quanto durou, quem a fez e, abaixo dela, **Assinantes da página de status:** se a notificação da página de status dessa alteração foi enviada, ignorada ou ainda está pendente, com um link **mais detalhes** e — quando o envio falhou — uma ação **Tentar novamente**. **Tentar novamente** envia de novo a mudança de estado a todas as páginas de status que o incidente alcança agora, incluindo os assinantes que já a receberam.
+- **Abaixo da faixa**, cada alteração aparece da mais recente para a mais antiga, agrupada por dia e no seu fuso horário: quando começou e terminou, quanto durou, quem a fez e, abaixo dela, **Assinantes da página de status:** se a notificação da página de status dessa alteração foi enviada, ignorada ou ainda está pendente, com um link **mais detalhes** e — quando o envio falhou — uma ação **Tentar novamente**. **Tentar novamente** envia a mudança de estado apenas aos assinantes que ainda não a receberam, a menos que você peça para enviá-la de novo a todos os assinantes.
 
 Cada alteração tem duas ações:
 
@@ -252,7 +256,7 @@ Cada alteração tem duas ações:
 
 **Linha do tempo** e **Tabela**, no cabeçalho do cartão, alternam entre a linha do tempo e a tabela que a página era antes: uma linha por alteração com **Começa em**, **Termina em** e **Duração**, filtros, visualizações salvas e ações em massa. A sua escolha fica guardada no navegador, para todas as linhas do tempo de status. Alertas, episódios e eventos de manutenção desenham as suas linhas do tempo de estado da mesma forma. A **Linha do tempo de status** de um monitor e de um local de rede abre, em vez disso, no último mês, escolhido como qualquer outro intervalo de tempo, com o período anterior e o seguinte a um clique.
 
-No painel, as linhas da linha do tempo podem ser adicionadas e excluídas, mas não editadas; um incidente sempre mantém pelo menos uma linha. Pela API, o `startsAt` de uma linha pode ser corrigido, e toda medição calculada a partir da linha do tempo o acompanha.
+No painel, as linhas da linha do tempo podem ser adicionadas e excluídas, mas não editadas; um incidente sempre mantém pelo menos uma linha. Pela API, o `startsAt` de uma linha pode ser corrigido, e toda medição calculada a partir da linha do tempo o acompanha. A linha anterior passa a terminar no novo horário, que deve ficar entre os inícios das linhas anterior e seguinte.
 
 > [!WARNING]
 > Excluir a linha errada reescreve o histórico do incidente, então trate isso como uma ferramenta de correção, e não como um hábito de limpeza.

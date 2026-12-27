@@ -618,6 +618,7 @@ stateDiagram-v2
 
 - **Informando** significa que el proveedor envió una métrica sobre el recurso en la última hora; tras una hora sin ninguna muestra **Sin informar**. Algunos recursos son silenciosos por naturaleza, como un Key Vault al que nadie llamó o un bucket cuyas métricas de almacenamiento CloudWatch publica una vez al día, y vuelven con su siguiente punto de datos.
 - Un recurso que no envía **ninguna métrica durante 7 días** se archiva automáticamente: una instancia que un grupo de Auto Scaling sustituyó, un volumen eliminado, un bucket que ya no existe. Conserva sus etiquetas, propietarios e historial en **Nube → Avanzado → Archivado**, y se restaura solo en cuanto vuelve a informar. Un recurso que archiva usted sigue archivado; uno que restaura mientras está en silencio permanece en la lista hasta que informa.
+- What can't be read is not taken for gone. The 7 days count while the resource's [connected account](/docs/telemetry/cloud-accounts) is read, or while your collector sends metrics of other resources in the same account; until then the resource stays in the list as **Not reporting**.
 - Eliminar un recurso que el proveedor sigue informando no sirve: se vuelve a descubrir a partir de sus siguientes métricas. Archívelo en su lugar.
 - El descubrimiento deja de crear recursos cuando un proyecto tiene **5.000** activos (no archivados), y registra una advertencia; los recursos archivados no cuentan.
 
@@ -626,7 +627,6 @@ Las instalaciones autoalojadas pueden cambiar estos valores con variables de ent
 | Variable | Valor predeterminado | Significado |
 | --- | --- | --- |
 | `CLOUD_RESOURCE_AUTO_ARCHIVE_DAYS` | `7` | Días sin métricas antes de que un recurso se archive (al menos 1) |
-| `CLOUD_RESOURCE_AUTO_CREATE_BUDGET` | `5000` | Recursos activos que un proyecto puede tener antes de que el descubrimiento deje de crear más (`0` desactiva el descubrimiento) |
 
 ## Alertar sobre un recurso
 

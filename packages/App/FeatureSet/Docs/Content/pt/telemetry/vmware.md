@@ -117,7 +117,7 @@ Baixe o coletor, a configuração e a unidade, e instale-os em `/opt/oneuptime-v
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz
@@ -447,7 +447,7 @@ Execute os comandos de instalação de novo: eles baixam a versão que este OneU
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz
@@ -485,7 +485,7 @@ Depois remova a permissão do usuário `oneuptime` no vCenter se não precisar m
 
 ## Agente de IA
 
-O `docker-compose.yml` do agente também executa o **Agente de IA do VMware**, `oneuptime-vmware-ai-agent` (imagem `oneuptime/resource-ai-agent:release`). Enquanto a OneUptime AI investiga um incidente ou alerta neste vCenter, ela executa por meio dele comandos `govc` somente leitura — `govc vm.info web-01`, `govc events -n 50 /DC/vm/web-01`, `govc metric.sample -n 12 /DC/vm/web-01 cpu.usage.average` — e, só se você permitir, aplica correções como ligar uma VM de novo. Ele se registra como o vCenter chamado `VMWARE_VCENTER_NAME`, como o coletor, e aparece na página **IA → Agente de IA** do vCenter no OneUptime.
+O `docker-compose.yml` do agente também executa o **Agente de IA do VMware**, `oneuptime-vmware-ai-agent` (imagem `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`). Enquanto a OneUptime AI investiga um incidente ou alerta neste vCenter, ela executa por meio dele comandos `govc` somente leitura — `govc vm.info web-01`, `govc events -n 50 /DC/vm/web-01`, `govc metric.sample -n 12 /DC/vm/web-01 cpu.usage.average` — e, só se você permitir, aplica correções como ligar uma VM de novo. Ele se registra como o vCenter chamado `VMWARE_VCENTER_NAME`, como o coletor, e aparece na página **IA → Agente de IA** do vCenter no OneUptime.
 
 - **As investigações de IA vêm ativadas por padrão.** Assim que o agente se conecta, a OneUptime AI investiga com ele os incidentes e alertas deste vCenter, e a página **Visão geral** do vCenter mostra o status do agente. Para parar, defina `ONEUPTIME_AI_INVESTIGATION=false` onde o agente é executado (**Alterar**, em **O que a IA pode fazer** na página do agente de IA, mostra como), ou deixe o agente de fora.
 - **A função do vSphere é o limite rígido.** As investigações entram como o usuário **Read-Only** do coletor (`VCENTER_USERNAME` / `VCENTER_PASSWORD`), que pode ler e nada mais. As correções precisam de um usuário próprio do agente de IA cuja função possa ligar, desligar e reiniciar VMs (`VirtualMachine.Interact.PowerOn`, `PowerOff` e `Reset`), atribuída só nas pastas que a IA pode corrigir e definida como `ONEUPTIME_AI_VCENTER_USERNAME` / `ONEUPTIME_AI_VCENTER_PASSWORD`.
@@ -531,7 +531,7 @@ O log se lê como o do contêiner, então as entradas abaixo se aplicam. Um serv
 :::
 
 :::details O vCenter aparece como desconectado
-Um vCenter passa a desconectado quando o OneUptime não recebe nada dele por 15 minutos; o OneUptime verifica a cada 5 minutos, e o tempo em que ele mesmo não estava recebendo dados não conta. Verifique se o coletor está rodando, se os logs dele não mostram erros de exportação e se uma coleta termina dentro de `VCENTER_COLLECTION_INTERVAL` (veja a entrada sobre inventários grandes abaixo). O vCenter volta a ficar conectado com os próximos dados.
+Um vCenter passa a desconectado quando o OneUptime não recebe nada dele por 15 minutos; o OneUptime verifica a cada 5 minutos, e o tempo em que ele mesmo não estava recebendo dados não conta. Verifique se o coletor está rodando, se os logs dele não mostram erros de exportação e se uma coleta termina dentro de `VCENTER_COLLECTION_INTERVAL` (veja a entrada sobre inventários grandes abaixo). O vCenter volta a ficar conectado com os próximos dados. Um vCenter que uma [sonda coleta](/docs/telemetry/vmware-agentless) com menos frequência do que a cada 5 minutos só passa a desconectado quando faltam duas coletas seguidas.
 :::
 
 :::details Erros de x509 ou TLS

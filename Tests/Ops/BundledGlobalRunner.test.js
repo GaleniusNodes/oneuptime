@@ -109,7 +109,8 @@ describe("the bundled global Runner in Docker Compose", () => {
     expect(service).toBeDefined();
     expect(top.services["global-runner"]).toEqual(
       expect.objectContaining({
-        image: "oneuptime/runner:${APP_TAG}",
+        image:
+          "${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}oneuptime/runner:${APP_TAG}",
         extends: {
           file: "./docker-compose.base.yml",
           service: "global-runner",
@@ -128,11 +129,21 @@ describe("the bundled global Runner in Docker Compose", () => {
     expect(Object.keys(service.environment).sort()).toEqual(
       [
         "DISABLE_TELEMETRY",
-        "ENABLE_PROFILING",
+        // Its shutdown ends before Docker kills it: stop_grace_period less 5
+        // seconds (#12921).
+        "GRACEFUL_SHUTDOWN_OVERALL_TIMEOUT_MS",
+        // The app's outbound proxy, for what it reaches on the internet, and
+        // the hosts it reaches directly: the app among them (#12973).
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "NO_PROXY",
         "LOG_LEVEL",
+        // What its lines look like: text or json (#12829).
+        "LOG_FORMAT",
         "NODE_ENV",
-        // Its heap's ceiling, which npm start sizes under 16 GB (#12131).
-        "NODE_MAX_HEAP_MB",
+        // Your own certificate authorities, as the app takes them, for its
+        // JavaScript steps' requests and its code fixes (#12974).
+        "NODE_EXTRA_CA_CERTS",
         "ONEUPTIME_RUNNER_CONCURRENCY",
         "ONEUPTIME_RUNNER_ENABLE_AI_COMMANDS",
         "ONEUPTIME_RUNNER_ID",
@@ -145,6 +156,9 @@ describe("the bundled global Runner in Docker Compose", () => {
         // Which of its own traces are sent (#12167).
         "OPENTELEMETRY_TRACES_SAMPLE_RATIO",
         "OPENTELEMETRY_INGEST_TRACES_SAMPLE_RATIO",
+        // OpenTelemetry's own names for it (#18697).
+        "OTEL_TRACES_SAMPLER",
+        "OTEL_TRACES_SAMPLER_ARG",
         "PORT",
       ].sort(),
     );
@@ -245,7 +259,7 @@ describe("the bundled global Runner in Docker Compose", () => {
         },
         build: {
           context: ".",
-          dockerfile: "./packages/Runner/Dockerfile",
+          dockerfile: "./rust/Dockerfile.runner",
         },
       }),
     );
@@ -367,7 +381,9 @@ describe("the bundled global Runner in the Helm chart", () => {
     ).toBe(false);
     expect(values).not.toHaveProperty("runner");
     expect(
-      read("HelmChart/Public/oneuptime/templates/_helpers.tpl"),
+      read(
+        "HelmChart/Public/oneuptime/charts/oneuptime-partials/templates/_helpers.tpl",
+      ),
     ).not.toContain("ONEUPTIME_RUNNER_KEY");
   });
 });

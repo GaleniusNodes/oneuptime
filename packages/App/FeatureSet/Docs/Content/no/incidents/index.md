@@ -122,7 +122,7 @@ stateDiagram-v2
 | **Bekreftet**    | 2          | Gul (`#ffbf53`)    | Noen har tatt hendelsen og jobber med den.                                |
 | **Løst**         | 3          | Grønn (`#2ab57d`)  | Hendelsen er over. Det er løsningen som tar den bort fra statussiden din. |
 
-Navnene er bare etiketter — det som faktisk styrer atferden, er tre booleans på tilstandens rad: `isCreatedState`, `isAcknowledgedState` og `isResolvedState`. Det forventes bare én tilstand per prosjekt med hvert flagg.
+Navnene er bare etiketter — det som faktisk styrer atferden, er tre booleans på tilstandens rad: `isCreatedState`, `isAcknowledgedState` og `isResolvedState`. Et prosjekt har én tilstand med hvert flagg.
 
 Det skillet betyr mer enn det høres ut som:
 
@@ -160,13 +160,13 @@ Rediger eller legg til alvorlighetsgrader under **Hendelser → Innstillinger �
 | **Oversikt**  | **Alle hendelser**, **Aktive hendelser**, **Etteranalyser** og **Handlingspunkter** — den andre har et rødt merke med antallet hendelser i en tilstand over den løste tilstanden, den tredje viser etteranalysen for hver hendelse, for filtrering etter eier, alvorlighetsgrad eller status, og den fjerde viser handlingspunktene fra alle etteranalyser, med den tidligste fristen først. Se [Etteranalyser](/docs/incidents/postmortems#se-alle-handlingspunkter). |
 | **Episoder**  | Hendelsesepisoder, en egen grupperingsfunksjon med egne sider.                                                                                                            |
 | **KI**        | **Innsikt**, **Aktivitet**, **Innstillinger**: hva OneUptime AI har lært av hendelsene dine og alt den har gjort for dem, og hva den kan gjøre på egen hånd — med reglene for hvilke hendelser den undersøker og retter. Se [AI SRE](/docs/ai/ai-sre). |
-| **Arbeidsområde** | Chatarbeidsområdene prosjektet har koblet til: **Slack**, **Microsoft Teams** og **Mattermost**, hver med sine varslingsregler for hendelser. Er ingen av dem koblet til, inneholder den **Koble til et arbeidsområde**, en side som viser alle tre og hvordan de kobles til. |
+| **Arbeidsområde** | Chatarbeidsområdene prosjektet har koblet til: **Slack**, **Microsoft Teams**, **Mattermost** og **Matrix**, hver med sine varslingsregler for hendelser. Er ingen av dem koblet til, inneholder den **Koble til et arbeidsområde**, en side som viser hvert av dem og hvordan det kobles til. |
 | **Regler**    | Regelmotorene: **Alle regler**, **Grupperingsregler**, **Vaktregler**, **Eierregler**, **Runbook-regler**, **Personvernregler**, **Etikettregler**, **SLA-regler**, **Påminnelsesregler** og deretter **Revisjonslogger**: hvem som opprettet, endret eller slettet en av dem, og når. |
 | **Innstillinger** | **Tilstander og alvorlighetsgrad**, **Maler og notater**, **Felt og arbeidsflyt**, **Nummerering**, **Dataoppbevaring**. |
 
 **Oversikt** og **Episoder** er åpne; **KI**, **Arbeidsområde**, **Regler**, **Innstillinger** og **Utvikler** er brettet sammen som standard, slik at menyen åpner på listene du bruker hver dag. Klikk på tittelen til en seksjon for å brette den ut og finne sidene resten av denne dokumentasjonen viser til; en seksjon åpner seg også av seg selv når du er på en av sidene i den. Konfigurasjonen av hendelser ligger ikke under prosjektinnstillingene; den ligger helt her.
 
-Selve listen over hendelser viser **Hendelsesnummer**, **Tittel**, **Tilstand**, **Alvorlighetsgrad**, **Berørte ressurser**, **Erklært**, **Varighet**, **Etiketter** og **Eiere**. Menyen **⋯** på slutten av raden til hver hendelse tilbyr **Bekreft** og **Løs** så lenge hendelsen kan ta det steget, **Endre tilstand**, **Endre alvorlighetsgrad**, **Tildel til meg** til du eier den, og **Legg til eier** for å gi den videre til noen andre. Velg flere hendelser for å gjøre det samme med alle samtidig.
+Selve listen over hendelser viser **Hendelsesnummer**, **Tittel**, **Tilstand**, **Alvorlighetsgrad**, **Berørte ressurser**, **Erklært**, **Løst** (når det ble løst; kolonnen er skjult til du slår den på under **Kolonner** i menyen **⋯** på listen), **Varighet**, **Etiketter** og **Eiere**. Menyen **⋯** på slutten av raden til hver hendelse tilbyr **Bekreft** og **Løs** så lenge hendelsen kan ta det steget, **Endre tilstand**, **Endre alvorlighetsgrad**, **Tildel til meg** til du eier den, og **Legg til eier** for å gi den videre til noen andre. Velg flere hendelser for å gjøre det samme med alle samtidig.
 
 ## Hva hver side på en hendelse viser
 

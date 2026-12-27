@@ -6,6 +6,9 @@ import {
   MentionCandidate,
   SlashCommandItem,
 } from "./CollaborativeEditorExtensions";
+import { addImages, ImageUploadsOptions } from "./ImageUploads";
+import { getLinkOpenedBy } from "./OpenLinks";
+import SelectedImageSize from "./SelectedImageSize";
 import SelectionMenu from "./SelectionMenu";
 import SuggestionMenu from "./SuggestionMenu";
 import SuggestionMenuStore from "./SuggestionMenuStore";
@@ -15,18 +18,26 @@ import {
   isPendingCommentThreadId,
 } from "./CommentMarks";
 import Icon from "../Icon/Icon";
+import {
+  MarkdownImagesLeftOut,
+  nothingLeftOut,
+} from "../Markdown.tsx/MarkdownImageUploads";
+import MarkdownImagesLeftOutLines from "../Markdown.tsx/MarkdownImagesLeftOutLines";
 import PeopleAvatar from "../PeoplePicker/PeopleAvatar";
 import { PeoplePickerKind } from "../PeoplePicker/PeoplePickerTypes";
+import IconProp from "../../../Types/Icon/IconProp";
 import ObjectID from "../../../Types/ObjectID";
 import useTranslator from "../../Utils/UseTranslator";
 import { translationKey, Translator } from "../../Utils/TranslateTemplate";
 import { Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import React, {
+  ChangeEvent,
   FunctionComponent,
   useState,
   MutableRefObject,
   ReactElement,
+  RefObject,
   useEffect,
   useMemo,
   useRef,
@@ -42,7 +53,13 @@ import React, {
  *   - No toolbar: a menu over the selected words (SelectionMenu) for bold,
  *     italic, strikethrough, code, a link and Comment; Markdown shortcuts as
  *     typed ("## ", "- ", "[] ", "> ", three backticks), "@" to mention
- *     someone, "/" for every block.
+ *     someone, "/" for every block, and for a picture from the computer.
+ *   - Pictures pasted, dropped or picked go in where they were put, for
+ *     everyone, once they are uploaded (ImageUploads); a picture selected has
+ *     size handles (SelectedImageSize).
+ *   - A link opens in a new tab with Ctrl+click (Cmd+click on a Mac), a
+ *     middle click or Alt+Enter (OpenLinks), or from the card under it once
+ *     the caret is in it (SelectionMenu); read-only, with a click.
  *   - Comment, on the selected words, hands them to the page, which starts
  *     the thread and marks the words with it; a press on words a thread is
  *     on opens that thread. Only open threads are highlighted.
@@ -55,6 +72,11 @@ export const MENTION_MENU_LABEL: string = translationKey("People to mention");
 export const NO_PEOPLE_MATCH: string = translationKey("Nobody matches that.");
 export const BLOCK_MENU_LABEL: string = translationKey("Blocks");
 export const NO_BLOCKS_MATCH: string = translationKey("No block matches that.");
+export const UPLOAD_IMAGE: string = translationKey("Upload Image");
+export const UPLOAD_IMAGE_HELP: string = translationKey(
+  "Pictures from your device.",
+);
+export const IMAGES_INPUT_TEST_ID: string = "collaborative-editor-images";
 
 export interface CommentRequest {
   // The words selected, as they read.
@@ -88,6 +110,8 @@ export interface ComponentProps {
   activeThreadId: string | null;
   onComment?: ((request: CommentRequest) => void) | undefined;
   onThreadClicked?: ((threadId: string) => void) | undefined;
+  // A press in the document away from every open thread's words: the page lets the open one go.
+  onPressAwayFromThreads?: (() => void) | undefined;
   // The editor, for the page to insert into it and find its comments.
   onEditor?: ((editor: Editor | null) => void) | undefined;
   // Where each thread's words start, as the document changes.
@@ -134,6 +158,40 @@ export const getCommentHighlightCss: (data: {
   return css;
 };
 
+/*
+ * The open thread whose words were pressed: the innermost one, where several
+ * threads hold the same words - past a resolved one held inside an open one,
+ * which is not highlighted and so cannot have been what was meant. Null when
+ * no open thread holds them.
+ */
+export const getOpenThreadAt: (
+  target: EventTarget | null,
+  openThreadIds: Array<string>,
+) => string | null = (
+  target: EventTarget | null,
+  openThreadIds: Array<string>,
+): string | null => {
+  let element: Element | null =
+    target instanceof Element
+      ? target.closest(`[${COMMENT_THREAD_ATTRIBUTE}]`)
+      : null;
+
+  while (element) {
+    const threadId: string | null = element.getAttribute(
+      COMMENT_THREAD_ATTRIBUTE,
+    );
+
+    if (threadId && openThreadIds.includes(threadId)) {
+      return threadId;
+    }
+
+    element =
+      element.parentElement?.closest(`[${COMMENT_THREAD_ATTRIBUTE}]`) || null;
+  }
+
+  return null;
+};
+
 const CollaborativeEditor: FunctionComponent<ComponentProps> = (
   props: ComponentProps,
 ): ReactElement => {
@@ -149,6 +207,23 @@ const CollaborativeEditor: FunctionComponent<ComponentProps> = (
   const propsRef: MutableRefObject<ComponentProps> =
     useRef<ComponentProps>(props);
   propsRef.current = props;
+  const translatorRef: MutableRefObject<Translator> =
+    useRef<Translator>(translator);
+  translatorRef.current = translator;
+
+  const areaRef: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+  const imagesInputRef: RefObject<HTMLInputElement> =
+    useRef<HTMLInputElement>(null);
+  const [imagesLeftOut, setImagesLeftOut] =
+    useState<MarkdownImagesLeftOut>(nothingLeftOut);
+  const imageUploads: ImageUploadsOptions = useMemo(() => {
+    return {
+      getTranslator: (): Translator => {
+        return translatorRef.current;
+      },
+      changeLeftOut: setImagesLeftOut,
+    };
+  }, []);
 
   const editor: Editor | null = useEditor(
     {
@@ -170,8 +245,32 @@ const CollaborativeEditor: FunctionComponent<ComponentProps> = (
         },
         slashStore: slashStore,
         getSlashItems: (): Array<SlashCommandItem> => {
-          return propsRef.current.getSlashItems();
+          const items: Array<SlashCommandItem> = [
+            ...propsRef.current.getSlashItems(),
+            {
+              id: "image",
+              title: UPLOAD_IMAGE,
+              description: UPLOAD_IMAGE_HELP,
+              icon: IconProp.Image,
+              keywords: ["picture", "photo", "screenshot"],
+              run: (): void => {
+                imagesInputRef.current?.click();
+              },
+            },
+          ];
+
+          // Each is found by the title the menu shows, in any language.
+          return items.map((item: SlashCommandItem): SlashCommandItem => {
+            const shown: string | undefined =
+              translatorRef.current.translateText(item.title);
+
+            return {
+              ...item,
+              keywords: shown ? [...item.keywords, shown] : item.keywords,
+            };
+          });
         },
+        imageUploads: imageUploads,
         onEscape: (event: KeyboardEvent): boolean => {
           const onEscape: ((event: KeyboardEvent) => boolean) | undefined =
             propsRef.current.onEscape;
@@ -249,9 +348,10 @@ const CollaborativeEditor: FunctionComponent<ComponentProps> = (
   }, [editor]);
 
   /*
-   * A press on words a thread is on opens it, and Mod-Alt-M comments on the
-   * selected words, as in other editors. Heard on the document itself, which
-   * handles its own keys and presses.
+   * A press on words a thread is on opens it, a press anywhere else in the
+   * document lets the open one go, and Mod-Alt-M comments on the selected
+   * words, as in other editors. Heard on the document itself, which handles
+   * its own keys and presses. A press that opens a link does only that.
    */
   useEffect(() => {
     const element: HTMLElement | null = editor ? editor.view.dom : null;
@@ -261,14 +361,19 @@ const CollaborativeEditor: FunctionComponent<ComponentProps> = (
     }
 
     const onClick: (event: MouseEvent) => void = (event: MouseEvent): void => {
-      const target: Element | null = (event.target as Element)?.closest?.(
-        `[${COMMENT_THREAD_ATTRIBUTE}]`,
-      );
-      const threadId: string | null =
-        target?.getAttribute(COMMENT_THREAD_ATTRIBUTE) || null;
+      if (editor && getLinkOpenedBy(editor.view, event)) {
+        return;
+      }
 
-      if (threadId && propsRef.current.openThreadIds.includes(threadId)) {
+      const threadId: string | null = getOpenThreadAt(
+        event.target,
+        propsRef.current.openThreadIds,
+      );
+
+      if (threadId) {
         propsRef.current.onThreadClicked?.(threadId);
+      } else {
+        propsRef.current.onPressAwayFromThreads?.();
       }
     };
 
@@ -337,7 +442,34 @@ const CollaborativeEditor: FunctionComponent<ComponentProps> = (
   return (
     <div className="collaborative-editor" data-testid="collaborative-editor">
       {highlightCss ? <style>{highlightCss}</style> : <></>}
-      <EditorContent editor={editor} />
+      <div ref={areaRef} className="relative">
+        <EditorContent editor={editor} />
+        {editor && props.isEditable ? (
+          <SelectedImageSize editor={editor} areaRef={areaRef} />
+        ) : (
+          <></>
+        )}
+      </div>
+      <input
+        ref={imagesInputRef}
+        type="file"
+        accept="image/*"
+        multiple={true}
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden="true"
+        data-testid={IMAGES_INPUT_TEST_ID}
+        onChange={(event: ChangeEvent<HTMLInputElement>): void => {
+          const files: Array<File> = Array.from(event.target.files || []);
+          // The same file picked again is a pick too.
+          event.target.value = "";
+
+          if (editor && files.length > 0) {
+            void addImages(editor, files, imageUploads);
+          }
+        }}
+      />
+      <MarkdownImagesLeftOutLines leftOut={imagesLeftOut} />
       {editor ? (
         <SelectionMenu
           editor={editor}

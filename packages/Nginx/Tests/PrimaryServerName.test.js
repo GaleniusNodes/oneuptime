@@ -47,11 +47,17 @@ const {
   ingressListenEnvironment,
   primaryHttp2Environment,
   primaryServerNameEnvironment,
+  sslTlsEnvironment,
+  resolverValidEnvironment,
   readNginxConf,
   readTemplate,
+  withoutOtlpGrpcPort,
+  withoutProxyProtocol,
+  withoutTrustedEdgeOnly,
 } = require("./NginxConfigParser");
 const { defaultConfInPrefix } = require("./RealNginx");
 const { reservePorts } = require("./ReservePorts");
+const { scriptPath } = require("./StubNginx");
 
 const template = readTemplate();
 const nginxConf = readNginxConf();
@@ -187,7 +193,7 @@ function runScript(templateText, environment) {
     const result = spawnSync("sh", [SCRIPT_PATH], {
       encoding: "utf8",
       env: {
-        PATH: process.env.PATH,
+        PATH: scriptPath(),
         NGINX_ENVSUBST_TEMPLATE_DIR: templateDirectory,
         NGINX_ENVSUBST_OUTPUT_DIR: outputDirectory,
         ...environment,
@@ -307,9 +313,10 @@ function namesListedTwice(names) {
 /*
  * The template rendered for `host` with envsubst, from the script's exports
  * as NginxConfigParser models them (the listens of `listens`, the primary's
- * names, HTTP/2 at its default). With PROVISION_SSL on, the script writes
- * the primary's certificate under /etc/nginx/certs, which only the image
- * allows, so the PROVISION_SSL listens are rendered from the model here.
+ * names, HTTP/2 and the resolver's `valid=` at their defaults). With
+ * PROVISION_SSL on, the script writes the primary's certificate under
+ * /etc/nginx/certs, which only the image allows, so the PROVISION_SSL
+ * listens are rendered from the model here.
  * IngressListensOnIpv6.test.js, PrimaryServerHttp2.test.js and the script
  * test below hold the model to the script.
  */
@@ -317,6 +324,7 @@ function renderModelled(host, listens, overrides = {}) {
   const containerEnv = containerEnvironment({ HOST: host });
   const environment = {
     ...containerEnv,
+    NGINX_RESOLVER_VALID: overrides.NGINX_RESOLVER_VALID || "30s",
     SERVER_INGEST_HOSTNAME:
       overrides.SERVER_INGEST_HOSTNAME ||
       overrides.SERVER_APP_HOSTNAME ||
@@ -333,10 +341,17 @@ function renderModelled(host, listens, overrides = {}) {
     ...ingressListenEnvironment(listens),
     ...primaryServerNameEnvironment(host),
     ...primaryHttp2Environment(),
+    ...sslTlsEnvironment({
+      protocols: overrides.NGINX_SSL_PROTOCOLS,
+      ecdhCurve: overrides.NGINX_SSL_ECDH_CURVE,
+    }),
+    ...resolverValidEnvironment(overrides.NGINX_RESOLVER_VALID),
     ...overrides,
   };
   // The script's own removals, for the settings left unset here.
-  const source = template
+  const source = withoutTrustedEdgeOnly(
+    withoutProxyProtocol(withoutOtlpGrpcPort(template)),
+  )
     .replace(/^[ \t]*server_names_hash_(bucket|max)_size[ \t].*\n/gm, "")
     .replace(
       /^[ \t]*# BEGIN upstream-keepalive[\s\S]*?# END upstream-keepalive\n/gm,
@@ -438,7 +453,7 @@ function scriptLog(host) {
     const result = spawnSync("sh", [SCRIPT_PATH], {
       encoding: "utf8",
       env: {
-        PATH: process.env.PATH,
+        PATH: scriptPath(),
         NGINX_ENVSUBST_TEMPLATE_DIR: templateDirectory,
         NGINX_ENVSUBST_OUTPUT_DIR: outputDirectory,
         ...containerEnvironment({ HOST: host }),
@@ -690,8 +705,8 @@ test(
 );
 
 /*
- * The Node side of the ingress renders the template again when the primary's
- * certificate changes (NginxConfigurator.ensurePrimarySslConfigured), with
+ * The ingress's certificate sidecar renders the template again when the
+ * primary's certificate changes (rust/crates/ou-ingress/src/nginx.rs), with
  * PRIMARY_DOMAIN set to the certificate's name. The server name still comes
  * from HOST, so both renders name the primary server alike.
  */
@@ -1045,8 +1060,8 @@ function signUpThrough(port, hostHeader) {
 /**
  * Render the template with the real script under `host`, run a real nginx on
  * it, and send the sign-up request under each Host header of `cases`: the
- * app must receive it at the path that case names (/api/identity/signup from
- * the primary server, /identity/signup from the status pages').
+ * primary server proxies it to /api/identity/signup (200), while custom-domain
+ * hosts land on the default server and are blocked with 404 (#14866).
  */
 async function expectSignUpPaths(host, cases) {
   const app = await startApp();
@@ -1121,6 +1136,11 @@ async function expectSignUpPaths(host, cases) {
     for (const [hostHeader, appPath] of cases) {
       const response = await signUpThrough(httpPort, hostHeader);
 
+      if (appPath === null) {
+        assert.equal(response.status, 404, `${hostHeader}: ${response.body}`);
+        continue;
+      }
+
       assert.equal(response.status, 200, `${hostHeader}: ${response.body}`);
       assert.deepEqual(
         JSON.parse(response.body),
@@ -1165,9 +1185,10 @@ test(
       ["oneuptime.example.com:8080", "/api/identity/signup"],
       ["oneuptime.example.com", "/api/identity/signup"],
       ["localhost:8080", "/api/identity/signup"],
-      // Any other name is a status page's custom domain, as before.
-      ["status.example.org", "/identity/signup"],
-      ["10.0.0.5:8080", "/identity/signup"],
+      // Any other name lands on the status-page custom-domain server, which
+      // rejects control-plane identity sign-up routes with 404 (#14866).
+      ["status.example.org", null],
+      ["10.0.0.5:8080", null],
     ]);
   },
 );
@@ -1185,8 +1206,8 @@ test(
       ["[::1]:8080", "/api/identity/signup"],
       ["[::1]", "/api/identity/signup"],
       ["localhost:8080", "/api/identity/signup"],
-      ["[2001:db8::5]:8080", "/identity/signup"],
-      ["oneuptime.example.com", "/identity/signup"],
+      ["[2001:db8::5]:8080", null],
+      ["oneuptime.example.com", null],
     ]);
   },
 );

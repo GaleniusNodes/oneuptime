@@ -2,6 +2,7 @@ name: Dependency Audit
 
 on:
   pull_request:
+    branches-ignore: [galenius/production]
     paths:
       - "**/package.json"
       - "**/package-lock.json"

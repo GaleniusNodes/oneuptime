@@ -6,6 +6,7 @@ import {
 import ResolvedStateUtil from "Common/Utils/ResolvedState";
 import { StateListType } from "Common/Utils/StateOrder";
 import AffectedResourcesCell from "../AffectedResources/AffectedResourcesCell";
+import { getPreferredAffectedResourceKeys } from "../AffectedResources/AffectedResourceNames";
 import ProjectUtil from "Common/UI/Utils/Project";
 import IncidentElement from "./Incident";
 import AppLink from "../AppLink/AppLink";
@@ -92,6 +93,8 @@ import {
 import NoTemplatesYetModal from "../Template/NoTemplatesYetModal";
 import { getRouteWithComposerOpen } from "../EventNotes/EventNotesUtil";
 import TableEmptyValue from "Common/UI/Components/Table/TableEmptyValue";
+import TableDate from "Common/UI/Components/Table/TableDate";
+import { getResolvedAtShown } from "../../Utils/EventDuration";
 import { ACTIVE_QUEUE_POLL_INTERVAL_IN_MS } from "Common/UI/Components/ModelTable/LiveRows";
 import { INCIDENTS_LIST_URL_STATE_KEY } from "../../Utils/ListUrlStateKeys";
 
@@ -447,6 +450,9 @@ const IncidentsTable: FunctionComponent<ComponentProps> = (
     areFacetsLoading: areCustomFieldFacetsLoading,
   });
 
+  const preferredAffectedResourceKeys: Array<string> =
+    getPreferredAffectedResourceKeys(facetSaveState);
+
   /*
    * Assign to Me and Add Owner in each row's ⋯ menu, and Assign to Me in
    * Bulk Actions beside Add and Remove Owner: the incident's owners are who
@@ -676,6 +682,7 @@ const IncidentsTable: FunctionComponent<ComponentProps> = (
         selectMoreFields={{
           incidentNumberWithPrefix: true,
           isPrivate: true,
+          linkedAlertCount: true,
           /*
            * The Resources Affected column lists several M2M relations under one
            * `field` block, but BaseModelTable only auto-selects the FIRST key
@@ -821,6 +828,31 @@ const IncidentsTable: FunctionComponent<ComponentProps> = (
                       {translator.translateText("Private")}
                     </span>
                   )}
+                  {typeof item.linkedAlertCount === "number" &&
+                    item.linkedAlertCount > 0 &&
+                    item._id && (
+                      <AppLink
+                        to={RouteUtil.populateRouteParams(
+                          RouteMap[PageMap.INCIDENT_VIEW_ALERTS] as Route,
+                          {
+                            modelId: new ObjectID(item._id as string),
+                          },
+                        )}
+                        className="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 align-middle"
+                        title={translator.translateText(
+                          "View alerts linked to this incident",
+                        )}
+                      >
+                        <Icon icon={IconProp.Link} className="w-3 h-3" />
+                        <span>
+                          {item.linkedAlertCount === 1
+                            ? translator.translateText("1 Alert")
+                            : translator.translateTemplate("{{count}} Alerts", {
+                                count: item.linkedAlertCount,
+                              })}
+                        </span>
+                      </AppLink>
+                    )}
                 </span>
               );
             },
@@ -1035,6 +1067,7 @@ const IncidentsTable: FunctionComponent<ComponentProps> = (
                   cloudResources={item.cloudResources || []}
                   services={item.services || []}
                   serviceLevelObjectives={item.serviceLevelObjectives || []}
+                  preferredResourceKeys={preferredAffectedResourceKeys}
                 />
               );
             },
@@ -1046,6 +1079,50 @@ const IncidentsTable: FunctionComponent<ComponentProps> = (
             title: "Declared",
             type: FieldType.DateTime,
             hideOnMobile: true,
+          },
+          {
+            /*
+             * When it was resolved (#13650): the start of its run of resolved
+             * states, read with its Duration's, so it costs no request of its
+             * own. Off until someone switches it on under Columns, so the
+             * list is as wide as it was; then under when it was declared
+             * where the list folds. Not a field of the incident, so not
+             * sorted by, and not exported: an export can hold every page's
+             * rows, and these times are read for this page's alone. A date,
+             * kept whole as Declared's is: never cut short in a column of
+             * its own, and on one line under Declared's - "Resolved" before
+             * it, or above it where the two do not fit on one.
+             */
+            id: "resolvedAt",
+            field: {
+              declaredAt: true,
+            },
+            title: "Resolved",
+            type: FieldType.DateTime,
+            isHiddenByDefault: true,
+            disableSort: true,
+            disableCsvExport: true,
+            hideBelowLargeScreen: true,
+            foldInto: "declaredAt",
+            showTitleWhenFolded: true,
+            getElement: (item: Incident): ReactElement => {
+              const incidentId: string = item.id?.toString() || "";
+              const resolvedAt: Date | undefined = getResolvedAtShown({
+                isResolved: isIncidentResolved(item),
+                isLoading: isLoadingIncidentDurations,
+                resolvedAt: incidentId
+                  ? resolvedAtByIncidentId[incidentId]
+                  : undefined,
+              });
+
+              return resolvedAt ? (
+                <span className="whitespace-nowrap">
+                  <TableDate value={resolvedAt} />
+                </span>
+              ) : (
+                <TableEmptyValue />
+              );
+            },
           },
           {
             field: {

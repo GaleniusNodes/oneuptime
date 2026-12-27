@@ -122,7 +122,7 @@ stateDiagram-v2
 | **Acknowledged** | 2     | Yellow (`#ffbf53`) | Somebody has picked the incident up and is working on it.                 |
 | **Resolved**     | 3     | Green (`#2ab57d`)  | The incident is over. Resolving it is what takes it off your status page. |
 
-The names are just labels — what actually drives behavior are three booleans on the state row: `isCreatedState`, `isAcknowledgedState` and `isResolvedState`. Only one state per project is expected to hold each flag.
+The names are just labels — what actually drives behavior are three booleans on the state row: `isCreatedState`, `isAcknowledgedState` and `isResolvedState`. A project has one state with each flag.
 
 That distinction matters more than it sounds:
 
@@ -160,13 +160,13 @@ Open **Incidents** from the **Products** menu in the top bar. Its side menu is o
 | **Overview**  | **All Incidents**, **Active Incidents**, **Postmortems** and **Action Items** — the second carries a red badge with the count of incidents in a state above the resolved state, the third lists every incident's postmortem, to filter by owner, severity or status, and the fourth lists every postmortem's action items, soonest due first. See [Postmortems](/docs/incidents/postmortems#see-every-action-item). |
 | **Episodes**  | Incident episodes, a separate grouping feature with its own pages.                                                                                                         |
 | **AI**        | **Insights**, **Activity**, **Settings**: what OneUptime AI learned from your incidents and everything it did for them, and what it may do on its own — with the rules for which incidents it investigates and fixes. See [AI SRE](/docs/ai/ai-sre). |
-| **Workspace** | The chat workspaces this project has connected: **Slack**, **Microsoft Teams** and **Mattermost**, each with its notification rules for incidents. With none connected, it holds **Connect a workspace**, a page showing all three and how to connect them. |
+| **Workspace** | The chat workspaces this project has connected: **Slack**, **Microsoft Teams**, **Mattermost** and **Matrix**, each with its notification rules for incidents. With none connected, it holds **Connect a workspace**, a page that shows each chat workspace and how to connect it. |
 | **Rules**     | The rule engines: **All Rules**, **Grouping Rules**, **On-Call Rules**, **Owner Rules**, **Runbook Rules**, **Privacy Rules**, **Label Rules**, **SLA Rules**, **Reminder Rules**, then **Audit Logs**: who created, changed or deleted any of them, and when. |
 | **Settings** | **States & Severities**, **Templates & Notes**, **Fields & Workflow**, **Numbering**, **Data Retention**. |
 
 **Overview** and **Episodes** are open; **AI**, **Workspace**, **Rules**, **Settings** and **Developer** are collapsed by default, so the menu opens on the lists you use every day. Click a section's title to expand it and find the pages the rest of these docs refer to; a section also opens by itself whenever you are on one of its pages. Incident configuration is not under Project Settings; it all lives here.
 
-The incidents list itself shows **Incident Number**, **Title**, **State**, **Severity**, **Affected Resources**, **Declared**, **Duration**, **Labels** and **Owners**. Each incident's **⋯** menu, at the end of its row, offers **Acknowledge** and **Resolve** while the incident can make that move, **Change State**, **Change Severity**, **Assign to Me** until you own it, and **Add Owner** to hand it to someone else. Select several incidents to do the same to all of them at once.
+The incidents list itself shows **Incident Number**, **Title**, **State**, **Severity**, **Affected Resources**, **Declared**, **Resolved** (when it was resolved, off until you turn it on under **Columns** in the list's **⋯** menu), **Duration**, **Labels** and **Owners**. Each incident's **⋯** menu, at the end of its row, offers **Acknowledge** and **Resolve** while the incident can make that move, **Change State**, **Change Severity**, **Assign to Me** until you own it, and **Add Owner** to hand it to someone else. Select several incidents to do the same to all of them at once.
 
 ## What each page on an incident shows
 

@@ -47,7 +47,7 @@ flowchart TB
 - 一把擷取金鑰。在 **專案設定 → 遙測與 APM → 擷取金鑰** 下建立一把並複製其值。Collector 會將其作為 `x-oneuptime-token` 標頭傳送。
 - 機器上的系統管理員權限：Linux 和 macOS 上的 `sudo`，Windows 上以系統管理員身分執行的 PowerShell。
 - 從機器到你的 OneUptime URL 的輸出 HTTPS。
-- Collector 的 contrib 發行版本 `otelcol-contrib`。核心 `otelcol` 組建缺少這些設定所使用的接收器和處理器。`systemd` 接收器（Linux）從 v0.143.0 起可用，`windows_service` 接收器（Windows）從 v0.155.0 起可用；下面的指令會安裝 v0.165.0，也就是 OneUptime 固定的版本。
+- Collector 的 contrib 發行版本 `otelcol-contrib`。核心 `otelcol` 組建缺少這些設定所使用的接收器和處理器。`systemd` 接收器（Linux）從 v0.143.0 起可用，`windows_service` 接收器（Windows）從 v0.155.0 起可用；下面的指令會安裝 v0.167.0，也就是 OneUptime 固定的版本。
 
 ## 安裝 Collector
 
@@ -245,7 +245,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -405,7 +405,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -517,21 +517,34 @@ receivers:
 
   windowseventlog/security:
     # Not the whole Security log: only the events Security Events reads.
-    # To read every event, put "channel: Security" in place of the query:
-    # the receiver takes one or the other, never both.
+    # To read every event, put "channel: Security" in place of the query
+    # and the operators: the receiver takes a channel or a query, never both.
     query: |
       <QueryList>
         <Query Id="0" Path="Security">
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='2' or Data[@Name='LogonType']='8' or Data[@Name='LogonType']='9' or Data[@Name='LogonType']='10']]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4624] and EventData[Data[@Name='LogonType']='11' or Data[@Name='LogonType']='12' or Data[@Name='LogonType']='13']]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700 or EventID=4701)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4702 or EventID=4719 or EventID=4720 or EventID=4722 or EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767)]]</Select>
-          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4771 or EventID=4781)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4625 or EventID=4647 or EventID=4648 or EventID=4688 or EventID=4697 or EventID=4698 or EventID=4699 or EventID=4700)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4701 or EventID=4702 or EventID=4706 or EventID=4707 or EventID=4716 or EventID=4719 or EventID=4720 or EventID=4722)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4723 or EventID=4724 or EventID=4725 or EventID=4726 or EventID=4728 or EventID=4729 or EventID=4732 or EventID=4733)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=4739 or EventID=4740 or EventID=4756 or EventID=4757 or EventID=4767 or EventID=4771 or EventID=4781)]]</Select>
           <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Eventlog'] and (EventID=1102)]]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4662] and EventData[Data[@Name='AccessMask']='0x100' and Data[@Name='ObjectType']='%{19195a5b-6da0-11d0-afd3-00c04fd930c9}']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and EventID=4769] and EventData[Data[@Name='TicketEncryptionType']='0x17']]</Select>
+          <Select Path="Security">*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=5136 or EventID=5137 or EventID=5141)] and EventData[Data[@Name='ObjectClass']='groupPolicyContainer' or Data[@Name='AttributeLDAPDisplayName']='gPLink']]</Select>
         </Query>
       </QueryList>
     start_at: end
+    # Copies of the domain by domain controllers and by Microsoft Entra
+    # Connect, and tickets for computers, stay on the host.
+    operators:
+      - type: filter
+        expr: >-
+          body.event_id.id == 4662
+          and (not ((body.event_data?.Properties ?? "") contains "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2")
+          or (body.event_data?.SubjectUserName ?? "") matches "^MSOL_|[$]$")
+          or body.event_id.id == 4769
+          and (body.event_data?.ServiceName ?? "") matches "^krbtgt|[$]$"
 
   # Powers the Services tab (otelcol-contrib v0.155.0+).
   windows_service:
@@ -589,7 +602,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -641,7 +654,7 @@ service:
 在 Debian 或 Ubuntu 上：
 
 ```bash
-VERSION=0.165.0                      # the release OneUptime pins
+VERSION=0.167.0                      # the release OneUptime pins
 ARCH=$(dpkg --print-architecture)   # amd64 or arm64
 
 curl -fL -o /tmp/otelcol-contrib.deb \
@@ -652,7 +665,7 @@ sudo dpkg -i /tmp/otelcol-contrib.deb
 在 RHEL、CentOS、Fedora 或 Amazon Linux 上：
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol-contrib.rpm \
@@ -673,7 +686,7 @@ sudo systemctl status otelcol-contrib
 封裝好的單元以非特權的 `otelcol-contrib` 使用者執行 Collector。`systemd-journal` 群組讓它能讀取 journal；若要追蹤 `/var/log` 中的檔案（在 Debian 和 Ubuntu 上可由 `adm` 群組讀取），也要加入該群組。若要讓 `process` 抓取器看到其他使用者的處理程序，請授予它 `CAP_SYS_PTRACE` 能力。
 @tab macOS
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/')   # arm64 on Apple silicon, amd64 on Intel
 
 curl -fL -o /tmp/otelcol-contrib.tar.gz \
@@ -718,7 +731,7 @@ sudo launchctl list | grep otelcol-contrib
 在以系統管理員身分執行的 PowerShell 中，於包含 `config.yaml` 的資料夾裡整段執行這個區塊：每一行都依賴其上方的變數。
 
 ```powershell
-$VERSION = "0.165.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
+$VERSION = "0.167.0"                          # the release OneUptime pins; v0.155.0+ has the Services tab
 $ARCH    = "amd64"                            # use "arm64" on ARM hosts
 $dest    = "C:\Program Files\otelcol-contrib"
 $tar     = "$env:TEMP\otelcol-contrib.tar.gz"
@@ -795,11 +808,21 @@ receivers:
       # A new entry starts with a timestamp; continuation lines (the
       # "at ...", "File ...", "Caused by: ..." frames) are folded into it.
       line_start_pattern: '^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}'
+    operators:
+      # Reads an entry's level, such as ERROR, from its first line. An entry
+      # without one is sent as it is.
+      - type: regex_parser
+        regex: '^.*?\b(?P<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|CRITICAL)\b'
+        on_error: send_quiet
+        severity:
+          parse_from: attributes.level
+          mapping:
+            fatal: critical
 ```
 
 `start_at: end` 只讀取新的行；若要在第一次執行時從頭讀取檔案，請使用 `beginning`。Collector 會記住它在每個檔案中的位置，因此重新啟動後能正確接續。
 
-OneUptime 會掃描 error 和 fatal 等級日誌行中的堆疊追蹤，並將其分組為主機下的 **例外**。為此，多行堆疊追蹤（Java、Python、.NET、Ruby）必須以單一記錄送達，這正是 `multiline` 的作用；沒有它，每個框架都會變成一筆獨立的日誌。如果你的應用程式能自行寫入 OpenTelemetry 的 `exception.type`、`exception.message` 和 `exception.stacktrace` 屬性，那就更加可靠。
+OneUptime 會掃描 error 和 fatal 等級日誌行中的堆疊追蹤，並將其分組為主機下的 **例外**。為此，日誌行需要有等級，由 `operators` 從其文字中讀取：`filelog` 接收器本身不會讀取等級，而沒有等級的行不會被掃描。此外，多行堆疊追蹤（Java、Python、.NET、Ruby）必須以單一記錄送達，這正是 `multiline` 的作用；沒有它，每個框架都會變成一筆獨立的日誌。如果你的應用程式能自行寫入 OpenTelemetry 的 `exception.type`、`exception.message` 和 `exception.stacktrace` 屬性，那就更加可靠。
 
 在 systemd 主機上，`/var/log/syslog` 和 `/var/log/messages` 重複了 journal 中已有的內容，所以只讀取其中之一。
 
@@ -884,16 +907,18 @@ receivers:
     start_at: end
     operators:
       - type: json_parser
+        # log stream begins with a line of its own, which is not JSON.
+        if: 'body startsWith "{"'
         timestamp:
           parse_from: attributes.timestamp
-          layout: "%Y-%m-%d %H:%M:%S.%f%j"
+          layout: "%Y-%m-%d %H:%M:%S.%f%z"
 ```
 
 許多 Mac 機群只需要主機指標和少量檔案日誌就足夠了，不需要統一日誌。
 
 ### Windows 事件記錄
 
-上面的 Windows 設定會訂閱 `System` 和 `Application` 通道。對於 `Security` 通道，它用一個 `query` 只讀取[安全性事件](/docs/telemetry/security-events)讀取的事件：登入、啟動的處理程序、對帳戶、群組、服務、排程工作和稽核原則的變更，以及記錄被清除。這樣就排除了網路登入和服務登入、登出以及 Kerberos 票證，它們佔網域控制站或檔案伺服器記錄的大部分。若要讀取整個通道，請用 `channel: Security` 取代 `query`：接收器只接受其中之一，不能兩者都設。
+上面的 Windows 設定會訂閱 `System` 和 `Application` 通道。對於 `Security` 通道，它用一個 `query` 只讀取[安全性事件](/docs/telemetry/security-events)讀取的事件：登入和登出、啟動的處理程序、對帳戶、群組、服務、排程工作和稽核原則的變更，以及記錄被清除。對於網域控制站，它還會讀取對群組原則、信任關係和密碼原則的變更、網域密碼雜湊的複製，以及可被破解的 RC4 Kerberos 票證。這樣就排除了網路登入、服務登入以及其他所有 Kerberos 票證，它們佔網域控制站或檔案伺服器記錄的大部分。若要讀取整個通道，請用 `channel: Security` 取代 `query` 和 `operators`：接收器只接受通道或查詢之一，不能兩者都設。
 
 ```yaml
 windowseventlog/security:
@@ -955,7 +980,7 @@ service:
       processors: [memory_limiter, resourcedetection, resourcedetection/cloud, resource, resource/oneuptime-labels, batch]
 ```
 
-標籤比對不區分大小寫，因此既有的 `Production` 標籤會被重複使用而不會重複建立，而在 OneUptime 中加入的標籤也永遠不會被 Collector 移除。
+標籤比對不區分大小寫，因此既有的 `Production` 標籤會被重複使用而不會重複建立，而在 OneUptime 中加入的標籤也永遠不會被 Collector 移除。一台主機最多提供 100 個標籤，多出的會被忽略。
 
 ### 清單屬性（IP、MAC、序號、製造商、型號、韌體）
 
@@ -1115,7 +1140,7 @@ docker run -d \
   -e HOST_VAR=/hostfs/var \
   -e HOST_RUN=/hostfs/run \
   -e HOST_DEV=/hostfs/dev \
-  otel/opentelemetry-collector-contrib:0.165.0 \
+  otel/opentelemetry-collector-contrib:0.167.0 \
   --config /etc/otelcol-contrib/config.yaml
 ```
 
@@ -1126,7 +1151,7 @@ docker run -d \
 無法使用套件時，請解壓縮靜態二進位檔，並為它建立一個專用的 systemd 單元：
 
 ```bash
-VERSION=0.165.0
+VERSION=0.167.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
 curl -fL -o /tmp/otelcol.tar.gz \
@@ -1296,30 +1321,7 @@ processors:
 > [!WARNING]
 > 保留 `UNSPECIFIED` 防護。`SEVERITY_NUMBER_UNSPECIFIED` 為 `0`，`SEVERITY_NUMBER_WARN` 為 `13`，因此單獨的 `severity_number < SEVERITY_NUMBER_WARN` 對每筆從未剖析過嚴重性的記錄都為真。一般的 `filelog` 接收器不會從行中剖析嚴重性，所以沒有防護時，這個條件會悄悄刪除它讀取的每一行，而且任何地方都不會出現錯誤。有了防護，未剖析的記錄會被保留，並以嚴重性 `Unspecified` 送達，這告訴你需要的是嚴重性剖析器。
 
-若要依嚴重性正確篩選檔案日誌，請先在接收器上用 [`severity_parser`](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/pkg/stanza/docs/operators/severity_parser.md) 運算子剖析出嚴重性：
-
-```yaml
-receivers:
-  filelog/app:
-    include:
-      - /var/log/myapp/*.log
-    start_at: end
-    operators:
-      # Pull a level out of lines like "2026-01-01 ERROR something broke".
-      - type: regex_parser
-        regex: '(?i)(?P<level>TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL)'
-        parse_from: body
-        # Lines with no recognisable level fall through unparsed rather
-        # than being discarded, and are then kept by the guard above.
-        on_error: send
-      - type: severity_parser
-        parse_from: attributes.level
-        preset: default
-        mapping:
-          warn: warning
-          error: err
-          fatal: panic
-```
+若要依嚴重性篩選檔案日誌，請先讓接收器讀取嚴重性，如 [檔案日誌](#檔案日誌) 中的範例所示。
 
 在 systemd 主機上，journal 完全不需要這些：`journald` 的 `priority:` 會在 `journalctl` 內部依等級篩選。
 
@@ -1470,7 +1472,7 @@ processors:
   resource:
     attributes:
       - key: oneuptime.agent.version
-        value: "0.165.0"
+        value: "0.167.0"
         action: upsert
   # Sends what has arrived every 5 seconds, or as soon as 1,024 readings or
   # lines wait. No maximum: a scrape is never split across requests.
@@ -1539,7 +1541,7 @@ exporters:
 
 ## AI 代理程式
 
-Collector 傳送主機回報的內容；**主機 AI 代理程式** 則讓 OneUptime AI 在調查該主機上的事件或警示時，直接詢問主機本身。它會執行唯讀指令（`systemctl status nginx --no-pager -n 50`、`journalctl -u nginx -n 200 --no-pager`、`df -h`、`free -m`、`ps aux --sort=-%cpu`、`ss -tulpn`），而且只有在你允許時才會套用修正，例如重新啟動指定的 systemd 單元。它是一個 Linux 容器（映像檔 `oneuptime/resource-ai-agent:release`），有自己的安裝程式，需要 Docker（系統引擎，而不是 rootless Docker）和 Docker Compose 外掛程式：
+Collector 傳送主機回報的內容；**主機 AI 代理程式** 則讓 OneUptime AI 在調查該主機上的事件或警示時，直接詢問主機本身。它會執行唯讀指令（`systemctl status nginx --no-pager -n 50`、`journalctl -u nginx -n 200 --no-pager`、`df -h`、`free -m`、`ps aux --sort=-%cpu`、`ss -tulpn`），而且只有在你允許時才會套用修正，例如重新啟動指定的 systemd 單元。它是一個 Linux 容器（映像檔 `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`），有自己的安裝程式，需要 Docker（系統引擎，而不是 rootless Docker）和 Docker Compose 外掛程式：
 
 ```bash
 curl -fsSL https://oneuptime.com/install/host-ai-agent -o install.sh
@@ -1602,6 +1604,7 @@ sudo bash install.sh
 ## 後續步驟
 
 :::cards
+- [免代理程式的主機](/docs/telemetry/hosts-agentless): 無需安裝代理程式，透過探測器輪詢 Linux、Windows、SNMP 或裸機 BMC 主機。
 - [主機監控](/docs/monitor/host-monitor): 針對 CPU、記憶體、磁碟和處理程序發出警示。
 - [日誌監控](/docs/monitor/logs-monitor): 針對日誌模式發出警示，例如 5 分鐘時間範圍內的登入失敗。
 - [匯出至 CMDB](/docs/inventory/cmdb-sync): 將清單屬性傳送到你的 CMDB。

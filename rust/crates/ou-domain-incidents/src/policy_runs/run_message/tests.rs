@@ -1,0 +1,179 @@
+use super::reading::{LevelRow, NotificationRow, RecordRow, RunRow, RunRows, StepRow};
+use super::run::OnCallRun;
+use ou_db_pg::workspace_messaging::OnCallRunEnding;
+use ou_model_hooks::DashboardUrl;
+use ou_notifications::{set_installation_brand, InstallationBrand};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::sync::Arc;
+use uuid::uuid;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// Runs, and what Node's `OnCallPolicyRunMessage` and `OnCallPolicyRunMessageView` said of each:
+/// written by running them.
+const RUNS: &str = include_str!("../../../tests/fixtures/on_call_runs.json");
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Case {
+    name: String,
+    run: RunRow,
+    levels: Vec<LevelRow>,
+    steps: Vec<StepRow>,
+    notifications: Vec<NotificationRow>,
+    record: RecordRow,
+    is_somebody_on_it: bool,
+    /// Nothing while the run has paged nobody.
+    says: Option<Says>,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Says {
+    ending: Option<Ending>,
+    markdown: String,
+    text: String,
+    markdown_where_paged: String,
+    text_where_paged: String,
+    alarms: Vec<Alarm>,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+struct Ending {
+    outcome: String,
+    detail: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+struct Alarm {
+    key: String,
+    markdown: String,
+    text: String,
+}
+
+fn says(mut run: OnCallRun, told_as: Option<&OnCallRunEnding>) -> Option<Says> {
+    if !run.has_started {
+        return None;
+    }
+    let ending = run
+        .keep_ending(told_as)
+        .map(|OnCallRunEnding { outcome, detail }| Ending { outcome, detail });
+    let alarms = run.alarms();
+    Some(Says {
+        ending,
+        markdown: run.markdown(false),
+        text: run.plain_text(false),
+        markdown_where_paged: run.markdown(true),
+        text_where_paged: run.plain_text(true),
+        alarms: alarms
+            .into_iter()
+            .map(|alarm| Alarm {
+                key: alarm.key,
+                markdown: alarm.markdown,
+                text: alarm.text,
+            })
+            .collect(),
+    })
+}
+
+impl Case {
+    fn read(self) -> (String, Option<OnCallRun>, Option<Says>) {
+        let rows = RunRows {
+            run: self.run,
+            levels: self.levels,
+            steps: self.steps,
+            notifications: self.notifications,
+            record: self.record,
+            is_somebody_on_it: self.is_somebody_on_it,
+        };
+        let dashboard = DashboardUrl::new(true, "oneuptime.example.com");
+        let run = rows.to_run(uuid!("00000000-0000-4000-8000-000000000002"), &dashboard);
+        (self.name, run, self.says)
+    }
+}
+
+fn are_told_as_node_told_them(cases: Vec<Case>) -> TestResult {
+    assert!(cases.len() > 60, "{}", cases.len());
+    for case in cases {
+        let (name, run, node_says) = case.read();
+        let run = run.ok_or_else(|| format!("{name}: it pages about a record"))?;
+        assert_eq!(says(run, None), node_says, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_run_is_told_as_node_told_it() -> TestResult {
+    are_told_as_node_told_them(serde_json::from_str(RUNS)?)
+}
+
+/// An older version of this server wrote place 0 for a run that had begun no level.
+#[test]
+fn a_run_at_place_0_has_begun_no_level() -> TestResult {
+    let mut cases: Vec<Value> = serde_json::from_str(RUNS)?;
+    let mut begun_none = 0;
+    for run in cases.iter_mut().filter_map(|case| case.get_mut("run")) {
+        let level = [
+            "lastExecutedEscalationRuleId",
+            "lastExecutedEscalationRuleOrder",
+        ];
+        if level.iter().all(|column| run[*column].is_null()) {
+            run["lastExecutedEscalationRuleOrder"] = json!(0);
+            begun_none += 1;
+        }
+    }
+    assert!(begun_none > 30, "{begun_none}");
+    are_told_as_node_told_them(serde_json::from_value(Value::Array(cases))?)
+}
+
+/// An installation that goes by a name of its own is named by it: as who paged, and where every
+/// step is read.
+#[test]
+fn a_run_is_told_in_the_installations_name() -> TestResult {
+    set_installation_brand(Arc::new(|| InstallationBrand {
+        product_name: Some("Acme Ops".to_owned()),
+        ..InstallationBrand::default()
+    }));
+    let cases: Vec<Case> = serde_json::from_str(RUNS)?;
+    let mut paged_by_itself = 0;
+    for case in cases {
+        let (name, run, node_says) = case.read();
+        let run = run.ok_or_else(|| format!("{name}: it pages about a record"))?;
+        let told = says(run, None).map(|says| (says.markdown, says.text));
+        let expected = node_says.map(|says| {
+            let named = |said: String| said.replace("OneUptime", "Acme Ops");
+            (named(says.markdown), named(says.text))
+        });
+        assert_eq!(told, expected, "{name}");
+        paged_by_itself +=
+            usize::from(told.is_some_and(|(_, text)| text.starts_with("Acme Ops is paging")));
+    }
+    assert_eq!(paged_by_itself, 1);
+    Ok(())
+}
+
+/// Somebody resolves a record that a policy stopped paging about as it was acknowledged: a page
+/// whose delivery ends late draws the message again, which goes on to say what it said.
+#[test]
+fn a_run_that_is_over_is_told_as_it_was_first() -> TestResult {
+    let cases: Vec<Case> = serde_json::from_str(RUNS)?;
+    let case = cases
+        .into_iter()
+        .find(|case| case.name == "the record was acknowledged another way")
+        .ok_or("the case is recorded")?;
+    let (_, run, node_says) = case.read();
+    let mut run = run.ok_or("it pages about a record")?;
+    let first = node_says
+        .as_ref()
+        .and_then(|says| says.ending.as_ref())
+        .map(|Ending { outcome, detail }| OnCallRunEnding {
+            outcome: outcome.clone(),
+            detail: detail.clone(),
+        })
+        .ok_or("it is over")?;
+    run.outcome_detail = Some("Resolved".to_owned());
+    assert_ne!(says(run.clone(), None), node_says);
+    assert_eq!(says(run, Some(&first)), node_says);
+    Ok(())
+}

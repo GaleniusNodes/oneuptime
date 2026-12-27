@@ -117,7 +117,7 @@ docker compose up -d
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz
@@ -447,7 +447,7 @@ docker compose up -d --force-recreate
 
 ```bash
 cd "$(mktemp -d)"
-VERSION=0.165.0   # the collector release the agent pins
+VERSION=0.167.0   # the collector release the agent pins
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 curl -fL -o otelcol-contrib.tar.gz \
   https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${VERSION}/otelcol-contrib_${VERSION}_linux_${ARCH}.tar.gz
@@ -485,7 +485,7 @@ sudo rm -r /opt/oneuptime-vmware-agent
 
 ## AI 代理
 
-代理的 `docker-compose.yml` 还会运行 **VMware AI 代理**，即 `oneuptime-vmware-ai-agent`（镜像 `oneuptime/resource-ai-agent:release`）。当 OneUptime AI 调查此 vCenter 上的事件或警报时，它通过该代理运行只读的 `govc` 命令——`govc vm.info web-01`、`govc events -n 50 /DC/vm/web-01`、`govc metric.sample -n 12 /DC/vm/web-01 cpu.usage.average`——并且仅在你允许时应用修复，例如把 VM 重新开机。它和 Collector 一样，注册为名为 `VMWARE_VCENTER_NAME` 的 vCenter，并显示在 OneUptime 中该 vCenter 的 **人工智能 → AI 代理** 页面上。
+代理的 `docker-compose.yml` 还会运行 **VMware AI 代理**，即 `oneuptime-vmware-ai-agent`（镜像 `oneuptime/resource-ai-agent:{{RESOURCE_AI_AGENT_IMAGE_TAG}}`）。当 OneUptime AI 调查此 vCenter 上的事件或警报时，它通过该代理运行只读的 `govc` 命令——`govc vm.info web-01`、`govc events -n 50 /DC/vm/web-01`、`govc metric.sample -n 12 /DC/vm/web-01 cpu.usage.average`——并且仅在你允许时应用修复，例如把 VM 重新开机。它和 Collector 一样，注册为名为 `VMWARE_VCENTER_NAME` 的 vCenter，并显示在 OneUptime 中该 vCenter 的 **人工智能 → AI 代理** 页面上。
 
 - **AI 调查默认开启。** 代理连接后，OneUptime AI 会用它来调查该 vCenter 上的事件和警报，vCenter 的 **概览** 页面会显示代理的状态。要停止，请在代理运行的位置设置 `ONEUPTIME_AI_INVESTIGATION=false`（AI 代理页面上 **AI 可以执行的操作** 下的 **更改** 会显示方法），或者不安装代理。
 - **vSphere 角色就是硬性边界。** 调查以 Collector 的 **Read-Only** 用户（`VCENTER_USERNAME` / `VCENTER_PASSWORD`）登录，该用户只能读取，别无他用。修复需要一个 AI 代理专用的用户，其角色可以为 VM 开机、关机和重置（`VirtualMachine.Interact.PowerOn`、`PowerOff` 和 `Reset`），只在 AI 可以修复的文件夹上授予，并设置为 `ONEUPTIME_AI_VCENTER_USERNAME` / `ONEUPTIME_AI_VCENTER_PASSWORD`。
@@ -531,7 +531,7 @@ curl -s http://127.0.0.1:8890/metrics | grep -E 'otelcol_(receiver_accepted|expo
 :::
 
 :::details vCenter 显示为已断开
-当 OneUptime 在 15 分钟内没有从 vCenter 收到任何数据时，vCenter 会变为已断开；OneUptime 每 5 分钟检查一次，并且它自身未在接收数据的时间不计入在内。请检查 Collector 是否在运行、其日志是否没有导出错误，以及一次收集能否在 `VCENTER_COLLECTION_INTERVAL` 内完成（参见下面关于大型清单的条目）。收到下一批数据后，vCenter 会重新变为已连接。
+当 OneUptime 在 15 分钟内没有从 vCenter 收到任何数据时，vCenter 会变为已断开；OneUptime 每 5 分钟检查一次，并且它自身未在接收数据的时间不计入在内。请检查 Collector 是否在运行、其日志是否没有导出错误，以及一次收集能否在 `VCENTER_COLLECTION_INTERVAL` 内完成（参见下面关于大型清单的条目）。收到下一批数据后，vCenter 会重新变为已连接。如果[探测器](/docs/telemetry/vmware-agentless)收集某个 vCenter 的间隔超过 5 分钟，则只有在连续缺少两次收集后，它才会变为已断开。
 :::
 
 :::details x509 或 TLS 错误

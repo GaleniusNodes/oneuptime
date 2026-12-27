@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "keys": 68861,
-    "untranslated": 7364
+    "keys": 70201,
+    "untranslated": 7379
   },
   "sameAsEnglish": [
     "\"Error\"",
@@ -312,6 +312,7 @@
     "Pull requests",
     "Push",
     "Qtree",
+    "RAM: {{value}}",
     "RTT",
     "RX",
     "RabbitMQ",
@@ -510,7 +511,6 @@
     "p95 {{latency}}",
     "p99 (ms)",
     "payments, search, platform-*",
-    "per GB",
     "persistent volume",
     "persistent volume claim",
     "pod",

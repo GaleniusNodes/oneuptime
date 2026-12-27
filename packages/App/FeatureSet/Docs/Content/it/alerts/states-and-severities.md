@@ -48,7 +48,7 @@ Ogni nuovo progetto parte con tre stati di avviso, in quest'ordine:
 | **Riconosciuto** | `2`     | `isAcknowledgedState` | `#ffbf53` | Qualcuno se ne sta occupando, e le chiamate si fermano. |
 | **Risolto**      | `3`     | `isResolvedState`     | `#2ab57d` | L'avviso è concluso e non conta più come attivo.  |
 
-I tre stati con flag portano l'etichetta **Integrato** nella pagina delle impostazioni. Potete rinominarli, ricolorarli e trascinarli, ma mantengono il loro ordine, creazione prima di riconoscimento prima di risoluzione, e non possono essere eliminati: il loro **Elimina** resta bloccato e ne spiega il motivo.
+I tre stati con flag portano l'etichetta **Integrato** nella pagina delle impostazioni. Potete rinominarli, ricolorarli e trascinarli, ma mantengono il loro ordine, creazione prima di riconoscimento prima di risoluzione, e non possono essere eliminati: il loro **Elimina** resta bloccato e ne spiega il motivo. Mantengono anche i loro flag: una modifica inviata tramite l'API, Terraform o un flusso di lavoro che toglierebbe un flag, o lo darebbe a un secondo stato, viene rifiutata, spiegando il perché.
 
 ## Che cosa fa ogni flag
 
@@ -91,7 +91,7 @@ Ogni cambio di stato di un avviso viene confrontato con l'elenco, chiunque lo fa
 - **Passare allo stato in cui si trova già viene rifiutato**: «Alert state cannot be same as previous state.»
 - **I selettori offrono solo gli stati successivi a quello attuale**, così a nessuno viene proposto un cambio che verrebbe rifiutato.
 
-Gli episodi di avvisi seguono lo stesso elenco, con i propri messaggi («Episode cannot transition to …»). L'unico passo indietro lungo l'elenco è di OneUptime stesso: una regola di raggruppamento che riapre un episodio risolto di recente. Per correggere uno stato impostato per errore, eliminate la sua riga nella pagina **Cronologia stato** dell'avviso; l'avviso torna allo stato della sua riga più recente rimasta.
+Gli episodi di avvisi seguono lo stesso elenco, con i propri messaggi («Episode cannot transition to …»). L'unico passo indietro lungo l'elenco è di OneUptime stesso: una regola di raggruppamento che riapre un episodio risolto di recente. Per correggere uno stato impostato per errore, eliminate la sua riga nella pagina **Cronologia stato** dell'avviso; l'avviso torna allo stato della sua riga più recente rimasta. Se a quel punto l'avviso non è più riconosciuto, OneUptime riprende da dove si era fermato: ogni policy di reperibilità avvisa il suo livello successivo, e le persone le cui regole hanno ancora qualcosa da inviare lo ricevono.
 
 ## Le gravità predefinite
 
@@ -142,7 +142,7 @@ L'intestazione offre **Riconosci** e **Risolvi** finché l'avviso non è ancora 
 Un avviso è riconosciuto dal momento in cui passa al vostro stato riconosciuto, o a qualsiasi stato successivo, compreso uno risolto. A quel punto:
 
 - **La reperibilità smette di chiamare per esso.** Le sue policy di reperibilità non chiamano il livello successivo.
-- **Riconosci non viene più offerto**, né nell'intestazione né in Slack e Microsoft Teams, dove un nuovo riconoscimento viene rifiutato con «Alert is already acknowledged.» o «Alert is already resolved.» Chi risponde alla propria chiamata dopo quel momento vede la chiamata riconosciuta, e l'avviso resta dov'è.
+- **Riconosci non viene più offerto**, né nell'intestazione né in Slack e Microsoft Teams, dove un pulsante premuto troppo tardi dice chi è arrivato prima e quando, come «Alert ALT-7 was already acknowledged by Simon Lee at 6:07 PM.» Chi risponde alla propria chiamata dopo quel momento vede la chiamata riconosciuta, e l'avviso resta dov'è.
 - **Il tempo di riconoscimento viene fissato**, dal primo di questi passaggi: il primo riquadro della **Panoramica**, e una misurazione che termina quando **L'avviso viene riconosciuto**.
 
 ## Che cosa fa la risoluzione

@@ -213,7 +213,8 @@ export interface TelemetryViewerProps<T> {
   // -- Toolbar: search --
   searchValue: string;
   onSearchChange: (value: string) => void;
-  onSearchSubmit: () => void;
+  // Search for `search`, or left out, for what the bar holds.
+  onSearchSubmit: (search?: string) => void;
   searchPlaceholder?: string | undefined;
   searchSuggestions?: Array<string> | undefined;
   searchAttributeSuggestions?: Array<string> | undefined;
@@ -260,10 +261,14 @@ export interface TelemetryViewerProps<T> {
   facetLoading?: boolean;
   /*
    * Facets whose counts the server stopped at the query time limit (the
-   * facets endpoints' timedOutFacets), and why the facets did not load at
-   * all. The sidebar says so instead of "No values" or counts of 0.
+   * facets endpoints' timedOutFacets), those it could not count for another
+   * reason (failedFacets), and why the facets did not load at all. The
+   * sidebar says so instead of "No values" or counts of 0; and which facets
+   * were counted in the newest spans alone (sampledFacets).
    */
   timedOutFacets?: Array<string> | undefined;
+  failedFacets?: Record<string, string> | undefined;
+  sampledFacets?: Record<string, number> | undefined;
   facetError?: TelemetryLoadError | undefined;
   onRetryFacets?: (() => void) | undefined;
   /*
@@ -377,6 +382,15 @@ export interface TelemetryViewerProps<T> {
 
   // -- Bulk Actions on the page's rows; left out, the rows have no boxes --
   bulk?: TelemetryViewerBulk<T> | undefined;
+
+  /*
+   * Optional column header bar rendered inside the list card directly above
+   * the scrollable rows (e.g. sortable Duration / Time columns in the traces
+   * explorer). Shown whenever the list has rows and no error, and stays pinned
+   * above the scroll container so column labels and sort arrows remain visible
+   * while scrolling through rows.
+   */
+  listHeader?: ReactNode | undefined;
 
   /*
    * The addresses the search also matched by the project's IP Address Hash
@@ -1103,6 +1117,8 @@ function TelemetryViewerInner<T>(props: TelemetryViewerProps<T>): ReactElement {
             facetData={props.facetData || {}}
             isLoading={props.facetLoading || false}
             timedOutFacets={props.timedOutFacets}
+            failedFacets={props.failedFacets}
+            sampledFacets={props.sampledFacets}
             facetError={props.facetError}
             onRetryFacets={props.onRetryFacets}
             showCountsNotice={!listError}
@@ -1255,6 +1271,8 @@ function TelemetryViewerInner<T>(props: TelemetryViewerProps<T>): ReactElement {
           ) : (
             <></>
           )}
+
+          {!listError && props.items.length > 0 && props.listHeader}
 
           {!listError && (
             <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">

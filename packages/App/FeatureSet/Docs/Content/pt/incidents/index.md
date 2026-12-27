@@ -122,7 +122,7 @@ stateDiagram-v2
 | **Confirmado**    | 2     | Amarelo (`#ffbf53`)   | Alguém assumiu o incidente e está trabalhando nele.                       |
 | **Resolvido**     | 3     | Verde (`#2ab57d`)     | O incidente acabou. É a resolução que o tira da sua página de status.     |
 
-Os nomes são só rótulos — o que realmente determina o comportamento são três booleanos na linha do estado: `isCreatedState`, `isAcknowledgedState` e `isResolvedState`. Espera-se que apenas um estado por projeto tenha cada indicador.
+Os nomes são só rótulos — o que realmente determina o comportamento são três booleanos na linha do estado: `isCreatedState`, `isAcknowledgedState` e `isResolvedState`. Um projeto tem um estado com cada indicador.
 
 Essa distinção importa mais do que parece:
 
@@ -160,13 +160,13 @@ Abra **Incidentes** no menu **Produtos** da barra superior. Seu menu lateral é 
 | **Visão geral**           | **Todos os incidentes**, **Incidentes ativos**, **Post-mortems** e **Ações de acompanhamento** — o segundo leva um selo vermelho com a contagem de incidentes em um estado acima do estado resolvido, o terceiro lista o post-mortem de cada incidente, para filtrar por proprietário, gravidade ou status, e o quarto lista as ações de acompanhamento de todos os post-mortems, com o prazo mais próximo primeiro. Veja [Post-mortems](/docs/incidents/postmortems#ver-todas-as-ações). |
 | **Episódios**             | Os episódios de incidente, um recurso de agrupamento separado com suas próprias páginas.                                                                                   |
 | **IA**                    | **Insights**, **Atividade**, **Configurações**: o que o OneUptime AI aprendeu com seus incidentes e tudo o que fez por eles, e o que pode fazer por conta própria — com as regras sobre quais incidentes investiga e corrige. Veja [AI SRE](/docs/ai/ai-sre). |
-| **Espaço de trabalho**    | Os espaços de chat que este projeto conectou: **Slack**, **Microsoft Teams** e **Mattermost**, cada um com suas regras de notificação para incidentes. Se nenhum estiver conectado, contém **Conectar um espaço de trabalho**, uma página que mostra os três e como conectá-los. |
+| **Espaço de trabalho**    | Os espaços de chat que este projeto conectou: **Slack**, **Microsoft Teams**, **Mattermost** e **Matrix**, cada um com suas regras de notificação para incidentes. Se nenhum estiver conectado, contém **Conectar um espaço de trabalho**, uma página que mostra cada um e como conectá-lo. |
 | **Regras**                | Os mecanismos de regras: **Todas as regras**, **Regras de agrupamento**, **Regras de plantão**, **Regras de proprietário**, **Regras de runbook**, **Regras de privacidade**, **Regras de Rótulos**, **Regras de SLA**, **Regras de lembrete** e depois **Registros de auditoria**: quem criou, alterou ou excluiu qualquer uma delas, e quando. |
 | **Configurações** | **Estados e gravidades**, **Modelos e notas**, **Campos e fluxo de trabalho**, **Numeração**, **Retenção de dados**. |
 
 **Visão geral** e **Episódios** ficam abertas; **IA**, **Espaço de trabalho**, **Regras**, **Configurações** e **Desenvolvedores** ficam recolhidas por padrão, para que o menu abra nas listas que você usa todos os dias. Clique no título de uma seção para expandi-la e encontrar as páginas a que o resto desta documentação se refere; uma seção também se abre sozinha sempre que você está em uma de suas páginas. A configuração de incidentes não fica nas configurações do projeto; ela vive toda aqui.
 
-A lista de incidentes mostra **Número do incidente**, **Título**, **Estado**, **Gravidade**, **Recursos afetados**, **Declarado**, **Duração**, **Rótulos** e **Proprietários**. O menu **⋯** no fim da linha de cada incidente oferece **Confirmar** e **Resolver** enquanto o incidente puder dar esse passo, **Alterar estado**, **Alterar gravidade**, **Atribuir a mim** até você ser o proprietário e **Adicionar proprietário** para passá-lo a outra pessoa. Selecione vários incidentes para fazer o mesmo com todos de uma vez.
+A lista de incidentes mostra **Número do incidente**, **Título**, **Estado**, **Gravidade**, **Recursos afetados**, **Declarado**, **Resolvido** (quando foi resolvido; a coluna fica oculta até você ativá-la em **Colunas**, no menu **⋯** da lista), **Duração**, **Rótulos** e **Proprietários**. O menu **⋯** no fim da linha de cada incidente oferece **Confirmar** e **Resolver** enquanto o incidente puder dar esse passo, **Alterar estado**, **Alterar gravidade**, **Atribuir a mim** até você ser o proprietário e **Adicionar proprietário** para passá-lo a outra pessoa. Selecione vários incidentes para fazer o mesmo com todos de uma vez.
 
 ## O que cada página de um incidente mostra
 

@@ -40,6 +40,18 @@ function readConfig(agent) {
   return yaml.load(readRepoFile(`agents/${agent}/otel-collector-config.yaml`));
 }
 
+const SWARM_TASK_LABEL_STATEMENTS = [
+  {
+    context: "resource",
+    statements: [
+      'set(resource.attributes["docker.swarm.service.name"], resource.attributes["container.label.com.docker.swarm.service.name"]) where resource.attributes["container.label.com.docker.swarm.service.name"] != nil',
+      'delete_key(resource.attributes, "container.label.com.docker.swarm.service.name")',
+      'set(resource.attributes["docker.swarm.node.id"], resource.attributes["container.label.com.docker.swarm.node.id"]) where resource.attributes["container.label.com.docker.swarm.node.id"] != nil',
+      'delete_key(resource.attributes, "container.label.com.docker.swarm.node.id")',
+    ],
+  },
+];
+
 const SWARM_NODE_NAME_STATEMENTS = [
   {
     context: "resource",
@@ -53,13 +65,39 @@ const SWARM_NODE_NAME_STATEMENTS = [
 describe("DockerSwarmAgent: each task's service and node", () => {
   const config = readConfig("DockerSwarmAgent");
 
-  test("the receiver copies Swarm's service and node labels onto each task's metrics", () => {
+  test("the receiver copies Swarm's service and node labels via container_labels_to_resource_attributes, not the deprecated container_labels_to_metric_labels", () => {
     expect(
       config.receivers.docker_stats.container_labels_to_metric_labels,
-    ).toEqual({
-      "com.docker.swarm.service.name": "docker.swarm.service.name",
-      "com.docker.swarm.node.id": "docker.swarm.node.id",
+    ).toBeUndefined();
+    expect(
+      config.receivers.docker_stats.container_labels_to_resource_attributes,
+    ).toEqual([
+      { strict: "com.docker.swarm.service.name" },
+      { strict: "com.docker.swarm.node.id" },
+    ]);
+  });
+
+  test("transform/swarm-task-labels renames container.label.* onto docker.swarm.service.name and docker.swarm.node.id on metrics only", () => {
+    expect(config.processors["transform/swarm-task-labels"]).toEqual({
+      error_mode: "ignore",
+      metric_statements: SWARM_TASK_LABEL_STATEMENTS,
     });
+
+    const pipelines = config.service.pipelines;
+    const metricsProcessors = pipelines.metrics.processors;
+    expect(metricsProcessors).toContain("transform/swarm-task-labels");
+    expect(
+      metricsProcessors.indexOf("transform/swarm-task-labels"),
+    ).toBeLessThan(metricsProcessors.indexOf("transform/swarm-node-name"));
+    expect(
+      metricsProcessors.indexOf("transform/swarm-task-labels"),
+    ).toBeLessThan(metricsProcessors.indexOf("resource"));
+
+    for (const name of ["logs", "logs/inventory", "metrics/inventory"]) {
+      expect(pipelines[name].processors).not.toContain(
+        "transform/swarm-task-labels",
+      );
+    }
   });
 
   test("the node's name is stamped from DOCKER_SWARM_NODE_NAME, and left off when that is empty", () => {
@@ -89,20 +127,27 @@ describe("DockerSwarmAgent: each task's service and node", () => {
     );
   });
 
-  test("the keys the worker's Service Name and Node Name filters read are the keys the agent sends, resource.-prefixed", () => {
-    const worker = readRepoFile(
-      "packages/App/FeatureSet/Workers/Jobs/TelemetryMonitor/MonitorTelemetryMonitor.ts",
+  test("the keys the monitor metric queries' Service Name and Node Name filters read are the keys the agent sends, resource.-prefixed", () => {
+    const queries = readRepoFile(
+      "packages/Common/Utils/Monitor/MonitorStepMetricQueries.ts",
     );
-    const sent = [
-      config.receivers.docker_stats.container_labels_to_metric_labels[
-        "com.docker.swarm.service.name"
-      ],
-      "docker.swarm.node.name",
-    ];
+    const taskLabelStatements =
+      config.processors["transform/swarm-task-labels"].metric_statements[0]
+        .statements;
+    const serviceTargetMatch = taskLabelStatements
+      .map((statement) => {
+        return /^set\(resource\.attributes\["([^"]+)"\], resource\.attributes\["container\.label\.com\.docker\.swarm\.service\.name"\]\)/.exec(
+          statement,
+        );
+      })
+      .find(Boolean);
+    expect(serviceTargetMatch).not.toBeNull();
+
+    const sent = [serviceTargetMatch[1], "docker.swarm.node.name"];
 
     for (const key of sent) {
-      expect(worker).toContain(`attributes["resource.${key}"]`);
-      expect(worker).not.toContain(`attributes["${key}"]`);
+      expect(queries).toContain(`attributes["resource.${key}"]`);
+      expect(queries).not.toContain(`attributes["${key}"]`);
     }
   });
 
@@ -129,6 +174,22 @@ describe("DockerSwarmAgent: each task's service and node", () => {
 describe.each(AGENTS)("%s: every receiver has a source", (agent) => {
   const config = readConfig(agent);
   const pipelines = config.service.pipelines;
+
+  test("docker_stats uses container_labels_to_resource_attributes, never the deprecated container_labels_to_metric_labels", () => {
+    const receiver = config.receivers.docker_stats;
+    expect(receiver.container_labels_to_metric_labels).toBeUndefined();
+    expect(
+      Array.isArray(receiver.container_labels_to_resource_attributes),
+    ).toBe(true);
+    expect(
+      receiver.container_labels_to_resource_attributes.length,
+    ).toBeGreaterThan(0);
+    for (const entry of receiver.container_labels_to_resource_attributes) {
+      expect(Object.keys(entry)).toEqual(["strict"]);
+      expect(typeof entry.strict).toBe("string");
+      expect(entry.strict.trim().length).toBeGreaterThan(0);
+    }
+  });
 
   test("every receiver is in a pipeline, and every pipeline's receivers are defined", () => {
     const used = new Set(
@@ -164,6 +225,13 @@ describe.each(AGENTS)("%s: every receiver has a source", (agent) => {
       enabled: true,
       num_consumers: 4,
       queue_size: 512,
+      // Only splits what is larger: with no smallest size, nothing waits.
+      batch: {
+        flush_timeout: "1s",
+        min_size: 0,
+        max_size: 32 * 1024 * 1024,
+        sizer: "bytes",
+      },
     });
     expect(config.exporters.otlphttp.retry_on_failure).toEqual({
       enabled: true,
@@ -377,6 +445,19 @@ describe.each(AGENT_COLLECTOR_CONFIGS)(
   "%s: bounded as #11752 bounded the agents' collectors",
   (file) => {
     const config = yaml.load(readRepoFile(file));
+
+    test("never configures the deprecated docker_stats container_labels_to_metric_labels option", () => {
+      for (const [name, receiver] of Object.entries(config.receivers || {})) {
+        if (name === "docker_stats" || name.startsWith("docker_stats/")) {
+          expect(
+            receiver && receiver.container_labels_to_metric_labels,
+          ).toBeUndefined();
+        }
+      }
+      expect(readRepoFile(file)).not.toContain(
+        "container_labels_to_metric_labels",
+      );
+    });
 
     test("the memory limiter looks once a second, first in every pipeline", () => {
       expect(config.processors.memory_limiter.check_interval).toBe("1s");

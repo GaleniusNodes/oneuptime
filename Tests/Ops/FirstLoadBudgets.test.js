@@ -21,6 +21,7 @@ const zlib = require("zlib");
 const yaml = require("js-yaml");
 
 const {
+  ENTERPRISE_FRONTENDS,
   FRONTENDS,
   INGRESS_GZIP_LEVEL,
   INGRESS_GZIP_MIN_BYTES,
@@ -221,8 +222,8 @@ describe("the outputs a page loads first", () => {
     const result = measurePage(
       METAFILE,
       {
-        frontend: "AdminDashboard",
-        page: "any page (/admin)",
+        frontend: "Dashboard",
+        page: "a project's home (/dashboard/:projectId/home)",
         ceiling: 1024 * 1024,
       },
       sentOf,
@@ -846,7 +847,7 @@ describe("the frontends the run checks for their copies", () => {
 });
 
 describe("the pages the budget holds", () => {
-  test("are the public frontends' sign-in and sign-up, a status page and a public dashboard, a project's home, monitors, a new monitor and a monitor's criteria, and the Admin Dashboard (#12415, #12633)", () => {
+  test("are the public frontends' sign-in and sign-up, a status page and a public dashboard, a project's home, monitors, a new monitor and a monitor's criteria, and the Admin Dashboard's Users and OneUptime Health, where /admin lands (#12415, #12633)", () => {
     expect(
       PAGES.map((page) => {
         // A page a route of another page loads names each route on the way (#12633).
@@ -864,14 +865,17 @@ describe("the pages the budget holds", () => {
       "Dashboard src/Pages/Monitor/Monitors.tsx",
       "Dashboard src/Routes/MonitorsRoutes.tsx -> src/Pages/Monitor/Create.tsx",
       "Dashboard src/Routes/MonitorsRoutes.tsx -> src/Pages/Monitor/View/Criteria.tsx",
-      "AdminDashboard (its entry)",
+      // Init, which /admin opens on, then the page it sends a master admin to.
+      "AdminDashboard src/Pages/Init/Init.tsx -> src/Pages/Users/Index.tsx",
+      "AdminDashboard src/Pages/Init/Init.tsx -> src/Pages/Health/Index.tsx",
     ]);
   });
 
   /*
    * A page measured as its entry alone is drawn by it: were Home loaded
-   * lazily, the Dashboard's line would hold no page, and the Admin
-   * Dashboard's would miss the pages a route loads.
+   * lazily, the Dashboard's line would hold no page. A page measured with
+   * its route's file is loaded lazily: were it imported statically, it
+   * would have no file of its own, and the run would stop on it.
    */
   test("the Dashboard's entry draws a project's home: src/App.tsx imports Home statically", () => {
     const app = fs.readFileSync(
@@ -892,14 +896,32 @@ describe("the pages the budget holds", () => {
     );
   });
 
-  test("the Admin Dashboard's entry draws every page: src/App.tsx loads none lazily", () => {
+  /*
+   * Until 18.5.0 the Admin Dashboard's entry drew every page, and its one
+   * line held them all together, until OneUptime Health's and Settings' new
+   * pages took it over its ceiling. Each page loads when it is first opened
+   * now, and the lines hold the pages /admin lands on: Init and the page.
+   */
+  test("the Admin Dashboard loads every page when it is first opened, Init, Users and OneUptime Health among them: src/App.tsx imports none statically", () => {
     const app = fs.readFileSync(
       path.join(FEATURE_SETS, "AdminDashboard", "src", "App.tsx"),
       "utf8",
     );
 
-    expect(app).not.toMatch(/\blazy\(/);
-    expect(app).not.toMatch(/\bimport\(/);
+    expect(app).not.toMatch(/^import [^\n]* from "\.\/Pages\//m);
+
+    for (const [name, page] of [
+      ["Init", "./Pages/Init/Init"],
+      ["Users", "./Pages/Users/Index"],
+      ["Health", "./Pages/Health/Index"],
+    ]) {
+      expect(app).toContain(
+        `const ${name}: LazyPage = lazy(() => {\n  return import("${page}");\n});`,
+      );
+    }
+
+    // What a page draws while its file loads: the frame stays, a skeleton in the page's place.
+    expect(app).toMatch(/<Suspense fallback=\{<PageSkeleton \/>\}>\s*<Routes>/);
   });
 
   test.each(PAGES.map((page) => [`${page.frontend} ${page.page}`, page]))(
@@ -949,6 +971,57 @@ describe("compile.yml's compile-frontends job", () => {
       expect.arrayContaining([
         "packages/Common",
         ...FRONTENDS.map((frontend) => {
+          return `packages/App/FeatureSet/${frontend}`;
+        }),
+      ]),
+    );
+  });
+
+  test("runs it unless the run was cancelled, under a limit of its own", () => {
+    expect(steps[budget].if).toBe("${{ !cancelled() }}");
+    expect(steps[budget]["timeout-minutes"]).toBeGreaterThan(0);
+  });
+});
+
+/*
+ * compile-frontends removes ee/, so it measures every page as the Community
+ * Edition. The Enterprise image builds the Dashboard and the Admin
+ * Dashboard with ee/'s UI, and compile-ee, which keeps ee/, holds their
+ * pages to their Enterprise ceilings (#13475).
+ */
+describe("compile.yml's compile-ee job", () => {
+  const job = yaml.load(fs.readFileSync(COMPILE_WORKFLOW, "utf8")).jobs[
+    "compile-ee"
+  ];
+  const steps = job.steps;
+  const budget = steps.findIndex((step) => {
+    return String(step.run || "").includes(SCRIPT);
+  });
+
+  test("runs the budget, as the Enterprise Edition", () => {
+    expect(budget).toBeGreaterThan(-1);
+    expect((steps[budget].env || {}).ONEUPTIME_EDITION).toBe("enterprise");
+    // ee/ is there: this job compiles it.
+    expect(
+      steps.some((step) => {
+        return String(step.run || "").includes("rm -rf ee");
+      }),
+    ).toBe(false);
+  });
+
+  test("runs it once Common and every frontend with an Enterprise Edition are installed", () => {
+    const installed = steps
+      .slice(0, budget)
+      .map((step) => {
+        return (step.with || {})["working-directory"];
+      })
+      .filter(Boolean);
+
+    expect(ENTERPRISE_FRONTENDS).toEqual(["Dashboard", "AdminDashboard"]);
+    expect(installed).toEqual(
+      expect.arrayContaining([
+        "packages/Common",
+        ...ENTERPRISE_FRONTENDS.map((frontend) => {
           return `packages/App/FeatureSet/${frontend}`;
         }),
       ]),

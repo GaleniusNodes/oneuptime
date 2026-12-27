@@ -29,15 +29,17 @@ fetch() {
 
 fetch "https://raw.githubusercontent.com/$repository/galenius/deploy-state/release.json" "$scratch/release.json"
 jq -e '
-  .version == 2
-  and (.commit | test("^[0-9a-f]{40}$"))
+  (if .version == 2 then ["app","nginx","probe","runner"]
+   elif .version == 3 then ["app","browser-runner","nginx","probe","runner"]
+   else error("unsupported release manifest version") end) as $components |
+  (.commit | test("\\A[0-9a-f]{40}\\z"))
   and (.release == ("galenius-" + .commit))
-  and (.chart.name | test("^oneuptime-[A-Za-z0-9_.-]+[.]tgz$"))
-  and (.chart.sha256 | test("^[0-9a-f]{64}$"))
-  and (.images | keys == ["app","nginx","probe","runner"])
-  and (.images | to_entries | all(.value | test("^ghcr[.]io/galeniusnodes/uptime-(app|nginx|probe|runner)@sha256:[0-9a-f]{64}$")))
-  and (.images | to_entries | all(.value | startswith("ghcr.io/galeniusnodes/uptime-")))
-  and (.images | to_entries | all(. as $image | $image.value | startswith("ghcr.io/galeniusnodes/uptime-" + $image.key + "@")))
+  and (.chart.name | test("\\Aoneuptime-[A-Za-z0-9_.-]+[.]tgz\\z"))
+  and (.chart.sha256 | test("\\A[0-9a-f]{64}\\z"))
+  and (.images | type == "object" and keys == $components)
+  and (.archives | type == "object" and keys == $components)
+  and all(.images | to_entries[];
+    .key as $key | .value | test("\\Aghcr[.]io/galeniusnodes/uptime-" + $key + "@sha256:[0-9a-f]{64}\\z"))
 ' "$scratch/release.json" >/dev/null
 
 commit="$(jq -er .commit "$scratch/release.json")"
@@ -117,12 +119,18 @@ rollback() {
   exit 1
 }
 
+browser_runner="$(jq -r '.images["browser-runner"] // ""' "$scratch/release.json")"
 for workload in app:app worker:app nginx:nginx global-runner:runner probe-one:probe; do
   name="${workload%:*}"
   expected="$(jq -er --arg key "${workload#*:}" '.images[$key]' "$scratch/release.json")"
   kubectl --namespace "$namespace" rollout status "deployment/$release_name-$name" --timeout=120s || rollback
   kubectl --namespace "$namespace" get "deployment/$release_name-$name" --output json |
-    jq -e --arg image "$expected" '.spec.template.spec.containers | any(.image == $image)' >/dev/null || rollback
+    jq -e --arg image "$expected" --arg name "$name" --arg browser_runner "$browser_runner" '
+      .spec.template.spec.containers |
+      any(.image == $image)
+      and ($name != "probe-one" or $browser_runner == "" or
+        any(.name == "browser-runner" and .image == $browser_runner))
+    ' >/dev/null || rollback
 done
 
 if ! curl --fail --silent --show-error --location --retry 5 --retry-all-errors \

@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "keys": 68861,
-    "untranslated": 4140
+    "keys": 70201,
+    "untranslated": 4155
   },
   "sameAsEnglish": [
     " incidents",
@@ -531,7 +531,6 @@
     "Redis",
     "RegionOne",
     "Relation",
-    "Restrictions",
     "Rhode Island",
     "Rotations",
     "Route",
